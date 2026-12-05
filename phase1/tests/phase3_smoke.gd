@@ -120,7 +120,7 @@ func _run() -> void:
         quit(1)
         return
     world.call("_create_coalition")
-    var world_simulation: Node = world.get("simulation")
+    var world_simulation = world.get("simulation")
     if not world_simulation.coalitions.has("Союз степных племён"):
         push_error("Phase 3: campaign coalition button failed to create a coalition")
         quit(1)
