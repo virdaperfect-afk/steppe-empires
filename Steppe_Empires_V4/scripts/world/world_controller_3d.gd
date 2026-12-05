@@ -11,6 +11,10 @@ var units: Array[Node3D] = []
 var selected_units: Array[Node3D] = []
 var pointer_down := false
 var pointer_moved := false
+var drag_select_mode := false
+var selection_rect: ColorRect
+var touch_points: Dictionary = {}
+var last_pinch_distance := 0.0
 var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
@@ -93,6 +97,12 @@ func _build_hud() -> void:
     panel.position = Vector2(14.0, 14.0)
     panel.custom_minimum_size = Vector2(440.0, 58.0)
     canvas.add_child(panel)
+    selection_rect = ColorRect.new()
+    selection_rect.color = Color(0.95, 0.82, 0.25, 0.18)
+    selection_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    selection_rect.visible = false
+    selection_rect.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+    canvas.add_child(selection_rect)
     hud_label = Label.new()
     hud_label.text = "3D-полигон | ЛКМ/касание — выбрать, ПКМ/касание по земле — приказ, перетаскивание — камера"
     hud_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -188,10 +198,14 @@ func _unhandled_input(event: InputEvent) -> void:
             pointer_moved = false
             pointer_start = event.position
             pointer_current = event.position
+            drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
         elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and pointer_down:
-            if not pointer_moved:
+            if pointer_moved and drag_select_mode:
+                _select_units_in_screen_rect(pointer_start, event.position)
+            elif not pointer_moved:
                 _handle_tap(event.position)
             pointer_down = false
+            selection_rect.visible = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             _issue_move(_world_from_screen(event.position))
         elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
@@ -204,20 +218,35 @@ func _unhandled_input(event: InputEvent) -> void:
             pointer_moved = false
             pointer_start = event.position
             pointer_current = event.position
+            touch_points[event.index] = event.position
+            drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
         elif pointer_down:
-            if not pointer_moved:
+            if touch_points.has(event.index):
+                touch_points.erase(event.index)
+            if pointer_moved and drag_select_mode:
+                _select_units_in_screen_rect(pointer_start, event.position)
+            elif not pointer_moved:
                 _handle_tap(event.position)
             pointer_down = false
+            selection_rect.visible = false
+            last_pinch_distance = 0.0
     elif event is InputEventMouseMotion and pointer_down:
         _update_pointer_drag(event.position, event.relative)
-    elif event is InputEventScreenDrag and pointer_down:
-        _update_pointer_drag(event.position, event.relative)
+    elif event is InputEventScreenDrag:
+        touch_points[event.index] = event.position
+        if touch_points.size() >= 2:
+            _update_pinch_zoom()
+        elif pointer_down:
+            _update_pointer_drag(event.position, event.relative)
 
 
 func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
     pointer_current = position
     if position.distance_to(pointer_start) > 9.0:
         pointer_moved = true
+        if drag_select_mode:
+            _update_selection_rect(position)
+            return
         var world_per_pixel := camera.size / maxf(1.0, get_viewport().get_visible_rect().size.y)
         var right := camera.global_transform.basis.x
         right.y = 0.0
@@ -232,7 +261,14 @@ func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
         _update_camera_transform()
 
 
-func _handle_tap(screen_position: Vector2) -> void:
+func _update_selection_rect(position: Vector2) -> void:
+    var rect := Rect2(pointer_start, position - pointer_start).abs()
+    selection_rect.position = rect.position
+    selection_rect.size = rect.size
+    selection_rect.visible = true
+
+
+func _unit_at_screen(screen_position: Vector2) -> Node3D:
     var nearest: Node3D
     var nearest_distance := UNIT_PICK_RADIUS
     for unit in units:
@@ -243,6 +279,35 @@ func _handle_tap(screen_position: Vector2) -> void:
         if distance < nearest_distance:
             nearest_distance = distance
             nearest = unit
+    return nearest
+
+
+func _select_units_in_screen_rect(first: Vector2, second: Vector2) -> void:
+    var rect := Rect2(first, second - first).abs()
+    var new_selection: Array[Node3D] = []
+    for unit in units:
+        if bool(unit.get_meta("enemy", false)):
+            continue
+        var projected := camera.unproject_position(unit.global_position + Vector3.UP)
+        if rect.has_point(projected):
+            new_selection.append(unit)
+    _set_selection(new_selection)
+    selection_rect.visible = false
+
+
+func _update_pinch_zoom() -> void:
+    var points: Array = touch_points.values()
+    if points.size() < 2:
+        last_pinch_distance = 0.0
+        return
+    var distance: float = points[0].distance_to(points[1])
+    if last_pinch_distance > 0.0:
+        camera.size = clampf(camera.size * last_pinch_distance / maxf(1.0, distance), 24.0, 90.0)
+    last_pinch_distance = distance
+
+
+func _handle_tap(screen_position: Vector2) -> void:
+    var nearest := _unit_at_screen(screen_position)
     if is_instance_valid(nearest):
         _set_selection([nearest])
     elif not selected_units.is_empty():
