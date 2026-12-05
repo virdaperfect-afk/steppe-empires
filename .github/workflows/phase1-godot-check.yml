@@ -1,0 +1,28 @@
+name: Phase 1 Godot validation
+
+on:
+  push:
+    branches:
+      - phase-1-playable
+    paths:
+      - "phase1/**"
+      - ".github/workflows/phase1-godot-check.yml"
+  workflow_dispatch:
+
+jobs:
+  godot-headless-check:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import project and parse resources
+        run: godot --headless --editor --path phase1 --quit
+
+      - name: Launch main menu scene
+        run: godot --headless --path phase1 --quit-after 3
+
+      - name: Launch battle scene
+        run: godot --headless --path phase1 --scene res://scenes/Battle.tscn --quit-after 10
