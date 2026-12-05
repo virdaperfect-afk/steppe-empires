@@ -317,17 +317,17 @@ func _check_end() -> void:
 func _draw() -> void:
     draw_set_transform(get_viewport_rect().size * 0.5 - camera_pos * camera_zoom, 0.0, Vector2(camera_zoom, camera_zoom))
     draw_rect(Rect2(Vector2.ZERO, WORLD), Color("#c9b17a"))
-    draw_rect(Rect2(Vector2(180, 1650), Vector2(900, 900)), Color("#91a45d"))
-    draw_rect(Rect2(Vector2(800, 1200), Vector2(500, 1700)), Color("#7898a2"))
-    draw_rect(Rect2(Vector2(1350, 700), Vector2(950, 2500)), Color("#d8c28c"))
-    draw_rect(Rect2(Vector2(2500, 1200), Vector2(700, 1400)), Color("#9b875f"))
+    draw_rect(Rect2(Vector2(180, 1650), Vector2(900, 900)), Color("#91a45d"), true)
+    draw_rect(Rect2(Vector2(800, 1200), Vector2(500, 1700)), Color("#7898a2"), true)
+    draw_rect(Rect2(Vector2(1350, 700), Vector2(950, 2500)), Color("#d8c28c"), true)
+    draw_rect(Rect2(Vector2(2500, 1200), Vector2(700, 1400)), Color("#9b875f"), true)
     for x in range(0, 4096, 64):
         draw_line(Vector2(x, 0), Vector2(x, 4096), Color(0, 0, 0, 0.055), 1.0)
     for y in range(0, 4096, 64):
         draw_line(Vector2(0, y), Vector2(4096, y), Color(0, 0, 0, 0.055), 1.0)
-    draw_rect(Rect2(Vector2(320, 1800), Vector2(300, 260)), Color("#64794a"), true, 4)
+    draw_rect(Rect2(Vector2(320, 1800), Vector2(300, 260)), Color("#64794a"), true)
     draw_string(ThemeDB.fallback_font, Vector2(330, 1780), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
-    draw_rect(Rect2(Vector2(3370, 1700), Vector2(360, 420)), Color("#66574b"), true, 8)
+    draw_rect(Rect2(Vector2(3370, 1700), Vector2(360, 420)), Color("#66574b"), true)
     draw_rect(Rect2(Vector2(3450, 1800), Vector2(190, 180)), Color("#8e6044"), true)
     draw_string(ThemeDB.fallback_font, Vector2(3460, 1670), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
     draw_rect(Rect2(Vector2(3500, 1840), Vector2(100, 90)), Color("#d6b36a"), true)
