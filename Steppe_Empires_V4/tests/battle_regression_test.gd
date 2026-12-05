@@ -23,7 +23,7 @@ func _run_tests() -> void:
 
     var worker_units: Array = battle.get("units")
     worker_units[2]["pos"] = Vector2(1000, 1000)
-    worker_units[7]["pos"] = Vector2(1020, 1000)
+    worker_units[7]["pos"] = Vector2(1100, 1000)
     worker_units[2]["order"] = "idle"
     worker_units[7]["order"] = "idle"
     battle.set("units", worker_units)
