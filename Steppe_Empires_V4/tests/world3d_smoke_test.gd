@@ -1,0 +1,45 @@
+extends SceneTree
+
+
+func _initialize() -> void:
+    call_deferred("_run_tests")
+
+
+func _run_tests() -> void:
+    var packed: PackedScene = load("res://scenes/World3D.tscn")
+    if packed == null:
+        _fail("3D world scene could not be loaded.")
+        return
+
+    var world: Node = packed.instantiate()
+    root.add_child(world)
+    await process_frame
+
+    var units: Array = world.get("units")
+    if units.size() != 12:
+        _fail("3D test world should spawn six friendly and six enemy units.")
+        return
+    if not is_instance_valid(world.get("camera")):
+        _fail("3D RTS camera was not initialized.")
+        return
+
+    var first_unit: Node3D = units[0]
+    var starting_position: Vector3 = first_unit.position
+    var selection_fixture: Array[Node3D] = [first_unit]
+    world.call("_set_selection", selection_fixture)
+    world.call("_issue_move", Vector3(-10.0, 0.0, -10.0))
+    world.call("_process", 0.1)
+    if first_unit.position.distance_to(starting_position) <= 0.01:
+        _fail("Selected 3D unit did not move toward its issued destination.")
+        return
+    if not bool(first_unit.get_meta("moving", false)):
+        _fail("3D unit did not retain its movement state before reaching the destination.")
+        return
+
+    print("PASS: 3D world scene, RTS camera, 12 test units, selection, formation order, and unit movement.")
+    quit(0)
+
+
+func _fail(message: String) -> void:
+    push_error("3D WORLD SMOKE TEST FAILED: " + message)
+    quit(1)
