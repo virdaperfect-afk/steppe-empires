@@ -33,6 +33,12 @@ func _run_tests() -> void:
         _fail("Idle peasant incorrectly charged an enemy instead of staying at its post.")
         return
 
+    battle.call("_select_rectangle", Vector2(400, 700), Vector2(800, 950))
+    var group_selection: Array = battle.get("selected")
+    if group_selection.size() < 3:
+        _fail("Drag selection did not select a group of nearby friendly units.")
+        return
+
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
