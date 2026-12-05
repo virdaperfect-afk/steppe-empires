@@ -595,7 +595,7 @@ func _nearest_enemy(index: int, radius: float) -> int:
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
         if is_spearman and _enemy_threatens_archer(j, side):
-            tactical_score -= 110.0
+            tactical_score -= 180.0
         if tactical_score < best_score:
             best_score = tactical_score
             best = j
