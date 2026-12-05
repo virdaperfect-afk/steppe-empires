@@ -17,12 +17,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Import project and parse resources
         run: godot --headless --editor --path phase1 --quit
-
       - name: Launch main menu scene
-        run: godot --headless --path phase1 --quit-after 3
-
+        run: godot --headless --path phase1 res://scenes/MainMenu.tscn --quit-after 3
       - name: Launch battle scene
-        run: godot --headless --path phase1 --scene res://scenes/Battle.tscn --quit-after 10
+        run: godot --headless --path phase1 res://scenes/Battle.tscn --quit-after 10
