@@ -14,9 +14,11 @@ var date_label: Label
 
 func _ready() -> void:
     _create_environment()
-    _create_terrain()
+    # The headless CI renderer has no mesh backend; keep scene logic testable without dummy-renderer errors.
+    if DisplayServer.get_name() != "headless":
+        _create_terrain()
+        _create_settlements()
     _create_camera()
-    _create_settlements()
     simulation = preload("res://scripts/phase3_simulation.gd").new()
     simulation.name = "CampaignSimulation"
     add_child(simulation)
