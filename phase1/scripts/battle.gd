@@ -37,6 +37,7 @@ var pinch_start_distance := 0.0
 var pinch_start_zoom := 0.85
 var touch_start_screen := Vector2.ZERO
 var touch_drag_moved := false
+var touch_selection_mode := false
 var pending_order := ""
 var drag_selecting := false
 var drag_start := Vector2.ZERO
@@ -169,6 +170,7 @@ func _build_hud() -> void:
     _button(row, "Атака", func(): _issue_order("attack_move"))
     _button(row, "Стоп", func(): _issue_order("stop"))
     _button(row, "Строй", _cycle_formation)
+    _button(row, "Рамка: выкл", _toggle_touch_selection)
     _button(row, "Дом", func(): _set_build_mode("house"))
     _button(row, "Казарма", func(): _set_build_mode("barracks"))
     _button(row, "Конюшня", func(): _set_build_mode("stable"))
@@ -223,6 +225,10 @@ func _panel_style() -> StyleBoxFlat:
     style.content_margin_top = 5
     style.content_margin_bottom = 5
     return style
+
+func _toggle_touch_selection() -> void:
+    touch_selection_mode = not touch_selection_mode
+    _say("Рамочное выделение касанием: " + ("включено" if touch_selection_mode else "выключено"))
 
 func _button(parent: HBoxContainer, caption: String, action: Callable) -> void:
     var b := Button.new()
@@ -905,21 +911,28 @@ func _unhandled_input(event: InputEvent) -> void:
             elif touch_points.size() == 1:
                 touch_start_screen = event.position
                 touch_drag_moved = false
+                drag_selecting = false
         else:
             touch_points.erase(event.index)
-            if touch_points.is_empty() and not touch_drag_moved:
-                var tap_world := _screen_to_world(event.position)
-                if not build_mode.is_empty():
-                    _place_building(tap_world)
-                elif not pending_order.is_empty():
-                    _give_selected_order(pending_order,tap_world)
-                    pending_order = ""
-                else:
-                    var node_index := _resource_at(tap_world)
-                    if node_index >= 0:
-                        _assign_gather_order(node_index)
+            if touch_points.is_empty():
+                if touch_selection_mode and touch_drag_moved and drag_selecting:
+                    drag_end = _screen_to_world(event.position)
+                    _select_rect(drag_start,drag_end,false)
+                    drag_selecting = false
+                elif not touch_drag_moved:
+                    var tap_world := _screen_to_world(event.position)
+                    if not build_mode.is_empty():
+                        _place_building(tap_world)
+                    elif not pending_order.is_empty():
+                        _give_selected_order(pending_order,tap_world)
+                        pending_order = ""
                     else:
-                        _select_rect(tap_world,tap_world,false)
+                        var node_index := _resource_at(tap_world)
+                        if node_index >= 0:
+                            _assign_gather_order(node_index)
+                        else:
+                            _select_rect(tap_world,tap_world,false)
+                pinch_start_distance = 0.0
     elif event is InputEventScreenDrag:
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
@@ -929,6 +942,13 @@ func _unhandled_input(event: InputEvent) -> void:
             var distance: float = first_touch.distance_to(second_touch)
             if pinch_start_distance > 0:
                 camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
+        elif touch_selection_mode:
+            touch_drag_moved = true
+            if not drag_selecting:
+                drag_start = _screen_to_world(touch_start_screen)
+                drag_selecting = true
+            drag_end = _screen_to_world(event.position)
+            queue_redraw()
         else:
             touch_drag_moved = true
             camera_pos -= event.relative / camera_zoom
