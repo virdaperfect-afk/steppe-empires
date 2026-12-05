@@ -70,8 +70,10 @@ func _make_hud() -> void:
 
     var bottom := PanelContainer.new()
     bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-    bottom.position = Vector2(8, -82)
-    bottom.size = Vector2(0, 74)
+    bottom.offset_left = 8
+    bottom.offset_right = -8
+    bottom.offset_top = -82
+    bottom.offset_bottom = -8
     bottom.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(bottom)
     var row := HBoxContainer.new()
