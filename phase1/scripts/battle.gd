@@ -83,8 +83,8 @@ func _build_world() -> void:
     resources_nodes = [
         {"kind":"food","pos":Vector2(3000,1800),"amount":5000,"label":"Оазисные поля"},
         {"kind":"food","pos":Vector2(3100,2250),"amount":5000,"label":"Пастбище"},
-        {"kind":"wood","pos":Vector2(3550,1850),"amount":4000,"label":"Роща"},
-        {"kind":"gold","pos":Vector2(3650,2250),"amount":3000,"label":"Рудник"}
+        {"kind":"wood","pos":Vector2(3500,1850),"amount":4000,"label":"Роща"},
+        {"kind":"gold","pos":Vector2(3560,2250),"amount":3000,"label":"Рудник"}
     ]
     _add_building("ail", PLAYER_BASE, false, 800, 1.0)
     _add_building("palace", ENEMY_CITY + Vector2(-110, 0), true, 1200, 1.0)
