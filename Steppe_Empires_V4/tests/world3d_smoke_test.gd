@@ -23,6 +23,22 @@ func _run_tests() -> void:
         _fail("3D RTS camera was not initialized.")
         return
 
+    var camera: Camera3D = world.get("camera")
+    var first_row_points: Array[Vector2] = []
+    for unit_index in [0, 2, 4]:
+        var friendly: Node3D = units[unit_index]
+        first_row_points.append(camera.unproject_position(friendly.global_position + Vector3.UP))
+    var rect_min := first_row_points[0]
+    var rect_max := first_row_points[0]
+    for point in first_row_points:
+        rect_min = rect_min.min(point)
+        rect_max = rect_max.max(point)
+    world.call("_select_units_in_screen_rect", rect_min - Vector2(8.0, 8.0), rect_max + Vector2(8.0, 8.0))
+    var selected: Array = world.get("selected_units")
+    if selected.size() != 3:
+        _fail("3D drag selection should select all friendly units inside the screen rectangle.")
+        return
+
     var first_unit: Node3D = units[0]
     var starting_position: Vector3 = first_unit.position
     var selection_fixture: Array[Node3D] = [first_unit]
@@ -36,7 +52,7 @@ func _run_tests() -> void:
         _fail("3D unit did not retain its movement state before reaching the destination.")
         return
 
-    print("PASS: 3D world scene, RTS camera, 12 test units, selection, formation order, and unit movement.")
+    print("PASS: 3D world scene, RTS camera, 12 test units, rectangle group selection, formation order, and unit movement.")
     quit(0)
 
 
