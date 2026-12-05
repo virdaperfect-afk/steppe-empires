@@ -31,9 +31,25 @@ func _run() -> void:
         push_error("Phase 2 smoke: city gate missing")
         quit(1)
         return
-    if float(manager.get("city_loyalty")) < 0.0:
+    if float(manager.get("city_loyalty")) < 0.0 or float(manager.get("city_loyalty")) > 100.0:
         push_error("Phase 2 smoke: invalid loyalty")
         quit(1)
         return
-    print("PHASE2_SMOKE_OK: scene, manager, siege units, city gate and loyalty state")
+    if bool(manager.call("_surrender_available")):
+        push_error("Phase 2 smoke: Bukhara should not capitulate at full strength")
+        quit(1)
+        return
+    var initial_units: int = (battle.get("units") as Array).size()
+    manager.call("_recruit_siege", "ram")
+    if (battle.get("units") as Array).size() != initial_units + 1:
+        push_error("Phase 2 smoke: ram recruitment failed")
+        quit(1)
+        return
+    var before_loyalty := float(manager.get("city_loyalty"))
+    manager.call("_cycle_governor")
+    if float(manager.get("city_loyalty")) >= before_loyalty:
+        push_error("Phase 2 smoke: governor replacement must reduce loyalty")
+        quit(1)
+        return
+    print("PHASE2_SMOKE_OK: scene, manager, siege units, gate, capitulation thresholds, ram recruitment and governor change")
     quit(0)
