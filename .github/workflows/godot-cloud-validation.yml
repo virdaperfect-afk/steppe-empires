@@ -38,21 +38,20 @@ jobs:
           set -euo pipefail
           mkdir -p extracted logs
           ARCHIVE="Steppe_Empires_V4_Godot_Project(2).zip"
-          if [ ! -f "$ARCHIVE" ]; then
-            echo "ERROR: expected project archive not found: $ARCHIVE"
-            exit 2
-          fi
           if [ -f "Steppe_Empires_V4/project.godot" ]; then
             PROJECT="Steppe_Empires_V4/project.godot"
-          else
+          elif [ -f "$ARCHIVE" ]; then
             unzip -q "$ARCHIVE" -d extracted
             PROJECT="$(find extracted -name project.godot -print -quit)"
-          fi
-          find "$(dirname "$PROJECT")" -maxdepth 7 -type f | sort > logs/file-list.txt
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: project.godot not found in archive"
+          else
+            echo "ERROR: neither Steppe_Empires_V4/project.godot nor the fallback project archive exists."
             exit 2
           fi
+          if [ -z "$PROJECT" ] || [ ! -f "$PROJECT" ]; then
+            echo "ERROR: project.godot could not be located."
+            exit 2
+          fi
+          find "$(dirname "$PROJECT")" -maxdepth 7 -type f | sort > logs/file-list.txt
           echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
 
       - name: Capture source files for code review
