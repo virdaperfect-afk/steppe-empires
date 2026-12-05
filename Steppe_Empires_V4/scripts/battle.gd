@@ -472,10 +472,32 @@ func _process(delta: float) -> void:
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
+    _resolve_unit_collisions()
     _remove_dead_units()
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
+    for first in range(units.size()):
+        if float(units[first]["hp"]) <= 0.0:
+            continue
+        for second in range(first + 1, units.size()):
+            if float(units[second]["hp"]) <= 0.0:
+                continue
+            var first_position: Vector2 = units[first]["pos"]
+            var second_position: Vector2 = units[second]["pos"]
+            var difference := second_position - first_position
+            var distance := difference.length()
+            if distance >= minimum_distance:
+                continue
+            var direction := Vector2.RIGHT if distance < 0.001 else difference / distance
+            var correction := (minimum_distance - distance) * 0.5
+            first_position = _world_clamp(first_position - direction * correction)
+            second_position = _world_clamp(second_position + direction * correction)
+            units[first]["pos"] = first_position
+            units[second]["pos"] = second_position
 
 
 func _remove_dead_units() -> void:
