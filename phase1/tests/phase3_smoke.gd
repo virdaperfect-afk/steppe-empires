@@ -33,7 +33,8 @@ func _run() -> void:
         push_error("Phase 3: spy network setup failed")
         quit(1)
         return
-    if not simulation.create_coalition("Northern Pact", ["steppe_union", "nomad_horde"]):
+    var coalition_members: Array[String] = ["steppe_union", "nomad_horde"]
+    if not simulation.create_coalition("Northern Pact", coalition_members):
         push_error("Phase 3: coalition creation failed")
         quit(1)
         return
@@ -48,13 +49,25 @@ func _run() -> void:
         push_error("Phase 3: season progression failed")
         quit(1)
         return
-    var world_script = load("res://scripts/phase3_world.gd")
-    var world = world_script.new()
+    if not simulation.change_religious_influence("steppe_union", 15):
+        push_error("Phase 3: religious influence update failed")
+        quit(1)
+        return
+    if int(simulation.factions["steppe_union"]["religious_influence"]) != 65:
+        push_error("Phase 3: religious influence value was not applied")
+        quit(1)
+        return
+    var packed_world: PackedScene = load("res://scenes/Campaign3D.tscn")
+    if packed_world == null:
+        push_error("Phase 3: 3D campaign scene failed to load")
+        quit(1)
+        return
+    var world = packed_world.instantiate()
     root.add_child(world)
     await process_frame
     if world.get_node_or_null("CampaignSimulation") == null:
         push_error("Phase 3: 3D campaign scene did not initialize simulation")
         quit(1)
         return
-    print("PHASE3_FOUNDATION_OK: 3D world, seven factions, seasons, diplomacy, trade, dynasty, religion, espionage and coalitions")
+    print("PHASE3_FOUNDATION_OK: scene load, 3D world, seven factions, seasons, diplomacy, trade, dynasty, religion, espionage and coalitions")
     quit(0)
