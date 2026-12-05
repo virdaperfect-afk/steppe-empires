@@ -14,6 +14,7 @@ const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0,
 
 var camera: Camera3D
 var economy: Node
+var worker_visual: Node3D
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
 var units: Array[Node3D] = []
@@ -38,6 +39,7 @@ func _ready() -> void:
     _build_navigation_grid()
     _build_camera()
     _build_economy()
+    _build_economy_visuals()
     _build_hud()
     economy.connect("stockpile_changed", func(_stockpile: Dictionary) -> void: _refresh_selection_label())
     _spawn_test_armies()
@@ -183,6 +185,97 @@ func _build_economy() -> void:
     economy.call("assign_worker", "settler_1", "wood_west")
 
 
+func _build_economy_visuals() -> void:
+    if headless_test_mode:
+        return
+
+    var wood_pile := Node3D.new()
+    wood_pile.name = "WoodResourceMarker"
+    wood_pile.position = Vector3(-10.0, 0.0, -8.0)
+    add_child(wood_pile)
+    var wood_material := StandardMaterial3D.new()
+    wood_material.albedo_color = Color("#80502f")
+    wood_material.roughness = 0.92
+    for log_index in range(3):
+        var log_mesh := MeshInstance3D.new()
+        var log_shape := CylinderMesh.new()
+        log_shape.top_radius = 0.18
+        log_shape.bottom_radius = 0.18
+        log_shape.height = 3.0
+        log_mesh.mesh = log_shape
+        log_mesh.rotation.z = PI * 0.5
+        log_mesh.position = Vector3(0.0, 0.28 + float(log_index) * 0.22, float(log_index - 1) * 0.48)
+        log_mesh.material_override = wood_material
+        wood_pile.add_child(log_mesh)
+
+    var food_field := MeshInstance3D.new()
+    food_field.name = "FoodResourceMarker"
+    var field_shape := BoxMesh.new()
+    field_shape.size = Vector3(4.0, 0.16, 3.0)
+    food_field.mesh = field_shape
+    food_field.position = Vector3(18.0, 0.08, 20.0)
+    var field_material := StandardMaterial3D.new()
+    field_material.albedo_color = Color("#9b9852")
+    field_material.roughness = 1.0
+    food_field.material_override = field_material
+    add_child(food_field)
+
+    var stone_pile := Node3D.new()
+    stone_pile.name = "StoneResourceMarker"
+    stone_pile.position = Vector3(28.0, 0.0, -20.0)
+    add_child(stone_pile)
+    var stone_material := StandardMaterial3D.new()
+    stone_material.albedo_color = Color("#85877e")
+    stone_material.roughness = 1.0
+    for stone_index in range(4):
+        var stone_mesh := MeshInstance3D.new()
+        var stone_shape := SphereMesh.new()
+        stone_shape.radius = 0.72
+        stone_shape.height = 1.0
+        stone_mesh.mesh = stone_shape
+        stone_mesh.scale = Vector3(1.0, 0.7, 0.85)
+        stone_mesh.position = Vector3(float(stone_index % 2) * 0.9 - 0.45, 0.35, float(stone_index / 2) * 0.8 - 0.4)
+        stone_mesh.material_override = stone_material
+        stone_pile.add_child(stone_mesh)
+
+    worker_visual = Node3D.new()
+    worker_visual.name = "SettlerVisual"
+    var worker_material := StandardMaterial3D.new()
+    worker_material.albedo_color = Color("#3d7291")
+    worker_material.roughness = 0.82
+    var worker_body := MeshInstance3D.new()
+    var worker_body_shape := CapsuleMesh.new()
+    worker_body_shape.radius = 0.38
+    worker_body_shape.height = 1.45
+    worker_body.mesh = worker_body_shape
+    worker_body.position.y = 0.85
+    worker_body.material_override = worker_material
+    worker_visual.add_child(worker_body)
+    var worker_head := MeshInstance3D.new()
+    var worker_head_shape := SphereMesh.new()
+    worker_head_shape.radius = 0.25
+    worker_head_shape.height = 0.5
+    worker_head.mesh = worker_head_shape
+    worker_head.position.y = 1.72
+    var skin_material := StandardMaterial3D.new()
+    skin_material.albedo_color = Color("#c99d70")
+    worker_head.material_override = skin_material
+    worker_visual.add_child(worker_head)
+    add_child(worker_visual)
+    _update_economy_visuals()
+
+
+func _update_economy_visuals() -> void:
+    if not is_instance_valid(worker_visual) or not is_instance_valid(economy):
+        return
+    var workers: Dictionary = economy.get("workers")
+    if not workers.has("settler_1"):
+        return
+    var worker: Dictionary = workers["settler_1"]
+    var worker_position: Vector2 = worker["position"]
+    worker_visual.position = Vector3(worker_position.x, 0.0, worker_position.y)
+
+
 func _build_camera() -> void:
     camera = Camera3D.new()
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -322,6 +415,7 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
 func _process(delta: float) -> void:
     if is_instance_valid(economy):
         economy.call("advance_simulation", delta)
+    _update_economy_visuals()
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
