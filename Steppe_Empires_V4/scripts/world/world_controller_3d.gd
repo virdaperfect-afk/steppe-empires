@@ -699,27 +699,30 @@ func _remove_combat_unit(target: Node3D) -> void:
 
 
 func _resolve_unit_collisions() -> void:
-    var friendly_units: Array[Node3D] = []
-    for unit in units:
-        if is_instance_valid(unit) and not bool(unit.get_meta("enemy", false)):
-            friendly_units.append(unit)
-    for _pass in range(3):
-        for i in range(friendly_units.size()):
-            for j in range(i + 1, friendly_units.size()):
-                var first := friendly_units[i]
-                var second := friendly_units[j]
-                var difference := Vector2(second.position.x - first.position.x, second.position.z - first.position.z)
-                var distance := difference.length()
-                if distance >= UNIT_SEPARATION:
-                    continue
-                var direction := Vector2.RIGHT.rotated(float(i * 31 + j * 17) * 0.41) if distance < 0.001 else difference / distance
-                var push := (UNIT_SEPARATION - distance) * 0.5
-                var first_position := _clamp_world(first.position - Vector3(direction.x * push, 0.0, direction.y * push))
-                var second_position := _clamp_world(second.position + Vector3(direction.x * push, 0.0, direction.y * push))
-                if not _is_world_position_blocked(first_position):
-                    first.position = first_position
-                if not _is_world_position_blocked(second_position):
-                    second.position = second_position
+    # Keep formations separated within each army. Opposing units may approach
+    # one another for melee combat, so collision resolution is faction-local.
+    for enemy_faction in [false, true]:
+        var faction_units: Array[Node3D] = []
+        for unit in units:
+            if is_instance_valid(unit) and bool(unit.get_meta("enemy", false)) == enemy_faction:
+                faction_units.append(unit)
+        for _pass in range(3):
+            for i in range(faction_units.size()):
+                for j in range(i + 1, faction_units.size()):
+                    var first := faction_units[i]
+                    var second := faction_units[j]
+                    var difference := Vector2(second.position.x - first.position.x, second.position.z - first.position.z)
+                    var distance := difference.length()
+                    if distance >= UNIT_SEPARATION:
+                        continue
+                    var direction := Vector2.RIGHT.rotated(float(i * 31 + j * 17) * 0.41) if distance < 0.001 else difference / distance
+                    var push := (UNIT_SEPARATION - distance) * 0.5
+                    var first_position := _clamp_world(first.position - Vector3(direction.x * push, 0.0, direction.y * push))
+                    var second_position := _clamp_world(second.position + Vector3(direction.x * push, 0.0, direction.y * push))
+                    if not _is_world_position_blocked(first_position):
+                        first.position = first_position
+                    if not _is_world_position_blocked(second_position):
+                        second.position = second_position
 
 
 func _set_selection(new_selection: Array[Node3D]) -> void:
