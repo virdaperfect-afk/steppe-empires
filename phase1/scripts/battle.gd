@@ -225,9 +225,9 @@ func _spawn_starting_armies() -> void:
     for i in range(6):
         _spawn_unit("peasant", PLAYER_BASE + Vector2(90 + (i % 3) * 32, -60 + int(i / 3) * 42), false)
     for i in range(8):
-        _spawn_unit("spearman", ENEMY_CITY + Vector2(240 + (i % 4) * 34, -120 + int(i / 4) * 48), true)
+        _spawn_unit("spearman", ENEMY_CITY + Vector2(65 + (i % 4) * 30, -120 + int(i / 4) * 48), true)
     for i in range(4):
-        _spawn_unit("archer", ENEMY_CITY + Vector2(220 + i * 32, 130), true)
+        _spawn_unit("archer", ENEMY_CITY + Vector2(70 + i * 26, 130), true)
     _log("Хан! Собери ресурсы, укрепи аил и возьми дворец Бухары.")
 
 func _spawn_unit(kind: String, position: Vector2, enemy: bool) -> void:
@@ -508,9 +508,9 @@ func _ai_tick() -> void:
             if u.kind == "spearman": enemy_spears += 1
             if u.kind == "archer": enemy_archers += 1
     if enemy_spears < 8:
-        _spawn_unit("spearman", ENEMY_CITY + Vector2(randf_range(170,230),randf_range(-150,150)), true)
+        _spawn_unit("spearman", ENEMY_CITY + Vector2(randf_range(60,110),randf_range(-150,150)), true)
     elif enemy_archers < 4 and game_clock > 45:
-        _spawn_unit("archer", ENEMY_CITY + Vector2(180,randf_range(-100,100)), true)
+        _spawn_unit("archer", ENEMY_CITY + Vector2(90,randf_range(-100,100)), true)
     var player_near_palace := false
     for u in units:
         if not u.enemy and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
