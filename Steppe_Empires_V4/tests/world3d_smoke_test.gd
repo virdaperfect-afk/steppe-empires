@@ -26,6 +26,14 @@ func _run_tests() -> void:
     if not is_instance_valid(economy):
         _fail("3D world did not initialize its worker economy.")
         return
+    var building_manager: Node = world.get("building_manager")
+    if not is_instance_valid(building_manager):
+        _fail("3D world did not initialize its building manager.")
+        return
+    var world_buildings: Dictionary = building_manager.get("buildings")
+    if not world_buildings.has("starting_house"):
+        _fail("3D world did not start its initial house construction.")
+        return
     var economy_workers: Dictionary = economy.get("workers")
     if not economy_workers.has("settler_1"):
         _fail("3D world did not initialize its starting settler.")
@@ -40,15 +48,15 @@ func _run_tests() -> void:
         _fail("Starting settler did not move toward its assigned resource node.")
         return
     var hud_label: Label = world.get("hud_label")
-    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото"):
-        _fail("3D HUD did not display the resource stockpile.")
+    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото") or not hud_label.text.contains("Стройки"):
+        _fail("3D HUD did not display resources and construction status.")
         return
     if not bool(world.get("headless_test_mode")):
         if not is_instance_valid(world.get("worker_visual")):
             _fail("Visible settler model was not created in rendered mode.")
             return
-        if world.get_node_or_null("WoodResourceMarker") == null or world.get_node_or_null("StoneResourceMarker") == null:
-            _fail("Visible resource markers were not created in rendered mode.")
+        if world.get_node_or_null("WoodResourceMarker") == null or world.get_node_or_null("StoneResourceMarker") == null or world.get_node_or_null("HouseConstructionSite") == null:
+            _fail("Visible resource markers or house construction site were not created in rendered mode.")
             return
     if bool(world.get("headless_test_mode")):
         var headless_unit: Node3D = units[0]
