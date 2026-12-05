@@ -54,6 +54,17 @@ func _run_tests() -> void:
     if float(archer_units[7]["hp"]) >= target_hp_before:
         _fail("Archer projectile failed to damage its target on impact.")
         return
+    archer_units[7]["pos"] = Vector2(1440, 1000)
+    archer_units[archer_index]["pos"] = Vector2(1400, 1000)
+    archer_units[archer_index]["order"] = "attack_move"
+    battle.set("units", archer_units)
+    var close_range_before: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    battle.call("_process", 0.1)
+    archer_units = battle.get("units")
+    var close_range_after: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    if close_range_after <= close_range_before:
+        _fail("Archer did not retreat when an enemy entered close range.")
+        return
     archer_units[archer_index]["hp"] = 0.0
     battle.set("units", archer_units)
     battle.call("_remove_dead_units")
@@ -189,7 +200,7 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, archer projectile flight and impact, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    print("PASS: battle scene, archer projectile flight, impact and retreat, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
