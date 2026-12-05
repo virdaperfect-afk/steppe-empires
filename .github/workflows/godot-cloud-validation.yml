@@ -82,6 +82,14 @@ jobs:
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee logs/runtime-check.log
 
+      - name: Print source review for connected code inspection
+        if: always()
+        shell: bash
+        run: |
+          if [ -f logs/source-review.txt ]; then
+            cat logs/source-review.txt
+          fi
+
       - name: Save validation logs
         if: always()
         uses: actions/upload-artifact@v4
