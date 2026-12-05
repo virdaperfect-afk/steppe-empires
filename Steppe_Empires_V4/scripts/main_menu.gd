@@ -56,6 +56,23 @@ func _build_menu() -> void:
     )
     add_child(play)
 
+    var sandbox := Button.new()
+    sandbox.text = "ОТКРЫТЬ 3D-ПОЛИГОН"
+    sandbox.custom_minimum_size = Vector2(280, 54)
+    sandbox.add_theme_font_size_override("font_size", 18)
+    sandbox.anchor_left = 0.5
+    sandbox.anchor_right = 0.5
+    sandbox.anchor_top = 0.68
+    sandbox.anchor_bottom = 0.68
+    sandbox.offset_left = -140
+    sandbox.offset_right = 140
+    sandbox.offset_top = 0
+    sandbox.offset_bottom = 54
+    sandbox.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    )
+    add_child(sandbox)
+
     var help := Label.new()
     help.text = "ПК: ЛКМ — выбор, ПКМ — приказ, WASD — камера.\nAndroid: касание — выбор и приказы, перетаскивание — обзор карты."
     help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
