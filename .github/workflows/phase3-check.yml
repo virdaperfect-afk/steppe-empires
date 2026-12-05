@@ -1,17 +1,24 @@
 name: Phase 3 validation
+
 on:
   push:
     branches: [phase-3-foundations]
     paths: ["phase1/**", ".github/workflows/phase3-check.yml"]
   workflow_dispatch:
+
 jobs:
   test:
-    timeout-minutes: 15
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Install Godot 4.3
+        shell: bash
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          sudo install -m 0755 /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Phase 1 regression test
