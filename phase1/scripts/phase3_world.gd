@@ -26,7 +26,9 @@ func _ready() -> void:
 func _create_environment() -> void:
     var world_environment := WorldEnvironment.new()
     var environment := Environment.new()
-    environment.background_mode = Environment.BG_SKY
+    # Use an explicit background color; BG_SKY without an assigned Sky resource can render black.
+    environment.background_mode = Environment.BG_COLOR
+    environment.background_color = Color("#c7d4d8")
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color("#d5c9ad")
     environment.ambient_light_energy = 0.65
@@ -125,6 +127,7 @@ func _create_campaign_hud() -> void:
         var summary: Dictionary = simulation.call("get_faction_summary", FACTION_IDS[i])
         target_picker.add_item(str(summary.get("name", FACTION_IDS[i])))
     target_picker.select(0)
+    target_picker.item_selected.connect(_on_target_selected)
     column.add_child(target_picker)
 
     _add_campaign_button(column, "Продвинуть время на 30 дней", _advance_month)
@@ -152,8 +155,13 @@ func _add_campaign_button(parent: VBoxContainer, caption: String, action: Callab
     parent.add_child(button)
 
 func _selected_target_id() -> String:
+    if target_picker == null or target_picker.item_count == 0:
+        return FACTION_IDS[1]
     var index := target_picker.selected + 1
     return FACTION_IDS[clampi(index, 1, FACTION_IDS.size() - 1)]
+
+func _on_target_selected(_index: int) -> void:
+    _refresh_campaign_hud()
 
 func _advance_month() -> void:
     for i in range(30):
@@ -189,6 +197,5 @@ func _refresh_campaign_hud(message: String = "") -> void:
         return
     date_label.text = "Год %s • %s • День %s" % [simulation.get("year"), simulation.call("current_season"), simulation.get("day")]
     var own: Dictionary = simulation.call("get_faction_summary", "steppe_union")
-    var target: Dictionary = simulation.call("get_faction_summary", _selected_target_id()) if target_picker != null else {}
     var note := message if not message.is_empty() else "Вы — Степной союз. Выбирайте дипломатические действия."
     status_label.text = "%s\nЗолото: %s • Еда: %s\nОтношения с целью: %s" % [note, own.get("gold", 0), own.get("food", 0), own.get("relations", {}).get(_selected_target_id(), 0) if target_picker != null else 0]
