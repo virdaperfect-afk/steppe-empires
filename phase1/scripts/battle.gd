@@ -85,7 +85,8 @@ func _build_world() -> void:
         _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, 270), true, 400, 0.0)
     for i in range(5):
         _add_building("wall", ENEMY_CITY + Vector2(-250, -206 + i * 100), true, 400, 0.0)
-        _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 0.0)
+        if i != 3: # восточные ворота оставлены открытыми
+            _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 0.0)
 
 func _mark_blocked_terrain() -> void:
     # Вертикальная река. Единственный переход — брод в центральной части.
@@ -260,7 +261,7 @@ func _process(delta: float) -> void:
 
 func _economy_tick() -> void:
     for u in units:
-        if u.enemy or u.kind != "peasant" or u.order != "gather":
+        if u.enemy or u.kind != "peasant" or u.order not in ["gather", "to_resource", "return_resource"]:
             continue
         var node_index := _nearest_resource_node(u.gather_kind, u.pos)
         if node_index < 0:
@@ -270,10 +271,19 @@ func _economy_tick() -> void:
         if node.amount <= 0:
             u.order = "idle"
             continue
+        if u.order == "return_resource":
+            if u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
+                var resource_key := str(u.gather_kind)
+                player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
+                u.carry = 0
+                u.order = "gather"
+            continue
         if u.pos.distance_to(node.pos) > 42:
-            _set_unit_path(u, node.pos)
+            if u.order != "to_resource":
+                _set_unit_path(u, node.pos)
             u.order = "to_resource"
         else:
+            u.order = "gather"
             var harvested := minf(5.0, float(node.amount))
             node.amount -= harvested
             u.carry += harvested
@@ -281,11 +291,6 @@ func _economy_tick() -> void:
                 u.order = "return_resource"
                 u.gather_target = node.pos
                 _set_unit_path(u, _get_building_pos(player_ail_id))
-        if u.order == "return_resource" and u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
-            var resource_key := str(u.gather_kind)
-            player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
-            u.carry = 0
-            u.order = "gather"
     _refresh_ui()
 
 func _nearest_resource_node(kind: String, from: Vector2) -> int:
@@ -337,7 +342,7 @@ func _update_units(delta: float) -> void:
             var distance: float = u.pos.distance_to(target.pos)
             if u.kind == "archer" and distance < 40:
                 u.pos += (u.pos - target.pos).normalized() * u.speed * delta
-            elif distance <= float(u.range) if u.kind == "archer" else distance <= 36.0:
+            elif (distance <= float(u.range) if u.kind == "archer" else distance <= 36.0):
                 if u.cooldown <= 0:
                     var damage := maxf(1.0, u.attack - target.armor)
                     if u.kind == "archer":
@@ -349,6 +354,11 @@ func _update_units(delta: float) -> void:
                         u.cooldown = 1.0
             elif u.order in ["idle","attack_move"]:
                 u.pos = u.pos.move_toward(target.pos, u.speed * delta)
+        elif u.order == "attack_move":
+            var building_index := _nearest_enemy_building(u.pos, 60.0, u.enemy)
+            if building_index >= 0 and u.cooldown <= 0:
+                buildings[building_index].hp -= maxf(1.0, u.attack - 1.0)
+                u.cooldown = 1.0
         units[i] = u
     _remove_dead_units()
 
@@ -386,13 +396,25 @@ func _remove_dead_units() -> void:
         if not u.enemy:
             population += 1
 
-func _nearest_enemy_unit(from: Vector2, radius: float, enemy_side: bool) -> int:
+func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
     var best := -1
     var best_distance := radius
     for i in range(units.size()):
-        if units[i].enemy == enemy_side:
+        if units[i].enemy == own_side_is_enemy:
             continue
         var d: float = from.distance_to(units[i].pos)
+        if d < best_distance:
+            best_distance = d
+            best = i
+    return best
+
+func _nearest_enemy_building(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
+    var best := -1
+    var best_distance := radius
+    for i in range(buildings.size()):
+        if buildings[i].enemy == own_side_is_enemy or buildings[i].hp <= 0 or buildings[i].kind == "wall":
+            continue
+        var d: float = from.distance_to(buildings[i].pos)
         if d < best_distance:
             best_distance = d
             best = i
@@ -582,7 +604,11 @@ func _unhandled_input(event: InputEvent) -> void:
             if not build_mode.is_empty():
                 _place_building(drag_end)
             else:
-                _select_rect(drag_start,drag_end,Input.is_key_pressed(KEY_SHIFT))
+                var node_index := _resource_at(drag_end)
+                if node_index >= 0:
+                    _assign_gather_order(node_index)
+                else:
+                    _select_rect(drag_start,drag_end,Input.is_key_pressed(KEY_SHIFT))
             drag_selecting = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             var dest := _screen_to_world(event.position)
@@ -613,7 +639,11 @@ func _unhandled_input(event: InputEvent) -> void:
                 if not build_mode.is_empty():
                     _place_building(drag_end)
                 else:
-                    _select_rect(drag_start,drag_end,false)
+                    var node_index := _resource_at(drag_end)
+                    if node_index >= 0:
+                        _assign_gather_order(node_index)
+                    else:
+                        _select_rect(drag_start,drag_end,false)
                 drag_selecting = false
     elif event is InputEventScreenDrag:
         touch_points[event.index] = event.position
@@ -636,6 +666,27 @@ func _unhandled_input(event: InputEvent) -> void:
                 control_groups[group] = _selected_unit_ids()
             else:
                 _select_group(group)
+
+func _resource_at(point: Vector2) -> int:
+    for i in range(resources_nodes.size()):
+        if resources_nodes[i].amount > 0 and resources_nodes[i].pos.distance_to(point) < 70:
+            return i
+    return -1
+
+func _assign_gather_order(node_index: int) -> void:
+    var node: Dictionary = resources_nodes[node_index]
+    var assigned := 0
+    for idx in selected:
+        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
+            units[idx].gather_kind = str(node.kind)
+            units[idx].order = "gather"
+            units[idx].carry = 0.0
+            _set_unit_path(units[idx], node.pos)
+            assigned += 1
+    if assigned > 0:
+        _say("Крестьяне отправлены: " + str(node.label))
+    else:
+        _say("Выбери крестьянина, чтобы добывать ресурс.")
 
 func _select_rect(a: Vector2,b: Vector2,add: bool) -> void:
     if not add: selected.clear()
