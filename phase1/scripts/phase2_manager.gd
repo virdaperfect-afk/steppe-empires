@@ -132,8 +132,9 @@ func _update_siege(delta: float) -> void:
         if best > reach:
             if str(unit.order) != "attack_move":
                 unit.order = "attack_move"
-                unit.target = buildings[target_index].pos
-                var approach: Vector2 = unit.pos.direction_to(buildings[target_index].pos) * -80.0 + buildings[target_index].pos\n                battle.call("_set_unit_path", unit, approach)
+                var approach: Vector2 = buildings[target_index].pos + (unit.pos - buildings[target_index].pos).normalized() * 80.0
+                unit.target = approach
+                battle.call("_set_unit_path", unit, approach)
             continue
         var cd := float(siege_cooldowns.get(int(unit.id), 0.0))
         cd -= delta
