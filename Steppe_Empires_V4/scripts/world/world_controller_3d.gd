@@ -4,8 +4,13 @@ const WORLD_HALF_SIZE := Vector2(60.0, 40.0)
 const CAMERA_HEIGHT := 38.0
 const CAMERA_DISTANCE := 34.0
 const UNIT_PICK_RADIUS := 42.0
+const NAV_CELL_SIZE := 2.0
+const UNIT_MOVE_SPEED := 7.0
+const UNIT_SEPARATION := 1.15
+const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
 
 var camera: Camera3D
+var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
 var units: Array[Node3D] = []
 var selected_units: Array[Node3D] = []
@@ -24,6 +29,7 @@ var headless_test_mode := false
 func _ready() -> void:
     headless_test_mode = DisplayServer.get_name() == "headless"
     _build_world()
+    _build_navigation_grid()
     _build_camera()
     _build_hud()
     _spawn_test_armies()
@@ -73,6 +79,89 @@ func _build_world() -> void:
     border.material_override = border_material
     add_child(border)
     move_child(border, 0)
+    _build_obstacle_visuals()
+
+func _build_navigation_grid() -> void:
+    navigation_grid = AStarGrid2D.new()
+    navigation_grid.region = Rect2i(0, 0, 60, 40)
+    navigation_grid.cell_size = Vector2(NAV_CELL_SIZE, NAV_CELL_SIZE)
+    navigation_grid.offset = Vector2(-WORLD_HALF_SIZE.x, -WORLD_HALF_SIZE.y)
+    navigation_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+    navigation_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+    navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE
+    navigation_grid.update()
+    for obstacle in NAV_OBSTACLES:
+        _mark_obstacle_cells(obstacle)
+
+
+func _mark_obstacle_cells(obstacle: Vector4) -> void:
+    var min_cell := _world_to_grid(Vector3(obstacle.x, 0.0, obstacle.y))
+    var max_cell := _world_to_grid(Vector3(obstacle.x + obstacle.z, 0.0, obstacle.y + obstacle.w))
+    for x in range(min_cell.x, max_cell.x + 1):
+        for z in range(min_cell.y, max_cell.y + 1):
+            if navigation_grid.is_in_bounds(x, z):
+                navigation_grid.set_point_solid(Vector2i(x, z), true)
+
+
+func _build_obstacle_visuals() -> void:
+    for obstacle in NAV_OBSTACLES:
+        var block := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(obstacle.z, 2.2, obstacle.w)
+        block.mesh = mesh
+        block.position = Vector3(obstacle.x + obstacle.z * 0.5, 1.1, obstacle.y + obstacle.w * 0.5)
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color("#77664c")
+        material.roughness = 1.0
+        block.material_override = material
+        add_child(block)
+
+
+func _world_to_grid(position: Vector3) -> Vector2i:
+    return Vector2i(
+        clampi(floori((position.x + WORLD_HALF_SIZE.x) / NAV_CELL_SIZE), 0, 59),
+        clampi(floori((position.z + WORLD_HALF_SIZE.y) / NAV_CELL_SIZE), 0, 39)
+    )
+
+
+func _grid_to_world(cell: Vector2i) -> Vector3:
+    return Vector3(
+        -WORLD_HALF_SIZE.x + (float(cell.x) + 0.5) * NAV_CELL_SIZE,
+        0.0,
+        -WORLD_HALF_SIZE.y + (float(cell.y) + 0.5) * NAV_CELL_SIZE
+    )
+
+
+func _find_path(start: Vector3, destination: Vector3) -> Array[Vector3]:
+    var start_cell := _world_to_grid(start)
+    var end_cell := _world_to_grid(destination)
+    if navigation_grid.is_point_solid(end_cell):
+        end_cell = _nearest_walkable_cell(end_cell)
+    if navigation_grid.is_point_solid(start_cell):
+        start_cell = _nearest_walkable_cell(start_cell)
+    var path_cells := navigation_grid.get_id_path(start_cell, end_cell)
+    var path: Array[Vector3] = []
+    for cell in path_cells:
+        path.append(_grid_to_world(cell))
+    if path.is_empty() and start_cell == end_cell:
+        path.append(_grid_to_world(end_cell))
+    if not path.is_empty():
+        path[path.size() - 1] = _clamp_world(destination) if not _is_world_position_blocked(destination) else path[path.size() - 1]
+    return path
+
+
+func _nearest_walkable_cell(origin: Vector2i) -> Vector2i:
+    for radius in range(1, 8):
+        for x in range(origin.x - radius, origin.x + radius + 1):
+            for z in range(origin.y - radius, origin.y + radius + 1):
+                if navigation_grid.is_in_bounds(x, z) and not navigation_grid.is_point_solid(Vector2i(x, z)):
+                    return Vector2i(x, z)
+    return Vector2i(30, 20)
+
+
+func _is_world_position_blocked(position: Vector3) -> bool:
+    return navigation_grid.is_point_solid(_world_to_grid(position))
+
 
 func _build_camera() -> void:
     camera = Camera3D.new()
@@ -182,13 +271,21 @@ func _process(delta: float) -> void:
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
-        var destination: Vector3 = unit.get_meta("move_target")
-        var current := unit.position
-        var flat_destination := Vector3(destination.x, current.y, destination.z)
-        unit.position = current.move_toward(flat_destination, 7.0 * delta)
-        if Vector2(unit.position.x - destination.x, unit.position.z - destination.z).length() < 0.18:
-            unit.position = flat_destination
+        var path: Array = unit.get_meta("move_path", [])
+        var path_index := int(unit.get_meta("path_index", 0))
+        if path_index >= path.size():
             unit.set_meta("moving", false)
+            continue
+        var waypoint: Vector3 = path[path_index]
+        var flat_waypoint := Vector3(waypoint.x, unit.position.y, waypoint.z)
+        unit.position = unit.position.move_toward(flat_waypoint, UNIT_MOVE_SPEED * delta)
+        if Vector2(unit.position.x - waypoint.x, unit.position.z - waypoint.z).length() < 0.24:
+            unit.position = flat_waypoint
+            path_index += 1
+            unit.set_meta("path_index", path_index)
+            if path_index >= path.size():
+                unit.set_meta("moving", false)
+    _resolve_unit_collisions()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -329,9 +426,37 @@ func _issue_move(destination: Vector3) -> void:
         var offset_x := (float(column) - float(row_width - 1) * 0.5) * 2.2
         var offset_z := (float(row) - float(rows - 1) * 0.5) * 2.2
         var target := _clamp_world(destination + Vector3(offset_x, 0.0, offset_z))
+        var path := _find_path(unit.position, target)
         unit.set_meta("move_target", target)
-        unit.set_meta("moving", true)
+        unit.set_meta("move_path", path)
+        unit.set_meta("path_index", 0)
+        unit.set_meta("moving", not path.is_empty())
     _refresh_selection_label("Приказ на перемещение отдан.")
+
+
+
+func _resolve_unit_collisions() -> void:
+    var friendly_units: Array[Node3D] = []
+    for unit in units:
+        if is_instance_valid(unit) and not bool(unit.get_meta("enemy", false)):
+            friendly_units.append(unit)
+    for _pass in range(3):
+        for i in range(friendly_units.size()):
+            for j in range(i + 1, friendly_units.size()):
+                var first := friendly_units[i]
+                var second := friendly_units[j]
+                var difference := Vector2(second.position.x - first.position.x, second.position.z - first.position.z)
+                var distance := difference.length()
+                if distance >= UNIT_SEPARATION:
+                    continue
+                var direction := Vector2.RIGHT.rotated(float(i * 31 + j * 17) * 0.41) if distance < 0.001 else difference / distance
+                var push := (UNIT_SEPARATION - distance) * 0.5
+                var first_position := _clamp_world(first.position - Vector3(direction.x * push, 0.0, direction.y * push))
+                var second_position := _clamp_world(second.position + Vector3(direction.x * push, 0.0, direction.y * push))
+                if not _is_world_position_blocked(first_position):
+                    first.position = first_position
+                if not _is_world_position_blocked(second_position):
+                    second.position = second_position
 
 
 func _set_selection(new_selection: Array[Node3D]) -> void:
