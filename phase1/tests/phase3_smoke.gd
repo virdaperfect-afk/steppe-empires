@@ -58,7 +58,8 @@ func _run() -> void:
         quit(1)
         return
 
-    if simulation.create_coalition("Invalid pact", ["steppe_union", "steppe_union"]):
+    var duplicate_members: Array[String] = ["steppe_union", "steppe_union"]
+    if simulation.create_coalition("Invalid pact", duplicate_members):
         push_error("Phase 3: coalition accepted duplicate members")
         quit(1)
         return
