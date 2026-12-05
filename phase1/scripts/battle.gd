@@ -872,7 +872,7 @@ func _unhandled_input(event: InputEvent) -> void:
             var resource_index := _resource_at(dest)
             if resource_index >= 0:
                 _assign_gather_order(resource_index)
-            elif Time.get_ticks_msec() / 1000.0 - last_click_time < 0.35 and dest.distance_to(last_click_world) < 100:
+            elif last_click_time > 0.0 and Time.get_ticks_msec() / 1000.0 - last_click_time < 0.35 and dest.distance_to(last_click_world) < 100:
                 _give_selected_order("attack_move",dest)
             else:
                 _give_selected_order("move",dest)
