@@ -21,6 +21,18 @@ func _run_tests() -> void:
         _fail("Starting player population should be 7.")
         return
 
+    var worker_units: Array = battle.get("units")
+    worker_units[2]["pos"] = Vector2(1000, 1000)
+    worker_units[7]["pos"] = Vector2(1020, 1000)
+    worker_units[2]["order"] = "idle"
+    worker_units[7]["order"] = "idle"
+    battle.set("units", worker_units)
+    battle.call("_process", 0.1)
+    worker_units = battle.get("units")
+    if worker_units[2]["pos"] != Vector2(1000, 1000):
+        _fail("Idle peasant incorrectly charged an enemy instead of staying at its post.")
+        return
+
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
