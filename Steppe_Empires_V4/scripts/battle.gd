@@ -458,7 +458,12 @@ func _process(delta: float) -> void:
         elif target_index >= 0:
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
-            if distance <= float(unit["range"]):
+            if str(unit["kind"]) == "archer" and distance < _archer_retreat_distance():
+                var retreat_direction := (unit["pos"] - target["pos"]).normalized()
+                if retreat_direction.length_squared() < 0.001:
+                    retreat_direction = Vector2.RIGHT
+                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * float(unit["speed"]) * delta)
+            elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
                         projectiles.append({
@@ -488,6 +493,10 @@ func _process(delta: float) -> void:
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _archer_retreat_distance() -> float:
+    return 90.0
 
 
 func _update_projectiles(delta: float) -> void:
