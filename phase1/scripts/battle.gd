@@ -45,6 +45,7 @@ var hud: CanvasLayer
 var top_label: Label
 var message_label: Label
 var selection_label: Label
+var event_label: Label
 var minimap: Control
 var astar := AStarGrid2D.new()
 var event_log: Array[String] = []
@@ -180,10 +181,20 @@ func _build_hud() -> void:
     info.position = Vector2(8, 68)
     info.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(info)
+    minimap = Control.new()
+    minimap.position = Vector2(1640, 82)
+    minimap.custom_minimum_size = Vector2(260, 160)
+    minimap.size = Vector2(260, 160)
+    minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    minimap.draw.connect(_draw_minimap)
+    hud.add_child(minimap)
     var info_col := VBoxContainer.new()
     info.add_child(info_col)
     selection_label = Label.new()
     info_col.add_child(selection_label)
+    event_label = Label.new()
+    event_label.add_theme_font_size_override("font_size", 12)
+    info_col.add_child(event_label)
     var help := Label.new()
     help.text = "ЛКМ — выбор/рамка • Shift — добавить • ПКМ — приказ • WASD — камера • 1–9 — группы"
     help.add_theme_font_size_override("font_size", 12)
@@ -856,6 +867,8 @@ func _refresh_ui() -> void:
         int(game_clock/60),int(game_clock)%60
     ]
     selection_label.text = "Выбрано: %d   Строй: %s   %s" % [selected.size(),formation,game_state]
+    event_label.text = "События: " + "\n".join(event_log.slice(0,4))
+    if is_instance_valid(minimap): minimap.queue_redraw()
     if game_state == "victory":
         message_label.text = "ПОБЕДА! Бухара покорена. Нажми «Заново»."
     elif game_state == "defeat":
@@ -868,6 +881,22 @@ func _log(text: String) -> void:
     event_log.push_front(text)
     if event_log.size() > 8: event_log.pop_back()
     _say(text)
+
+func _draw_minimap() -> void:
+    minimap.draw_rect(Rect2(Vector2.ZERO,Vector2(260,160)),Color("#27382d"),true)
+    minimap.draw_rect(Rect2(Vector2(126,0),Vector2(8,160)),Color("#477f9b"),true)
+    minimap.draw_rect(Rect2(Vector2(112,68),Vector2(36,24)),Color("#b6a276"),true)
+    for b in buildings:
+        var p := Vector2(b.pos.x/WORLD_SIZE.x*260.0,b.pos.y/WORLD_SIZE.y*160.0)
+        var color := Color("#d5b65d") if b.kind=="palace" else (Color("#b34b3f") if b.enemy else Color("#5d9cbd"))
+        minimap.draw_circle(p,2.5,color)
+    for u in units:
+        var p := Vector2(u.pos.x/WORLD_SIZE.x*260.0,u.pos.y/WORLD_SIZE.y*160.0)
+        minimap.draw_circle(p,1.8,Color("#df6255") if u.enemy else Color("#83c8ed"))
+    var half := get_viewport_rect().size*0.5/camera_zoom
+    var top_left := (camera_pos-half)/WORLD_SIZE*Vector2(260,160)
+    var view_size := get_viewport_rect().size/camera_zoom/WORLD_SIZE*Vector2(260,160)
+    minimap.draw_rect(Rect2(top_left,view_size),Color.WHITE,false,1.5)
 
 func _draw() -> void:
     draw_set_transform(get_viewport_rect().size*0.5-camera_pos*camera_zoom,0.0,Vector2(camera_zoom,camera_zoom))
