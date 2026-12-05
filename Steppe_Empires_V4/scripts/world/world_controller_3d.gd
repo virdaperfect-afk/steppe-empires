@@ -235,7 +235,7 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.set_meta("attack_cooldown", 1.0 if kind == "spear" else 1.4)
     unit.set_meta("attack_timer", 0.0)
     unit.set_meta("attack_range", MELEE_RANGE if kind == "spear" else COMBAT_DETECTION_RANGE)
-    unit.set_meta("attack_target", null)
+    unit.set_meta("attack_target", false)
 
     if not headless_test_mode:
         var material := StandardMaterial3D.new()
@@ -457,7 +457,7 @@ func _process_combat(delta: float) -> void:
             continue
         var timer := maxf(0.0, float(unit.get_meta("attack_timer", 0.0)) - delta)
         unit.set_meta("attack_timer", timer)
-        var target = unit.get_meta("attack_target", null)
+        var target = unit.get_meta("attack_target")
         if not is_instance_valid(target) or bool(target.get_meta("enemy", false)) == bool(unit.get_meta("enemy", false)):
             target = _find_combat_target(unit)
             unit.set_meta("attack_target", target)
@@ -544,8 +544,8 @@ func _remove_combat_unit(target: Node3D) -> void:
     units.erase(target)
     selected_units.erase(target)
     for unit in units:
-        if is_instance_valid(unit) and unit.get_meta("attack_target", null) == target:
-            unit.set_meta("attack_target", null)
+        if is_instance_valid(unit) and unit.get_meta("attack_target") == target:
+            unit.set_meta("attack_target", false)
     if not headless_test_mode:
         target.queue_free()
     else:
