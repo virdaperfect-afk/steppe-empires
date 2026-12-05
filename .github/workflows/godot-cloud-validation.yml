@@ -8,8 +8,6 @@ on:
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
       - ".github/workflows/godot-cloud-validation.yml"
-  schedule:
-    - cron: "23 */6 * * *"
 
 permissions:
   contents: read
