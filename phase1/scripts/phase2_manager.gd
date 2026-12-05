@@ -216,7 +216,7 @@ func _enemy_garrison_count() -> int:
     var units: Array = battle.get("units")
     var count := 0
     for unit in units:
-        if bool(unit.enemy) and str(unit.kind) not in ["peasant"]:
+        if bool(unit.enemy) and str(unit.kind) != "peasant" and float(unit.hp) > 0.0:
             count += 1
     return count
 
@@ -275,17 +275,26 @@ func _accept_honorable() -> void:
     var units: Array = battle.get("units")
     var survivors := 0
     for i in range(units.size() - 1, -1, -1):
-        if bool(units[i].enemy) and str(units[i].kind) != "peasant":
-            if survivors % 2 == 0:
-                units[i].enemy = false
-                units[i].neutral = true
-                units[i].order = "move"
-                units[i].target = Vector2(-100.0, units[i].pos.y)
-                battle.call("_set_unit_path", units[i], units[i].target)
-                neutral_timers[int(units[i].id)] = 20.0
-            else:
-                units.remove_at(i)
-            survivors += 1
+        if not bool(units[i].enemy):
+            continue
+        if str(units[i].kind) == "peasant":
+            units[i].enemy = false
+            units[i].neutral = true
+            units[i].order = "move"
+            units[i].target = Vector2(-100.0, units[i].pos.y)
+            battle.call("_set_unit_path", units[i], units[i].target)
+            neutral_timers[int(units[i].id)] = 20.0
+            continue
+        if survivors % 2 == 0:
+            units[i].enemy = false
+            units[i].neutral = true
+            units[i].order = "move"
+            units[i].target = Vector2(-100.0, units[i].pos.y)
+            battle.call("_set_unit_path", units[i], units[i].target)
+            neutral_timers[int(units[i].id)] = 20.0
+        else:
+            units.remove_at(i)
+        survivors += 1
     battle.set("units", units)
     var empty_selection: Array[int] = []
     battle.set("selected", empty_selection)
@@ -326,7 +335,7 @@ func _average_enemy_morale() -> float:
     var total := 0.0
     var count := 0
     for unit in units:
-        if bool(unit.enemy) and str(unit.kind) != "peasant":
+        if bool(unit.enemy) and str(unit.kind) != "peasant" and float(unit.hp) > 0.0:
             total += float(unit.morale)
             count += 1
     return total / count if count > 0 else 0.0
@@ -335,7 +344,7 @@ func _attacker_strength() -> float:
     var units: Array = battle.get("units")
     var strength := 0.0
     for unit in units:
-        if not bool(unit.enemy) and not bool(unit.get("neutral", false)) and unit.pos.distance_to(CITY_CENTER) <= 500.0:
+        if not bool(unit.enemy) and not bool(unit.get("neutral", false)) and str(unit.kind) != "peasant" and float(unit.hp) > 0.0 and unit.pos.distance_to(CITY_CENTER) <= 500.0:
             strength += float(unit.hp) + float(unit.attack) * 5.0
     return strength
 
@@ -343,7 +352,7 @@ func _defender_strength() -> float:
     var units: Array = battle.get("units")
     var strength := 0.0
     for unit in units:
-        if bool(unit.enemy):
+        if bool(unit.enemy) and str(unit.kind) != "peasant" and float(unit.hp) > 0.0:
             strength += float(unit.hp) + float(unit.attack) * 5.0
     return strength
 
