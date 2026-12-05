@@ -114,6 +114,27 @@ func _run_tests() -> void:
     cavalry_units[8]["pos"] = Vector2(1782, 735)
     battle.set("units", cavalry_units)
 
+    var counter_units: Array = battle.get("units")
+    counter_units[0]["kind"] = "spear"
+    counter_units[0]["pos"] = Vector2(1000, 1000)
+    counter_units[7]["kind"] = "jigit"
+    counter_units[7]["pos"] = Vector2(1100, 1000)
+    counter_units[8]["kind"] = "archer"
+    counter_units[8]["pos"] = Vector2(1010, 1000)
+    battle.set("units", counter_units)
+    var counter_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if counter_target != 7:
+        _fail("Spearman did not prioritize nearby enemy cavalry according to unit counter rules.")
+        return
+    counter_units = battle.get("units")
+    counter_units[0]["kind"] = "jigit"
+    counter_units[7]["kind"] = "spear"
+    counter_units[8]["kind"] = "archer"
+    counter_units[0]["pos"] = Vector2(620, 760)
+    counter_units[7]["pos"] = Vector2(1760, 700)
+    counter_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", counter_units)
+
     var charging_jigit := {
         "kind": "jigit", "attack": 12.0, "armor": 1.0,
         "charge_meter": 100.0, "charge_cooldown": 0.0
