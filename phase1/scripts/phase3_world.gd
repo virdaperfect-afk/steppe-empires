@@ -140,6 +140,8 @@ func _create_campaign_hud() -> void:
     _add_campaign_button(column, "Создать сеть шпионов", _create_spy_network)
     _add_campaign_button(column, "Династическое наследование", _perform_succession)
     _add_campaign_button(column, "Создать степной союз", _create_coalition)
+    _add_campaign_button(column, "СОХРАНИТЬ КАМПАНИЮ", _save_campaign)
+    _add_campaign_button(column, "ЗАГРУЗИТЬ КАМПАНИЮ", _load_campaign)
 
     status_label = Label.new()
     status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -196,6 +198,14 @@ func _create_coalition() -> void:
     var members: Array[String] = ["steppe_union", "nomad_horde"]
     var ok: bool = simulation.call("create_coalition", "Союз степных племён", members)
     _refresh_campaign_hud("Союз степных племён создан." if ok else "Не удалось создать союз.")
+
+func _save_campaign() -> void:
+    var ok: bool = simulation.call("save_campaign")
+    _refresh_campaign_hud("Кампания сохранена." if ok else "Ошибка сохранения кампании.")
+
+func _load_campaign() -> void:
+    var ok: bool = simulation.call("load_campaign")
+    _refresh_campaign_hud("Сохранение загружено." if ok else "Сохранение не найдено или повреждено.")
 
 func _refresh_campaign_hud(message: String = "") -> void:
     if simulation == null or date_label == null:
