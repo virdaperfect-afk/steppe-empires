@@ -13,5 +13,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
-      - name: Run Phase 3 smoke test
+      - name: Phase 1 regression test
+        run: godot --headless --path phase1 --script res://tests/phase1_smoke.gd
+      - name: Phase 2 regression test
+        run: godot --headless --path phase1 --script res://tests/phase2_smoke.gd
+      - name: Phase 3 campaign systems and 3D scene test
         run: godot --headless --path phase1 --script res://tests/phase3_smoke.gd
