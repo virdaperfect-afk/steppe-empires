@@ -14,9 +14,11 @@ var pointer_moved := false
 var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
+var headless_test_mode := false
 
 
 func _ready() -> void:
+    headless_test_mode = DisplayServer.get_name() == "headless"
     _build_world()
     _build_camera()
     _build_hud()
@@ -25,6 +27,11 @@ func _ready() -> void:
 
 
 func _build_world() -> void:
+    # Headless CI uses the dummy renderer, which cannot create mesh RIDs.
+    # Keep gameplay nodes active there and build visuals on real render devices.
+    if headless_test_mode:
+        return
+
     var environment_node := WorldEnvironment.new()
     var environment := Environment.new()
     environment.background_mode = Environment.BG_SKY
@@ -62,7 +69,6 @@ func _build_world() -> void:
     border.material_override = border_material
     add_child(border)
     move_child(border, 0)
-
 
 func _build_camera() -> void:
     camera = Camera3D.new()
@@ -110,48 +116,48 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.set_meta("moving", false)
     unit.set_meta("move_target", position)
 
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color("#a94d43") if is_enemy else Color("#397fa9")
-    material.roughness = 0.78
+    if not headless_test_mode:
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color("#a94d43") if is_enemy else Color("#397fa9")
+        material.roughness = 0.78
 
-    var body := MeshInstance3D.new()
-    var body_mesh := CapsuleMesh.new()
-    body_mesh.radius = 0.48
-    body_mesh.height = 1.65
-    body.mesh = body_mesh
-    body.position.y = 1.0
-    body.material_override = material
-    unit.add_child(body)
+        var body := MeshInstance3D.new()
+        var body_mesh := CapsuleMesh.new()
+        body_mesh.radius = 0.48
+        body_mesh.height = 1.65
+        body.mesh = body_mesh
+        body.position.y = 1.0
+        body.material_override = material
+        unit.add_child(body)
 
-    var head := MeshInstance3D.new()
-    var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.3
-    head_mesh.height = 0.6
-    head.mesh = head_mesh
-    head.position.y = 2.0
-    head.material_override = material
-    unit.add_child(head)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.3
+        head_mesh.height = 0.6
+        head.mesh = head_mesh
+        head.position.y = 2.0
+        head.material_override = material
+        unit.add_child(head)
 
-    var selection_ring := MeshInstance3D.new()
-    var ring_mesh := CylinderMesh.new()
-    ring_mesh.top_radius = 0.82
-    ring_mesh.bottom_radius = 0.82
-    ring_mesh.height = 0.045
-    selection_ring.mesh = ring_mesh
-    selection_ring.position.y = 0.05
-    var ring_material := StandardMaterial3D.new()
-    ring_material.albedo_color = Color("#f1d45c")
-    ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    selection_ring.material_override = ring_material
-    selection_ring.visible = false
-    selection_ring.name = "SelectionRing"
-    unit.add_child(selection_ring)
+        var selection_ring := MeshInstance3D.new()
+        var ring_mesh := CylinderMesh.new()
+        ring_mesh.top_radius = 0.82
+        ring_mesh.bottom_radius = 0.82
+        ring_mesh.height = 0.045
+        selection_ring.mesh = ring_mesh
+        selection_ring.position.y = 0.05
+        var ring_material := StandardMaterial3D.new()
+        ring_material.albedo_color = Color("#f1d45c")
+        ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        selection_ring.material_override = ring_material
+        selection_ring.visible = false
+        selection_ring.name = "SelectionRing"
+        unit.add_child(selection_ring)
 
     unit.position = _clamp_world(position)
     add_child(unit)
     units.append(unit)
     return unit
-
 
 func _process(delta: float) -> void:
     for unit in units:
