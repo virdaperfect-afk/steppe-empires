@@ -58,6 +58,24 @@ func _run() -> void:
         quit(1)
         return
 
+    var saved_food: int = int(simulation.factions["steppe_union"]["food"])
+    var save_path := "user://phase3_campaign_test.json"
+    if not simulation.save_campaign(save_path):
+        push_error("Phase 3: campaign save failed")
+        quit(1)
+        return
+    simulation.factions["steppe_union"]["food"] = 1
+    simulation.year = 99
+    if not simulation.load_campaign(save_path):
+        push_error("Phase 3: campaign load failed")
+        quit(1)
+        return
+    if int(simulation.factions["steppe_union"]["food"]) != saved_food or simulation.year != 1 or simulation.current_season() != "Лето":
+        push_error("Phase 3: campaign state was not restored accurately")
+        quit(1)
+        return
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
     var duplicate_members: Array[String] = ["steppe_union", "steppe_union"]
     if simulation.create_coalition("Invalid pact", duplicate_members):
         push_error("Phase 3: coalition accepted duplicate members")
