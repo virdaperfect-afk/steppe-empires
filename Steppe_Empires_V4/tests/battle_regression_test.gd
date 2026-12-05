@@ -37,7 +37,7 @@ func _run_tests() -> void:
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
     var touch_start := viewport_size * 0.5 + (Vector2(620, 760) - camera_position) * zoom
-    var touch_finish := viewport_size * 0.5 + (Vector2(800, 950) - camera_position) * zoom
+    var touch_finish := viewport_size * 0.5 + (Vector2(400, 950) - camera_position) * zoom
     var touch_down := InputEventScreenTouch.new()
     touch_down.pressed = true
     touch_down.position = touch_start
