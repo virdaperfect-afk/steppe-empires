@@ -111,9 +111,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world3d_smoke_test.gd 2>&1 | tee logs/world3d-smoke-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world3d_smoke_test.gd --quit-after 120 2>&1 | tee logs/world3d-smoke-test.log
           if grep -E "3D WORLD SMOKE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-smoke-test.log; then
             echo "3D RTS world smoke test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: 3D world scene" logs/world3d-smoke-test.log; then
+            echo "3D RTS world smoke test did not reach its success assertion."
             exit 1
           fi
 
