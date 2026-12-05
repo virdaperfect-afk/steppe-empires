@@ -390,6 +390,18 @@ func _capture_city() -> void:
     city_captured = true
     if city_loyalty >= 99.0:
         city_loyalty = 35.0
+    # When the palace falls after a siege, surviving civilian peasants must not
+    # remain marked as hostile. Evacuate them exactly as in honorable surrender.
+    var units: Array = battle.get("units")
+    for unit in units:
+        if bool(unit.enemy) and str(unit.kind) == "peasant":
+            unit.enemy = false
+            unit.neutral = true
+            unit.order = "move"
+            unit.target = Vector2(-100.0, unit.pos.y)
+            battle.call("_set_unit_path", unit, unit.target)
+            neutral_timers[int(unit.id)] = 20.0
+    battle.set("units", units)
     battle.call("_log", "Бухара перешла под контроль игрока. Назначь наместника и удерживай лояльность.")
 
 func _cycle_governor() -> void:
