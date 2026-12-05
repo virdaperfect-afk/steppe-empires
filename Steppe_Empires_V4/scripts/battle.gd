@@ -9,6 +9,7 @@ var units: Array[Dictionary] = []
 var selected: Array[int] = []
 var resource_nodes: Array[Dictionary] = []
 var terrain_details: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120}
@@ -418,6 +419,11 @@ func _process(delta: float) -> void:
         ai_timer = 0.0
         _ai_tick()
 
+    for projectile in projectiles:
+        var arrow_position: Vector2 = projectile["pos"]
+        draw_line(arrow_position - Vector2(5, 0), arrow_position + Vector2(5, 0), Color("#4b2d19"), 2.5)
+        draw_circle(arrow_position + Vector2(5, 0), 2.0, Color("#d8c49b"))
+
     for i in range(units.size()):
         var unit: Dictionary = units[i]
         if unit["hp"] <= 0:
@@ -459,9 +465,18 @@ func _process(delta: float) -> void:
             var distance: float = unit["pos"].distance_to(target["pos"])
             if distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
-                    target["hp"] = float(target["hp"]) - maxf(1.0, float(unit["attack"]) - float(target["armor"]))
-                    unit["cooldown"] = 1.35 if unit["kind"] == "archer" else 1.0
-                    units[target_index] = target
+                    if str(unit["kind"]) == "archer":
+                        projectiles.append({
+                            "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
+                            "target_index": target_index,
+                            "damage": float(unit["attack"]),
+                            "speed": 460.0
+                        })
+                        unit["cooldown"] = 1.35
+                    else:
+                        target["hp"] = float(target["hp"]) - maxf(1.0, float(unit["attack"]) - float(target["armor"]))
+                        unit["cooldown"] = 1.0
+                        units[target_index] = target
             else:
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
         elif order in ["move", "attack_move"]:
@@ -472,11 +487,32 @@ func _process(delta: float) -> void:
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
+    _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _update_projectiles(delta: float) -> void:
+    var remaining: Array[Dictionary] = []
+    for projectile in projectiles:
+        var target_index := int(projectile["target_index"])
+        if target_index < 0 or target_index >= units.size() or float(units[target_index]["hp"]) <= 0.0:
+            continue
+        var target_position: Vector2 = units[target_index]["pos"]
+        var projectile_position: Vector2 = projectile["pos"]
+        var distance := projectile_position.distance_to(target_position)
+        var travel := float(projectile["speed"]) * delta
+        if distance <= travel + 8.0:
+            var target: Dictionary = units[target_index]
+            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - float(target["armor"]))
+            units[target_index] = target
+        else:
+            projectile["pos"] = projectile_position.move_toward(target_position, travel)
+            remaining.append(projectile)
+    projectiles = remaining
 
 
 func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
