@@ -39,6 +39,32 @@ func _run() -> void:
         push_error("Phase 2 smoke: Bukhara should not capitulate at full strength")
         quit(1)
         return
+
+    # Phase 2 must not award victory just because surviving defenders moved away from the palace.
+    var buildings_for_victory: Array = battle.get("buildings")
+    var palace_building: Dictionary = {}
+    for building in buildings_for_victory:
+        if bool(building.enemy) and str(building.kind) == "palace":
+            palace_building = building
+            break
+    var original_palace_hp: float = float(palace_building.hp)
+    palace_building.hp = 0.0
+    var units_for_victory: Array = battle.get("units")
+    var saved_enemy_positions: Dictionary = {}
+    for unit in units_for_victory:
+        if bool(unit.enemy):
+            saved_enemy_positions[int(unit.id)] = unit.pos
+            unit.pos = Vector2(3500, 3500)
+    battle.call("_check_victory")
+    if str(battle.get("game_state")) == "victory":
+        push_error("Phase 2 smoke: victory triggered while enemy defenders were still alive")
+        quit(1)
+        return
+    palace_building.hp = original_palace_hp
+    for unit in units_for_victory:
+        if bool(unit.enemy):
+            unit.pos = saved_enemy_positions[int(unit.id)]
+
     var fake_siege: Dictionary = {"pos": Vector2.ZERO}
     var fake_buildings: Array = [
         {"id": 1, "enemy": true, "hp": 0.0, "pos": Vector2(10, 0)},
