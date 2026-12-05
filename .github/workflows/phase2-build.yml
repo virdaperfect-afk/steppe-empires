@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p build
           keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-      - name: Install Android SDK, NDK, CMake and configure Godot
+      - name: Install Android SDK, NDK and configure Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -65,9 +65,9 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Export Windows build
-        run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires_Phase3.exe"
+        run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires.exe"
       - name: Export Android APK
-        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires_Phase3.apk"
+        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires.apk"
       - name: Upload Windows and Android builds
         uses: actions/upload-artifact@v4
         with:
