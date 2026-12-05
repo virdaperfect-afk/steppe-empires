@@ -337,6 +337,8 @@ func _capture_city() -> void:
     if city_captured:
         return
     city_captured = true
+    if city_loyalty >= 99.0:
+        city_loyalty = 35.0
     battle.call("_log", "Бухара перешла под контроль игрока. Назначь наместника и удерживай лояльность.")
 
 func _cycle_governor() -> void:
