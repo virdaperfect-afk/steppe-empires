@@ -391,6 +391,8 @@ func _update_buildings(delta: float) -> void:
 func _update_units(delta: float) -> void:
     for i in range(units.size()):
         var u: Dictionary = units[i]
+        if float(u.hp) <= 0.0:
+            continue
         u.cooldown = maxf(0.0, u.cooldown - delta)
         u.retreat = maxf(0.0, u.retreat - delta)
         if u.retreat > 0:
@@ -475,9 +477,10 @@ func _remove_dead_units() -> void:
         else:
             var dead: Dictionary = units[old_i]
             recent_deaths.append({"pos":dead.pos,"enemy":dead.enemy,"time":game_clock})
-            for ally in units:
-                if ally.enemy == dead.enemy and ally.hp > 0 and ally.pos.distance_to(dead.pos) <= 120:
-                    ally.morale = maxf(0.0,ally.morale-8.0)
+            if not bool(dead.get("neutral", false)):
+                for ally in units:
+                    if ally.enemy == dead.enemy and ally.hp > 0 and ally.pos.distance_to(dead.pos) <= 120:
+                        ally.morale = maxf(0.0,ally.morale-8.0)
             if not dead.enemy and not bool(dead.get("neutral", false)):
                 _log("Потерян отряд: " + str(unit_defs[dead.kind].name))
     units = kept
