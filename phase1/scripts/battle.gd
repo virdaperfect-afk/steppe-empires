@@ -278,6 +278,7 @@ func _process(delta: float) -> void:
     _update_buildings(delta)
     _update_units(delta)
     _update_projectiles(delta)
+    _remove_destroyed_buildings()
     _check_victory()
     _refresh_ui()
     queue_redraw()
@@ -697,6 +698,19 @@ func _get_building_pos(id: int) -> Vector2:
 func _building_name(kind: String) -> String:
     var data: Dictionary = building_defs.get(kind,{})
     return str(data.get("name",kind))
+
+func _remove_destroyed_buildings() -> void:
+    for i in range(buildings.size()-1,-1,-1):
+        var b: Dictionary = buildings[i]
+        if b.hp > 0:
+            continue
+        if b.kind == "house" and not b.enemy:
+            population_limit = maxi(40,population_limit-10)
+        var cell := Vector2i(roundi(b.pos.x/TILE),roundi(b.pos.y/TILE))
+        if astar.is_in_boundsv(cell):
+            astar.set_point_solid(cell,false)
+        _log("Разрушено здание: " + _building_name(b.kind))
+        buildings.remove_at(i)
 
 func _check_victory() -> void:
     var ail_hp := 0.0
