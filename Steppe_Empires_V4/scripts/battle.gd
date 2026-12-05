@@ -707,6 +707,13 @@ func _ai_tick() -> void:
             continue
         enemy_army += 1
         if bool(unit.get("reserve", false)):
+            var reserve_flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
+            if reserve_flank_threat >= 0:
+                unit["reserve"] = false
+                unit["target"] = units[reserve_flank_threat]["pos"]
+                unit["order"] = "attack_move"
+                units[unit_index] = unit
+                continue
             if enemy_frontline >= _enemy_reserve_deploy_threshold():
                 continue
             unit["reserve"] = false
@@ -718,10 +725,15 @@ func _ai_tick() -> void:
             unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
             unit["order"] = "attack_move"
         if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
-            var guard_target := _enemy_archer_guard_position(unit_index)
-            if guard_target != Vector2.ZERO:
-                unit["target"] = guard_target
+            var flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
+            if flank_threat >= 0:
+                unit["target"] = _enemy_flank_guard_position(unit_index, flank_threat)
                 unit["order"] = "attack_move"
+            else:
+                var guard_target := _enemy_archer_guard_position(unit_index)
+                if guard_target != Vector2.ZERO:
+                    unit["target"] = guard_target
+                    unit["order"] = "attack_move"
         elif _is_cavalry(str(unit["kind"])) and not bool(unit.get("retreated", false)):
             var flank_threat := _enemy_flank_threat_index(unit_index, 420.0)
             if flank_threat >= 0:
@@ -740,6 +752,13 @@ func _ai_tick() -> void:
             _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
             if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
                 units[units.size() - 1]["reserve"] = true
+
+
+func _enemy_flank_guard_position(spear_index: int, threat_index: int) -> Vector2:
+    var threat_position: Vector2 = units[threat_index]["pos"]
+    var defensive_position: Vector2 = START_POSITION.lerp(threat_position, 0.48)
+    defensive_position.y += -24.0 if spear_index % 2 == 0 else 24.0
+    return _world_clamp(defensive_position)
 
 
 func _enemy_flank_threat_index(cavalry_index: int, radius: float) -> int:
