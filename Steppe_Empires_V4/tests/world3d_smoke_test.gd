@@ -115,11 +115,12 @@ func _run_tests() -> void:
         return
     var doomed: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(30.0, 0.0, 30.0), true)
     archer.set_meta("attack_target", doomed)
+    var unit_count_before_death: int = combat_world.get("units").size()
     combat_world.call("_apply_damage", doomed, 500.0)
-    if is_instance_valid(doomed) or combat_world.get("units").has(doomed):
+    if is_instance_valid(doomed) or combat_world.get("units").size() != unit_count_before_death - 1):
         _fail("Destroyed combat unit was not safely removed.")
         return
-    if archer.get_meta("attack_target", null) == doomed:
+    if archer.get_meta("attack_target") != false:
         _fail("Combat unit retained a stale target reference after death.")
         return
     combat_world.queue_free()
