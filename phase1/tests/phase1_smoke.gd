@@ -113,6 +113,33 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # Neutral civilians must never be selected as replacement builders.
+    var neutral_builder_position: Vector2 = units[3].pos
+    var neutral_builder_id := int(units[3].id)
+    var neutral_building_id: int = battle.call("_add_building", "house", Vector2(1000, 3000), false, 300.0, 0.2)
+    units[3].neutral = true
+    units[3].order = "idle"
+    units[3].pos = Vector2(1000, 3000)
+    battle.call("_update_buildings", 0.1)
+    var neutral_building_builder := -1
+    for test_building in buildings:
+        if int(test_building.id) == neutral_building_id:
+            neutral_building_builder = int(test_building.builder_id)
+            test_building.hp = 0.0
+            break
+    if neutral_building_builder != -1:
+        push_error("Smoke test: neutral civilian was assigned as a replacement builder")
+        quit(1)
+        return
+    battle.call("_remove_destroyed_buildings")
+    units[3].neutral = false
+    units[3].order = "idle"
+    units[3].pos = neutral_builder_position
+    if int(units[3].id) != neutral_builder_id:
+        push_error("Smoke test: neutral builder regression changed unit identity")
+        quit(1)
+        return
+
     battle.call("_set_unit_path", units[0], Vector2(640, 2048))
     if units[0].path.is_empty():
         push_error("Smoke test: path to Bukhara through the ford was not found")
