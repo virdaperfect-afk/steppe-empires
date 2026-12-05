@@ -531,7 +531,7 @@ func _terrain_at(point: Vector2) -> String:
         return "river"
     return "steppe"
 
-func _nearest_func _best_enemy_target(attacker: Dictionary, radius: float) -> int:
+func _best_enemy_target(attacker: Dictionary, radius: float) -> int:
     # Weighted target selection inspired by mature RTS combat AI:
     # distance is the baseline; exposed, dangerous and already-wounded targets
     # receive higher priority. This avoids brittle nearest-only target choice.
@@ -565,7 +565,7 @@ func _nearest_func _best_enemy_target(attacker: Dictionary, radius: float) -> in
             best_index = i
     return best_index
 
-enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
+func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
     var best := -1
     var best_distance := radius
     for i in range(units.size()):
