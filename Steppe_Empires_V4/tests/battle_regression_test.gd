@@ -498,18 +498,20 @@ func _run_tests() -> void:
     if projectile_target_index < 0:
         _fail("Stable unit ID lookup lost a surviving projectile target after array compaction.")
         return
-    battle.set("projectiles", [{
+    var stable_projectiles: Array = battle.get("projectiles")
+    stable_projectiles.append({
         "pos": Vector2(350, 300),
         "target_id": projectile_target_id,
         "damage": 20.0,
         "speed": 460.0
-    }])
+    })
+    if stable_projectiles.size() != 1:
+        _fail("Could not prepare the stable projectile target regression fixture.")
+        return
     battle.call("_update_projectiles", 0.2)
     units = battle.get("units")
     projectile_target_index = int(battle.call("_unit_index_by_id", projectile_target_id))
     if projectile_target_index < 0 or float(units[projectile_target_index]["hp"]) >= projectile_target_hp:
-        var remaining_hp := -1.0 if projectile_target_index < 0 else float(units[projectile_target_index]["hp"])
-        print("PROJECTILE DEBUG target_id=", projectile_target_id, " target_index=", projectile_target_index, " hp_before=", projectile_target_hp, " hp_after=", remaining_hp, " projectiles_left=", (battle.get("projectiles") as Array).size())
         _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
         return
 
