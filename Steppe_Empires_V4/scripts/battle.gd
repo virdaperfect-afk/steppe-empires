@@ -25,6 +25,9 @@ var mouse_drag_start := Vector2.ZERO
 var mouse_drag_screen_start := Vector2.ZERO
 var touch_active := false
 var touch_moved := false
+var touch_selecting := false
+var touch_screen_start := Vector2.ZERO
+var touch_world_start := Vector2.ZERO
 
 var pending_order := "move"
 var game_over := false
@@ -268,6 +271,15 @@ func _issue_order_at(world_position: Vector2) -> void:
     queue_redraw()
 
 
+func _friendly_unit_near(position: Vector2, radius: float) -> bool:
+    for unit in units:
+        if bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+            continue
+        if Vector2(unit["pos"]).distance_to(position) <= radius:
+            return true
+    return false
+
+
 func _handle_tap(world_position: Vector2) -> void:
     var nearest := -1
     var nearest_distance := 46.0
@@ -333,19 +345,29 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.pressed:
             touch_active = true
             touch_moved = false
+            touch_screen_start = event.position
+            touch_world_start = _screen_to_world(event.position)
+            touch_selecting = _friendly_unit_near(touch_world_start, 46.0)
         elif touch_active:
-            if not touch_moved:
-                _handle_tap(_screen_to_world(event.position))
+            var finish := _screen_to_world(event.position)
+            if touch_selecting and touch_moved:
+                _select_rectangle(touch_world_start, finish)
+            elif not touch_moved:
+                _handle_tap(finish)
             touch_active = false
+            touch_selecting = false
             queue_redraw()
 
     elif event is InputEventScreenDrag:
         if touch_active:
-            if event.relative.length() > 2.0:
+            if event.position.distance_to(touch_screen_start) > 10.0:
                 touch_moved = true
-            camera_pos -= event.relative / camera_zoom
-            _clamp_camera()
-            queue_redraw()
+            if touch_selecting:
+                queue_redraw()
+            else:
+                camera_pos -= event.relative / camera_zoom
+                _clamp_camera()
+                queue_redraw()
 
     elif event is InputEventKey and event.pressed and not event.echo:
         var step := 60.0 / camera_zoom
@@ -598,6 +620,12 @@ func _draw() -> void:
             )
         if selected.has(i):
             draw_arc(unit["pos"], 20.0, 0.0, TAU, 24, Color.YELLOW, 2.0)
+
+    if touch_active and touch_selecting and touch_moved:
+        var touch_finish := _screen_to_world(get_global_mouse_position())
+        var touch_rect := Rect2(touch_world_start, touch_finish - touch_world_start).abs()
+        draw_rect(touch_rect, Color(0.9, 0.9, 0.3, 0.12), true)
+        draw_rect(touch_rect, Color(1.0, 0.9, 0.25, 0.9), false, 2.0)
 
     if mouse_dragging and mouse_drag_screen_start.distance_to(get_global_mouse_position()) > 14.0:
         var current_world := _screen_to_world(get_global_mouse_position())
