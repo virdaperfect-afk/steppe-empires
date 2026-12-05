@@ -35,7 +35,8 @@ func _run_tests() -> void:
     world.call("_process", 0.1)
     economy_workers = economy.get("workers")
     var worker_after: Dictionary = economy_workers["settler_1"]
-    if Vector2(worker_after["position"]).distance_to(worker_start_position) <= 0.01:
+    var worker_end_position: Vector2 = worker_after["position"]
+    if worker_end_position.distance_to(worker_start_position) <= 0.01:
         _fail("Starting settler did not move toward its assigned resource node.")
         return
     var hud_label: Label = world.get("hud_label")
