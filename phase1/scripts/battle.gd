@@ -1052,7 +1052,8 @@ func _draw_minimap() -> void:
         minimap.draw_circle(p,2.5,color)
     for u in units:
         var p := Vector2(u.pos.x/WORLD_SIZE.x*260.0,u.pos.y/WORLD_SIZE.y*160.0)
-        minimap.draw_circle(p,1.8,Color("#df6255") if u.enemy else Color("#83c8ed"))
+        var unit_color := Color("#858585") if bool(u.get("neutral", false)) else (Color("#df6255") if u.enemy else Color("#83c8ed"))
+        minimap.draw_circle(p,1.8,unit_color)
     var half := get_viewport_rect().size*0.5/camera_zoom
     var top_left := (camera_pos-half)/WORLD_SIZE*Vector2(260,160)
     var view_size := get_viewport_rect().size/camera_zoom/WORLD_SIZE*Vector2(260,160)
