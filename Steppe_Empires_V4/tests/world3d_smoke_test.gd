@@ -22,6 +22,11 @@ func _run_tests() -> void:
     if not is_instance_valid(world.get("camera")):
         _fail("3D RTS camera was not initialized.")
         return
+    if bool(world.get("headless_test_mode")):
+        var headless_unit: Node3D = units[0]
+        if headless_unit.get_node_or_null("HealthBar") != null:
+            _fail("Headless test mode should not create health-bar render nodes.")
+            return
 
     var camera: Camera3D = world.get("camera")
     var first_row_points: Array[Vector2] = []
@@ -113,6 +118,17 @@ func _run_tests() -> void:
     if float(friendly_target.get_meta("health")) != friendly_health:
         _fail("Combat system allowed friendly fire.")
         return
+    var cavalry: Node3D = combat_world.call("_spawn_unit", "cavalry", Vector3(38.0, 0.0, 30.0), false)
+    var cavalry_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(39.5, 0.0, 30.0), true)
+    var cavalry_target_health := float(cavalry_target.get_meta("health"))
+    combat_world.call("_process_combat", 1.3)
+    if not is_equal_approx(cavalry_target_health - float(cavalry_target.get_meta("health")), 21.0):
+        _fail("Cavalry should apply its stronger charge damage after target armor.")
+        return
+    if float(cavalry.get_meta("attack_damage")) <= float(melee_attacker.get_meta("attack_damage")):
+        _fail("Cavalry should have a higher base attack value than spearmen.")
+        return
+
     var doomed: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(30.0, 0.0, 30.0), true)
     archer.set_meta("attack_target", doomed)
     var unit_count_before_death: int = combat_world.get("units").size()
@@ -125,7 +141,7 @@ func _run_tests() -> void:
         return
     combat_world.queue_free()
 
-    print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, and movement.")
+    print("PASS: 3D world, navigation, formations, combat, projectiles, cavalry modifiers, and headless visual guards.")
     quit(0)
 
 
