@@ -223,6 +223,23 @@ func _run_tests() -> void:
         return
     battle.set("units", reserve_original_units)
 
+    var flank_fixture: Array = reserve_original_units.duplicate(true)
+    flank_fixture[0]["kind"] = "jigit"
+    flank_fixture[0]["pos"] = Vector2(1510, 1010)
+    flank_fixture[7]["kind"] = "jigit"
+    flank_fixture[7]["pos"] = Vector2(1660, 1000)
+    battle.set("units", flank_fixture)
+    var detected_flanker: int = int(battle.call("_enemy_flank_threat_index", 7, 420.0))
+    if detected_flanker != 0:
+        _fail("Enemy cavalry failed to detect a player unit breaking through the flank.")
+        return
+    battle.call("_ai_tick")
+    flank_fixture = battle.get("units")
+    if Vector2(flank_fixture[7]["target"]).distance_to(Vector2(1510, 1010)) > 1.0 or str(flank_fixture[7]["order"]) != "attack_move":
+        _fail("Enemy cavalry did not receive an interception order against the flank breach.")
+        return
+    battle.set("units", reserve_original_units)
+
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
     var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
