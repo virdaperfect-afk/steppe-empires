@@ -57,6 +57,37 @@ func _run() -> void:
         push_error("Phase 3: religious influence value was not applied")
         quit(1)
         return
+
+    if simulation.create_coalition("Invalid pact", ["steppe_union", "steppe_union"]):
+        push_error("Phase 3: coalition accepted duplicate members")
+        quit(1)
+        return
+    if simulation.create_coalition("Northern Pact", coalition_members):
+        push_error("Phase 3: duplicate coalition name overwrote an existing pact")
+        quit(1)
+        return
+
+    var food_before_failed_trade: int = int(simulation.factions["steppe_union"]["food"])
+    var receiver_before_failed_trade: int = int(simulation.factions["bukhara"]["food"])
+    if simulation.trade("steppe_union", "bukhara", "food", food_before_failed_trade + 1):
+        push_error("Phase 3: trade succeeded without sufficient stock")
+        quit(1)
+        return
+    if int(simulation.factions["steppe_union"]["food"]) != food_before_failed_trade or int(simulation.factions["bukhara"]["food"]) != receiver_before_failed_trade:
+        push_error("Phase 3: failed trade changed faction resources")
+        quit(1)
+        return
+
+    # Winter upkeep must be able to reduce food instead of every season producing a surplus.
+    simulation.season_index = 3
+    simulation.factions["steppe_union"]["population"] = 1000
+    simulation.factions["steppe_union"]["food"] = 1000
+    simulation.call("_apply_season_economy")
+    if int(simulation.factions["steppe_union"]["food"]) != 984:
+        push_error("Phase 3: winter food upkeep was not applied correctly")
+        quit(1)
+        return
+
     var packed_world: PackedScene = load("res://scenes/Campaign3D.tscn")
     if packed_world == null:
         push_error("Phase 3: 3D campaign scene failed to load")
@@ -69,5 +100,21 @@ func _run() -> void:
         push_error("Phase 3: 3D campaign scene did not initialize simulation")
         quit(1)
         return
-    print("PHASE3_FOUNDATION_OK: scene load, 3D world, seven factions, seasons, diplomacy, trade, dynasty, religion, espionage and coalitions")
+    if world.get_node_or_null("Camera3D") == null or world.get_node_or_null("WorldEnvironment") == null:
+        push_error("Phase 3: 3D campaign camera or environment is missing")
+        quit(1)
+        return
+    var world_environment: WorldEnvironment = world.get_node("WorldEnvironment")
+    if world_environment.environment.background_mode != Environment.BG_COLOR:
+        push_error("Phase 3: campaign background is not configured")
+        quit(1)
+        return
+    var target_picker: OptionButton = world.get("target_picker")
+    target_picker.select(2)
+    world.call("_on_target_selected", 2)
+    if str(world.call("_selected_target_id")) != "khwarezm":
+        push_error("Phase 3: diplomatic target selection did not update")
+        quit(1)
+        return
+    print("PHASE3_FOUNDATION_OK: scene, camera, environment, seven factions, seasons, diplomacy, trade, dynasty, religion, espionage and coalitions")
     quit(0)
