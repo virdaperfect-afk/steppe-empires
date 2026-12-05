@@ -1,13 +1,16 @@
 extends Node3D
-## First 3D campaign-map foundation for Steppe Empires Phase 3.
-## This is a new 3D scene; the existing 2D prototype remains available separately.
+## First playable 3D campaign-map foundation for Steppe Empires Phase 3.
 
 const FACTION_COLORS := [
     Color("#c79b42"), Color("#5d8aaf"), Color("#9b704d"),
     Color("#789a72"), Color("#a56b70"), Color("#b5a16b"), Color("#8071a8")
 ]
+const FACTION_IDS := ["steppe_union", "bukhara", "khwarezm", "rus_principalities", "persia", "nomad_horde", "eastern_khanate"]
 
 var simulation: Node
+var target_picker: OptionButton
+var status_label: Label
+var date_label: Label
 
 func _ready() -> void:
     _create_environment()
@@ -17,6 +20,8 @@ func _ready() -> void:
     simulation = preload("res://scripts/phase3_simulation.gd").new()
     simulation.name = "CampaignSimulation"
     add_child(simulation)
+    _create_campaign_hud()
+    _refresh_campaign_hud()
 
 func _create_environment() -> void:
     var world_environment := WorldEnvironment.new()
@@ -89,3 +94,101 @@ func _create_settlements() -> void:
         tower.material_override = mat
         tower.position = Vector3(0.0, 3.6, 0.0)
         settlement.add_child(tower)
+
+func _create_campaign_hud() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "CampaignHUD"
+    add_child(layer)
+    var panel := PanelContainer.new()
+    panel.name = "CampaignPanel"
+    panel.position = Vector2(18, 18)
+    panel.custom_minimum_size = Vector2(330, 0)
+    layer.add_child(panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 6)
+    panel.add_child(column)
+
+    var heading := Label.new()
+    heading.text = "СТЕПНЫЕ ИМПЕРИИ — КАМПАНИЯ"
+    heading.add_theme_font_size_override("font_size", 17)
+    column.add_child(heading)
+
+    date_label = Label.new()
+    column.add_child(date_label)
+
+    var faction_label := Label.new()
+    faction_label.text = "Дипломатическая цель:"
+    column.add_child(faction_label)
+
+    target_picker = OptionButton.new()
+    for i in range(1, FACTION_IDS.size()):
+        var summary: Dictionary = simulation.call("get_faction_summary", FACTION_IDS[i])
+        target_picker.add_item(str(summary.get("name", FACTION_IDS[i])))
+    target_picker.select(0)
+    column.add_child(target_picker)
+
+    _add_campaign_button(column, "Продвинуть время на 30 дней", _advance_month)
+    _add_campaign_button(column, "Улучшить отношения (+10)", _improve_relations)
+    _add_campaign_button(column, "Торговать: 50 еды", _send_food)
+    _add_campaign_button(column, "Создать сеть шпионов", _create_spy_network)
+    _add_campaign_button(column, "Династическое наследование", _perform_succession)
+    _add_campaign_button(column, "Создать степной союз", _create_coalition)
+
+    status_label = Label.new()
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    status_label.custom_minimum_size = Vector2(300, 58)
+    column.add_child(status_label)
+
+    var back_button := Button.new()
+    back_button.text = "В ГЛАВНОЕ МЕНЮ"
+    back_button.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/MainMenu.tscn"))
+    column.add_child(back_button)
+
+func _add_campaign_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(300, 34)
+    button.pressed.connect(action)
+    parent.add_child(button)
+
+func _selected_target_id() -> String:
+    var index := target_picker.selected + 1
+    return FACTION_IDS[clampi(index, 1, FACTION_IDS.size() - 1)]
+
+func _advance_month() -> void:
+    for i in range(30):
+        simulation.call("advance_day")
+    _refresh_campaign_hud("Прошло 30 дней. Сезонная экономика обновлена.")
+
+func _improve_relations() -> void:
+    var target := _selected_target_id()
+    var current: Dictionary = simulation.call("get_faction_summary", "steppe_union")
+    var relations: Dictionary = current.get("relations", {})
+    var value := int(relations.get(target, 0)) + 10
+    simulation.call("set_relation", "steppe_union", target, value)
+    _refresh_campaign_hud("Дипломатические отношения улучшены.")
+
+func _send_food() -> void:
+    var ok: bool = simulation.call("trade", "steppe_union", _selected_target_id(), "food", 50)
+    _refresh_campaign_hud("Торговля завершена: передано 50 еды." if ok else "Недостаточно еды для торговли.")
+
+func _create_spy_network() -> void:
+    var ok: bool = simulation.call("establish_spy_network", "steppe_union", _selected_target_id(), 25)
+    _refresh_campaign_hud("Сеть шпионов создана." if ok else "Не удалось создать сеть шпионов.")
+
+func _perform_succession() -> void:
+    var ok: bool = simulation.call("succession", "steppe_union")
+    _refresh_campaign_hud("Власть перешла наследнику." if ok else "Наследование не выполнено.")
+
+func _create_coalition() -> void:
+    var ok: bool = simulation.call("create_coalition", "Союз степных племён", ["steppe_union", "nomad_horde"])
+    _refresh_campaign_hud("Союз степных племён создан." if ok else "Не удалось создать союз.")
+
+func _refresh_campaign_hud(message: String = "") -> void:
+    if simulation == null or date_label == null:
+        return
+    date_label.text = "Год %s • %s • День %s" % [simulation.get("year"), simulation.call("current_season"), simulation.get("day")]
+    var own: Dictionary = simulation.call("get_faction_summary", "steppe_union")
+    var target: Dictionary = simulation.call("get_faction_summary", _selected_target_id()) if target_picker != null else {}
+    var note := message if not message.is_empty() else "Вы — Степной союз. Выбирайте дипломатические действия."
+    status_label.text = "%s\nЗолото: %s • Еда: %s\nОтношения с целью: %s" % [note, own.get("gold", 0), own.get("food", 0), own.get("relations", {}).get(_selected_target_id(), 0) if target_picker != null else 0]
