@@ -4,9 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, "automation/**"]
+    branches: [main, "automation/**", "improvements/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
+      - "Steppe_Empires_V4/**"
       - ".github/workflows/godot-cloud-validation.yml"
 
 permissions:
@@ -20,7 +21,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.3.3
+      - name: Install Godot 4.3 stable
         shell: bash
         run: |
           set -euo pipefail
@@ -41,9 +42,13 @@ jobs:
             echo "ERROR: expected project archive not found: $ARCHIVE"
             exit 2
           fi
-          unzip -q "$ARCHIVE" -d extracted
-          find extracted -maxdepth 7 -type f | sort > logs/file-list.txt
-          PROJECT="$(find extracted -name project.godot -print -quit)"
+          if [ -f "Steppe_Empires_V4/project.godot" ]; then
+            PROJECT="Steppe_Empires_V4/project.godot"
+          else
+            unzip -q "$ARCHIVE" -d extracted
+            PROJECT="$(find extracted -name project.godot -print -quit)"
+          fi
+          find "$(dirname "$PROJECT")" -maxdepth 7 -type f | sort > logs/file-list.txt
           if [ -z "$PROJECT" ]; then
             echo "ERROR: project.godot not found in archive"
             exit 2
@@ -81,6 +86,16 @@ jobs:
         run: |
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee logs/runtime-check.log
+
+      - name: Battle scene runtime smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" res://scenes/Battle.tscn --quit-after 30 2>&1 | tee logs/battle-runtime-check.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" logs/battle-runtime-check.log; then
+            echo "Battle scene reported runtime errors."
+            exit 1
+          fi
 
       - name: Print source review for connected code inspection
         if: always()
