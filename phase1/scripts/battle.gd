@@ -1,352 +1,763 @@
 extends Node2D
+# Степные Империи — Фаза 1. Играбельное ядро RTS.
+# Координаты мира 4096x4096; логика вынесена из _draw, ИИ обновляется дискретно.
 
-const WORLD := Vector2(4096, 4096)
-const UNIT_DATA := "res://data/units.json"
+const WORLD_SIZE := Vector2(4096, 4096)
+const TILE := 64
+const GRID_SIZE := 64
+const START_RES := {"food": 400, "wood": 300, "gold": 200}
+const PLAYER_BASE := Vector2(3328, 2048)
+const ENEMY_CITY := Vector2(640, 2048)
+const SAVELESS_RESTART := true
 
-var defs: Dictionary = {}
+var unit_defs: Dictionary = {}
 var units: Array[Dictionary] = []
+var buildings: Array[Dictionary] = []
+var resources_nodes: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
 var selected: Array[int] = []
-var resources := {"food": 400, "wood": 300, "gold": 200}
+var control_groups: Dictionary = {}
+var player_resources: Dictionary = START_RES.duplicate()
 var population := 0
-var pop_limit := 40
-var camera_pos := Vector2(850, 2000)
-var camera_zoom := 0.9
+var population_limit := 40
+var camera_pos := PLAYER_BASE
+var camera_zoom := 0.85
+var build_mode := ""
+var formation := "line"
+var game_state := "playing"
+var game_clock := 0.0
+var ai_clock := 0.0
+var economy_clock := 0.0
+var touch_points: Dictionary = {}
+var pinch_start_distance := 0.0
+var pinch_start_zoom := 0.85
+var drag_selecting := false
 var drag_start := Vector2.ZERO
 var drag_end := Vector2.ZERO
-var selecting := false
+var last_click_time := 0.0
+var last_click_world := Vector2.ZERO
 var hud: CanvasLayer
-var info_label: Label
-var status_label: Label
-var game_over := false
-var ai_clock := 0.0
-var income_clock := 0.0
-var ail_hp := 800.0
-var palace_hp := 1200.0
-var hit_clock: Dictionary = {}
+var top_label: Label
+var message_label: Label
+var selection_label: Label
+var minimap: Control
+var astar := AStarGrid2D.new()
+var event_log: Array[String] = []
+var player_ail_id := -1
+var enemy_palace_id := -1
+var next_unit_id := 1
+var next_building_id := 1
 
 func _ready() -> void:
     randomize()
-    var parsed = JSON.parse_string(FileAccess.get_file_as_string(UNIT_DATA))
+    _load_data()
+    _build_world()
+    _build_hud()
+    _spawn_starting_armies()
+    _refresh_ui()
+    queue_redraw()
+
+func _load_data() -> void:
+    var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/units.json"))
     if parsed is Dictionary:
-        defs = parsed
-    _spawn("jigit", Vector2(520, 1950), false)
-    _spawn("batyr", Vector2(590, 2010), false)
-    for i in range(6):
-        _spawn("peasant", Vector2(420 + i * 30, 2100 + (i % 2) * 28), false)
-    for i in range(8):
-        _spawn("spear", Vector2(3450 + (i % 4) * 34, 1850 + int(i / 4) * 42), true)
-    for i in range(4):
-        _spawn("archer", Vector2(3500 + i * 32, 2050), true)
-    _make_hud()
-    _refresh_hud()
+        unit_defs = parsed
+    astar.region = Rect2i(0, 0, GRID_SIZE, GRID_SIZE)
+    astar.cell_size = Vector2(TILE, TILE)
+    astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE
+    astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+    astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+    astar.update()
+    _mark_blocked_terrain()
 
-func _spawn(kind: String, pos: Vector2, enemy: bool) -> void:
-    if not defs.has(kind):
-        return
-    var d: Dictionary = defs[kind]
-    units.append({
-        "kind": kind, "pos": pos, "hp": float(d.hp), "max_hp": float(d.hp),
-        "attack": float(d.attack), "speed": float(d.speed), "armor": float(d.armor),
-        "range": float(d.range), "enemy": enemy, "cooldown": randf_range(0.0, 0.5),
-        "order": "idle", "target": pos, "target_id": -1
-    })
-    if not enemy:
-        population += 1
+func _build_world() -> void:
+    resources_nodes = [
+        {"kind":"food","pos":Vector2(3000,1800),"amount":5000,"label":"Оазисные поля"},
+        {"kind":"food","pos":Vector2(3100,2250),"amount":5000,"label":"Пастбище"},
+        {"kind":"wood","pos":Vector2(3550,1850),"amount":4000,"label":"Роща"},
+        {"kind":"gold","pos":Vector2(3650,2250),"amount":3000,"label":"Рудник"}
+    ]
+    _add_building("ail", PLAYER_BASE, false, 800, 0.0)
+    _add_building("palace", ENEMY_CITY + Vector2(-110, 0), true, 1200, 0.0)
+    _add_building("barracks", ENEMY_CITY + Vector2(-20, -190), true, 650, 0.0)
+    # Городская стена с воротами на юге. Ворота оставлены проходимыми.
+    for i in range(7):
+        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, -270), true, 400, 0.0)
+        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, 270), true, 400, 0.0)
+    for i in range(5):
+        _add_building("wall", ENEMY_CITY + Vector2(-250, -206 + i * 100), true, 400, 0.0)
+        _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 0.0)
 
-func _make_hud() -> void:
+func _mark_blocked_terrain() -> void:
+    # Вертикальная река. Единственный переход — брод в центральной части.
+    for y in range(GRID_SIZE):
+        for x in range(31, 33):
+            if y < 28 or y > 35:
+                astar.set_point_solid(Vector2i(x, y), true)
+    # Горные гряды и скальные участки по краям карты.
+    for x in range(0, 9):
+        for y in range(0, 64):
+            if (x + y) % 4 != 0:
+                astar.set_point_solid(Vector2i(x, y), true)
+    for x in range(56, 64):
+        for y in range(0, 64):
+            if (x * 3 + y) % 5 != 0:
+                astar.set_point_solid(Vector2i(x, y), true)
+    # Проходы к броду и стартовым поселениям.
+    for x in range(29, 35):
+        for y in range(28, 36):
+            astar.set_point_solid(Vector2i(x, y), false)
+
+func _build_hud() -> void:
     hud = CanvasLayer.new()
     add_child(hud)
-    var panel := PanelContainer.new()
-    panel.position = Vector2(8, 8)
-    panel.add_theme_stylebox_override("panel", _panel_style())
-    hud.add_child(panel)
-    var column := VBoxContainer.new()
-    panel.add_child(column)
-    info_label = Label.new()
-    column.add_child(info_label)
-    status_label = Label.new()
-    status_label.text = "Выдели войска и веди их к дворцу Бухары."
-    column.add_child(status_label)
+    var top := PanelContainer.new()
+    top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+    top.offset_left = 8
+    top.offset_right = -8
+    top.offset_top = 8
+    top.offset_bottom = 58
+    top.add_theme_stylebox_override("panel", _panel_style())
+    hud.add_child(top)
+    var top_box := HBoxContainer.new()
+    top.add_child(top_box)
+    top_label = Label.new()
+    top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    top_box.add_child(top_label)
+    var center := CenterContainer.new()
+    center.set_anchors_preset(Control.PRESET_CENTER)
+    center.offset_left = -220
+    center.offset_right = 220
+    center.offset_top = -20
+    center.offset_bottom = 20
+    hud.add_child(center)
+    message_label = Label.new()
+    message_label.add_theme_color_override("font_color", Color("#fff1c8"))
+    center.add_child(message_label)
 
     var bottom := PanelContainer.new()
     bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
     bottom.offset_left = 8
     bottom.offset_right = -8
-    bottom.offset_top = -82
+    bottom.offset_top = -92
     bottom.offset_bottom = -8
     bottom.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(bottom)
+    var scroll := ScrollContainer.new()
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    bottom.add_child(scroll)
     var row := HBoxContainer.new()
-    bottom.add_child(row)
-    _add_button(row, "Армия", _select_army)
-    _add_button(row, "Идти", func(): _give_order("move"))
-    _add_button(row, "Атака", func(): _give_order("attack_move"))
-    _add_button(row, "Стоп", func(): _give_order("idle"))
-    _add_button(row, "Крестьянин", func(): _hire("peasant"))
-    _add_button(row, "Копейщик", func(): _hire("spear"))
-    _add_button(row, "Лучник", func(): _hire("archer"))
-    _add_button(row, "Джигит", func(): _hire("jigit"))
-    _add_button(row, "Батыр", func(): _hire("batyr"))
-    _add_button(row, "Заново", func(): get_tree().reload_current_scene())
+    row.add_theme_constant_override("separation", 6)
+    scroll.add_child(row)
+    _button(row, "Армия", _select_army)
+    _button(row, "Идти", func(): _issue_order("move"))
+    _button(row, "Атака", func(): _issue_order("attack_move"))
+    _button(row, "Стоп", func(): _issue_order("stop"))
+    _button(row, "Строй", _cycle_formation)
+    _button(row, "Дом", func(): _set_build_mode("house"))
+    _button(row, "Казарма", func(): _set_build_mode("barracks"))
+    _button(row, "Конюшня", func(): _set_build_mode("stable"))
+    _button(row, "Кузница", func(): _set_build_mode("forge"))
+    _button(row, "Крестьянин", func(): _recruit("peasant"))
+    _button(row, "Копейщик", func(): _recruit("spearman"))
+    _button(row, "Лучник", func(): _recruit("archer"))
+    _button(row, "Джигит", func(): _recruit("jigit"))
+    _button(row, "Батыр", func(): _recruit("batyr"))
+    _button(row, "Заново", func(): get_tree().reload_current_scene())
+
+    var info := PanelContainer.new()
+    info.position = Vector2(8, 68)
+    info.add_theme_stylebox_override("panel", _panel_style())
+    hud.add_child(info)
+    var info_col := VBoxContainer.new()
+    info.add_child(info_col)
+    selection_label = Label.new()
+    info_col.add_child(selection_label)
+    var help := Label.new()
+    help.text = "ЛКМ — выбор/рамка • Shift — добавить • ПКМ — приказ • WASD — камера • 1–9 — группы"
+    help.add_theme_font_size_override("font_size", 12)
+    info_col.add_child(help)
 
 func _panel_style() -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
-    style.bg_color = Color(0.05, 0.07, 0.06, 0.94)
-    style.border_color = Color("#a18a5a")
+    style.bg_color = Color(0.055, 0.075, 0.065, 0.94)
+    style.border_color = Color("#b69a62")
     style.set_border_width_all(2)
     style.set_corner_radius_all(7)
     style.content_margin_left = 8
     style.content_margin_right = 8
-    style.content_margin_top = 6
-    style.content_margin_bottom = 6
+    style.content_margin_top = 5
+    style.content_margin_bottom = 5
     return style
 
-func _add_button(parent: HBoxContainer, caption: String, action: Callable) -> void:
-    var button := Button.new()
-    button.text = caption
-    button.custom_minimum_size = Vector2(88, 52)
-    button.pressed.connect(action)
-    parent.add_child(button)
+func _button(parent: HBoxContainer, caption: String, action: Callable) -> void:
+    var b := Button.new()
+    b.text = caption
+    b.custom_minimum_size = Vector2(88, 58)
+    b.pressed.connect(action)
+    parent.add_child(b)
 
-func _refresh_hud() -> void:
-    if not is_instance_valid(info_label):
-        return
-    info_label.text = "Еда %d   Дерево %d   Золото %d   Население %d/%d   Аил %d   Дворец %d" % [
-        resources.food, resources.wood, resources.gold, population, pop_limit,
-        int(ail_hp), int(palace_hp)
-    ]
+func _spawn_starting_armies() -> void:
+    _spawn_unit("jigit", PLAYER_BASE + Vector2(-90, -100), false)
+    _spawn_unit("batyr", PLAYER_BASE + Vector2(-150, -30), false)
+    for i in range(6):
+        _spawn_unit("peasant", PLAYER_BASE + Vector2(90 + (i % 3) * 32, -60 + int(i / 3) * 42), false)
+    for i in range(8):
+        _spawn_unit("spearman", ENEMY_CITY + Vector2(240 + (i % 4) * 34, -120 + int(i / 4) * 48), true)
+    for i in range(4):
+        _spawn_unit("archer", ENEMY_CITY + Vector2(220 + i * 32, 130), true)
+    _log("Хан! Собери ресурсы, укрепи аил и возьми дворец Бухары.")
 
-func _hire(kind: String) -> void:
-    if game_over or not defs.has(kind):
+func _spawn_unit(kind: String, position: Vector2, enemy: bool) -> void:
+    if not unit_defs.has(kind):
         return
-    var d: Dictionary = defs[kind]
-    var cost: Array = d.cost
-    if population >= pop_limit or resources.food < cost[0] or resources.wood < cost[1] or resources.gold < cost[2]:
-        _say("Не хватает ресурсов или мест населения.")
-        return
-    resources.food -= cost[0]
-    resources.wood -= cost[1]
-    resources.gold -= cost[2]
-    _spawn(kind, Vector2(500 + randf_range(-35, 35), 1950 + randf_range(-35, 35)), false)
-    _refresh_hud()
+    var d: Dictionary = unit_defs[kind]
+    units.append({
+        "id":next_unit_id, "kind":kind, "pos":position, "hp":float(d.hp), "max_hp":float(d.hp),
+        "attack":float(d.attack), "speed":float(d.speed), "armor":float(d.armor),
+        "range":float(d.range), "enemy":enemy, "cooldown":randf_range(0.0,0.5),
+        "order":"idle", "target":position, "path":PackedVector2Array(), "path_index":0,
+        "morale":100.0, "retreat":0.0, "carry":0.0, "gather_kind":"", "gather_target":Vector2.ZERO,
+        "group_slot":Vector2.ZERO
+    })
+    next_unit_id += 1
+    if not enemy:
+        population += 1
 
-func _say(message: String) -> void:
-    if is_instance_valid(status_label):
-        status_label.text = message
+func _add_building(kind: String, position: Vector2, enemy: bool, hp: float, progress: float) -> int:
+    var id := next_building_id
+    next_building_id += 1
+    buildings.append({"id":id,"kind":kind,"pos":position,"enemy":enemy,"hp":hp,"max_hp":hp,"progress":progress,"complete":progress >= 1.0,"queue":[],"queue_time":0.0})
+    if kind == "ail" and not enemy:
+        player_ail_id = id
+    if kind == "palace" and enemy:
+        enemy_palace_id = id
+    if kind == "wall" and progress >= 1.0:
+        var cell := Vector2i(roundi(position.x / TILE), roundi(position.y / TILE))
+        if astar.is_in_boundsv(cell):
+            astar.set_point_solid(cell, true)
+    return id
+
+func _process(delta: float) -> void:
+    if game_state != "playing":
+        queue_redraw()
+        return
+    game_clock += delta
+    ai_clock += delta
+    economy_clock += delta
+    if ai_clock >= 0.4:
+        ai_clock = 0.0
+        _ai_tick()
+    if economy_clock >= 1.0:
+        economy_clock = 0.0
+        _economy_tick()
+    _update_buildings(delta)
+    _update_units(delta)
+    _update_projectiles(delta)
+    _check_victory()
+    _refresh_ui()
+    queue_redraw()
+
+func _economy_tick() -> void:
+    for u in units:
+        if u.enemy or u.kind != "peasant" or u.order != "gather":
+            continue
+        var node_index := _nearest_resource_node(u.gather_kind, u.pos)
+        if node_index < 0:
+            u.order = "idle"
+            continue
+        var node: Dictionary = resources_nodes[node_index]
+        if node.amount <= 0:
+            u.order = "idle"
+            continue
+        if u.pos.distance_to(node.pos) > 42:
+            _set_unit_path(u, node.pos)
+            u.order = "to_resource"
+        else:
+            var harvested := minf(5.0, float(node.amount))
+            node.amount -= harvested
+            u.carry += harvested
+            if u.carry >= 20 or node.amount <= 0:
+                u.order = "return_resource"
+                u.gather_target = node.pos
+                _set_unit_path(u, _get_building_pos(player_ail_id))
+        if u.order == "return_resource" and u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
+            var resource_key := str(u.gather_kind)
+            player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
+            u.carry = 0
+            u.order = "gather"
+    _refresh_ui()
+
+func _nearest_resource_node(kind: String, from: Vector2) -> int:
+    var best := -1
+    var distance := INF
+    for i in range(resources_nodes.size()):
+        var n: Dictionary = resources_nodes[i]
+        if n.kind != kind or n.amount <= 0:
+            continue
+        var d: float = from.distance_to(n.pos)
+        if d < distance:
+            distance = d
+            best = i
+    return best
+
+func _update_buildings(delta: float) -> void:
+    for b in buildings:
+        if not b.complete:
+            b.progress = minf(1.0, b.progress + delta / 30.0)
+            if b.progress >= 1.0:
+                b.complete = true
+                b.hp = b.max_hp
+                _log("Завершено строительство: " + _building_name(b.kind))
+        if not b.enemy and b.queue.size() > 0 and b.complete:
+            b.queue_time -= delta
+            if b.queue_time <= 0:
+                var kind: String = b.queue.pop_front()
+                _spawn_unit(kind, b.pos + Vector2(randf_range(-35,35),randf_range(-35,35)), false)
+                _log("Подготовлен отряд: " + str(unit_defs[kind].name))
+                if b.queue.size() > 0:
+                    b.queue_time = float(unit_defs[b.queue[0]].build_time)
+
+func _update_units(delta: float) -> void:
+    for i in range(units.size()):
+        var u: Dictionary = units[i]
+        u.cooldown = maxf(0.0, u.cooldown - delta)
+        u.retreat = maxf(0.0, u.retreat - delta)
+        if u.retreat > 0:
+            var nearest := _nearest_enemy_unit(u.pos, 500.0, not u.enemy)
+            if nearest >= 0:
+                u.pos = u.pos.move_toward(u.pos + (u.pos - units[nearest].pos).normalized() * 260.0, u.speed * delta)
+            units[i] = u
+            continue
+        if u.order in ["move","attack_move","to_resource","return_resource","build"]:
+            _follow_path(u, delta)
+        var target_index := _nearest_enemy_unit(u.pos, 160.0 if u.order == "idle" else 220.0, u.enemy)
+        if target_index >= 0 and u.order not in ["move","to_resource","return_resource","build"]:
+            var target: Dictionary = units[target_index]
+            var distance: float = u.pos.distance_to(target.pos)
+            if u.kind == "archer" and distance < 40:
+                u.pos += (u.pos - target.pos).normalized() * u.speed * delta
+            elif distance <= float(u.range) if u.kind == "archer" else distance <= 36.0:
+                if u.cooldown <= 0:
+                    var damage := maxf(1.0, u.attack - target.armor)
+                    if u.kind == "archer":
+                        _fire_arrow(u.pos, target.pos, target_index, damage)
+                        u.cooldown = 1.4
+                    else:
+                        target.hp -= damage
+                        units[target_index] = target
+                        u.cooldown = 1.0
+            elif u.order in ["idle","attack_move"]:
+                u.pos = u.pos.move_toward(target.pos, u.speed * delta)
+        units[i] = u
+    _remove_dead_units()
+
+func _update_projectiles(delta: float) -> void:
+    for i in range(projectiles.size() - 1, -1, -1):
+        var p: Dictionary = projectiles[i]
+        p.life -= delta
+        if p.life <= 0:
+            var idx := _unit_index_by_id(int(p.target_id))
+            if idx >= 0:
+                units[idx].hp -= float(p.damage)
+            projectiles.remove_at(i)
+        else:
+            projectiles[i] = p
+
+func _fire_arrow(from: Vector2, to: Vector2, target_index: int, damage: float) -> void:
+    projectiles.append({"from":from,"to":to,"target_id":units[target_index].id,"damage":damage,"life":from.distance_to(to)/280.0})
+
+func _remove_dead_units() -> void:
+    var kept: Array[Dictionary] = []
+    var new_selected: Array[int] = []
+    for old_i in range(units.size()):
+        if units[old_i].hp > 0:
+            if selected.has(old_i):
+                new_selected.append(kept.size())
+            else:
+                pass
+            kept.append(units[old_i])
+        elif not units[old_i].enemy:
+            _log("Потерян отряд: " + str(unit_defs[units[old_i].kind].name))
+    units = kept
+    selected = new_selected
+    population = 0
+    for u in units:
+        if not u.enemy:
+            population += 1
+
+func _nearest_enemy_unit(from: Vector2, radius: float, enemy_side: bool) -> int:
+    var best := -1
+    var best_distance := radius
+    for i in range(units.size()):
+        if units[i].enemy == enemy_side:
+            continue
+        var d: float = from.distance_to(units[i].pos)
+        if d < best_distance:
+            best_distance = d
+            best = i
+    return best
+
+func _ai_tick() -> void:
+    var enemy_spears := 0
+    var enemy_archers := 0
+    for u in units:
+        if u.enemy:
+            if u.kind == "spearman": enemy_spears += 1
+            if u.kind == "archer": enemy_archers += 1
+    if enemy_spears < 8:
+        _spawn_unit("spearman", ENEMY_CITY + Vector2(randf_range(170,230),randf_range(-150,150)), true)
+    elif enemy_archers < 4 and game_clock > 45:
+        _spawn_unit("archer", ENEMY_CITY + Vector2(180,randf_range(-100,100)), true)
+    var player_near_palace := false
+    for u in units:
+        if not u.enemy and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
+            player_near_palace = true
+    for i in range(units.size()):
+        if units[i].enemy:
+            if player_near_palace:
+                units[i].order = "attack_move"
+                units[i].target = ENEMY_CITY + Vector2(120,0)
+                _set_unit_path(units[i], units[i].target)
+            elif units[i].pos.distance_to(PLAYER_BASE) > 250:
+                units[i].order = "attack_move"
+                units[i].target = PLAYER_BASE
+                _set_unit_path(units[i], PLAYER_BASE)
+
+func _set_unit_path(u: Dictionary, destination: Vector2) -> void:
+    var from_cell := Vector2i(clampi(roundi(u.pos.x / TILE),0,GRID_SIZE-1),clampi(roundi(u.pos.y / TILE),0,GRID_SIZE-1))
+    var to_cell := Vector2i(clampi(roundi(destination.x / TILE),0,GRID_SIZE-1),clampi(roundi(destination.y / TILE),0,GRID_SIZE-1))
+    var points := astar.get_point_path(from_cell, to_cell)
+    if points.size() > 0:
+        u.path = points
+        u.path_index = 0
+    else:
+        u.path = PackedVector2Array([destination])
+        u.path_index = 0
+
+func _follow_path(u: Dictionary, delta: float) -> void:
+    if u.path.is_empty():
+        _set_unit_path(u, u.target)
+    if u.path.is_empty():
+        return
+    var point: Vector2 = u.path[min(int(u.path_index), u.path.size()-1)]
+    u.pos = u.pos.move_toward(point, u.speed * delta)
+    if u.pos.distance_to(point) < 12:
+        u.path_index += 1
+        if u.path_index >= u.path.size():
+            u.path = PackedVector2Array()
+            if u.order == "move":
+                u.order = "idle"
+
+func _issue_order(order: String) -> void:
+    for idx in selected:
+        if idx < units.size():
+            units[idx].order = order
+            units[idx].target = units[idx].pos
+            units[idx].path = PackedVector2Array()
+    _say("Приказ: " + order)
 
 func _select_army() -> void:
     selected.clear()
     for i in range(units.size()):
         if not units[i].enemy and units[i].kind != "peasant":
             selected.append(i)
-    _refresh_hud()
+    _refresh_ui()
 
-func _give_order(order: String) -> void:
-    for index in selected:
-        if index >= 0 and index < units.size():
-            units[index].order = order
-            units[index].target_id = -1
-    _say("Приказ: " + order)
+func _cycle_formation() -> void:
+    formation = "wedge" if formation == "line" else ("square" if formation == "wedge" else "line")
+    _say("Строй: " + formation)
 
-func _screen_to_world(point: Vector2) -> Vector2:
-    return (point - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
+func _set_build_mode(kind: String) -> void:
+    build_mode = kind
+    _say("Выбери место для здания: " + _building_name(kind))
+
+func _place_building(position: Vector2) -> void:
+    var cost := _building_cost(build_mode)
+    if not _can_afford(cost):
+        _say("Недостаточно ресурсов.")
+        return
+    if position.distance_to(PLAYER_BASE) > 620:
+        _say("Строить можно только рядом со своим аилом.")
+        return
+    for b in buildings:
+        if b.pos.distance_to(position) < 90:
+            _say("Место занято.")
+            return
+    _pay(cost)
+    var hp := 350.0 if build_mode == "house" else 650.0
+    _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
+    _log("Начато строительство: " + _building_name(build_mode))
+    build_mode = ""
+
+func _building_cost(kind: String) -> Dictionary:
+    match kind:
+        "house": return {"wood":80}
+        "barracks": return {"wood":150}
+        "stable": return {"wood":120,"gold":80}
+        "forge": return {"wood":100,"gold":60}
+    return {}
+
+func _can_afford(cost: Dictionary) -> bool:
+    for key in cost:
+        if int(player_resources.get(key,0)) < int(cost[key]):
+            return false
+    return true
+
+func _pay(cost: Dictionary) -> void:
+    for key in cost:
+        player_resources[key] = int(player_resources[key]) - int(cost[key])
+
+func _recruit(kind: String) -> void:
+    if game_state != "playing" or not unit_defs.has(kind):
+        return
+    var d: Dictionary = unit_defs[kind]
+    if population >= population_limit:
+        _say("Лимит населения достигнут. Построй дом.")
+        return
+    var required := "ail" if kind == "peasant" else ("stable" if kind in ["jigit","batyr"] else "barracks")
+    var producer := _find_building(required, false)
+    if producer < 0 or not buildings[producer].complete:
+        _say("Сначала построй: " + _building_name(required))
+        return
+    var cost: Dictionary = {"food":int(d.cost[0]),"wood":int(d.cost[1]),"gold":int(d.cost[2])}
+    if not _can_afford(cost):
+        _say("Не хватает ресурсов для найма.")
+        return
+    _pay(cost)
+    buildings[producer].queue.append(kind)
+    if buildings[producer].queue.size() == 1:
+        buildings[producer].queue_time = float(d.build_time)
+    _say("Отряд поставлен в очередь: " + str(d.name))
+
+func _find_building(kind: String, enemy: bool) -> int:
+    for i in range(buildings.size()):
+        if buildings[i].kind == kind and buildings[i].enemy == enemy and buildings[i].hp > 0:
+            return i
+    return -1
+
+func _get_building_pos(id: int) -> Vector2:
+    for b in buildings:
+        if b.id == id:
+            return b.pos
+    return PLAYER_BASE
+
+func _building_name(kind: String) -> String:
+    var names := {"ail":"Аил","palace":"Дворец","house":"Дом","barracks":"Казарма","stable":"Конюшня","forge":"Кузница","wall":"Стена"}
+    return str(names.get(kind,kind))
+
+func _check_victory() -> void:
+    var ail_hp := 0.0
+    var palace_hp := 0.0
+    for b in buildings:
+        if b.id == player_ail_id: ail_hp = b.hp
+        if b.id == enemy_palace_id: palace_hp = b.hp
+    if ail_hp <= 0:
+        game_state = "defeat"
+        _log("Поражение: аил разрушен.")
+    elif palace_hp <= 0:
+        var defenders := 0
+        for u in units:
+            if u.enemy and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
+                defenders += 1
+        if defenders == 0:
+            game_state = "victory"
+            _log("Победа! Дворец Бухары пал, гарнизон разбит.")
+
+func _screen_to_world(p: Vector2) -> Vector2:
+    return (p - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
 
 func _unhandled_input(event: InputEvent) -> void:
-    if game_over:
+    if game_state != "playing":
+        if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+            get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
         return
     if event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             drag_start = _screen_to_world(event.position)
             drag_end = drag_start
-            selecting = true
-        elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and selecting:
+            drag_selecting = true
+        elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and drag_selecting:
             drag_end = _screen_to_world(event.position)
-            _select_in_rect(drag_start, drag_end, Input.is_key_pressed(KEY_SHIFT))
-            selecting = false
+            if not build_mode.is_empty():
+                _place_building(drag_end)
+            else:
+                _select_rect(drag_start,drag_end,Input.is_key_pressed(KEY_SHIFT))
+            drag_selecting = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-            var destination := _screen_to_world(event.position)
-            for index in selected:
-                if index < units.size():
-                    units[index].target = destination + Vector2(randf_range(-18, 18), randf_range(-18, 18))
-                    units[index].order = "attack_move"
-                    units[index].target_id = -1
+            var dest := _screen_to_world(event.position)
+            if Time.get_ticks_msec() / 1000.0 - last_click_time < 0.35 and dest.distance_to(last_click_world) < 100:
+                _give_selected_order("attack_move",dest)
+            else:
+                _give_selected_order("move",dest)
+            last_click_time = Time.get_ticks_msec() / 1000.0
+            last_click_world = dest
         elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-            camera_zoom = min(1.6, camera_zoom + 0.1)
+            camera_zoom = minf(1.6,camera_zoom+0.1)
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-            camera_zoom = max(0.6, camera_zoom - 0.1)
+            camera_zoom = maxf(0.6,camera_zoom-0.1)
     elif event is InputEventScreenTouch:
         if event.pressed:
-            drag_start = _screen_to_world(event.position)
-            selecting = true
-        elif selecting:
-            drag_end = _screen_to_world(event.position)
-            _select_in_rect(drag_start, drag_end, false)
-            selecting = false
+            touch_points[event.index] = event.position
+            if touch_points.size() == 2:
+                var points: Array = touch_points.values()
+                pinch_start_distance = points[0].distance_to(points[1])
+                pinch_start_zoom = camera_zoom
+            elif touch_points.size() == 1:
+                drag_start = _screen_to_world(event.position)
+                drag_selecting = true
+        else:
+            touch_points.erase(event.index)
+            if touch_points.is_empty() and drag_selecting:
+                drag_end = _screen_to_world(event.position)
+                if not build_mode.is_empty():
+                    _place_building(drag_end)
+                else:
+                    _select_rect(drag_start,drag_end,false)
+                drag_selecting = false
     elif event is InputEventScreenDrag:
-        camera_pos -= event.relative / camera_zoom
+        touch_points[event.index] = event.position
+        if touch_points.size() >= 2:
+            var points: Array = touch_points.values()
+            var distance := points[0].distance_to(points[1])
+            if pinch_start_distance > 0:
+                camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
+        else:
+            camera_pos -= event.relative / camera_zoom
     elif event is InputEventKey and event.pressed:
-        if event.keycode == KEY_W:
-            camera_pos.y -= 90
-        elif event.keycode == KEY_S:
-            camera_pos.y += 90
-        elif event.keycode == KEY_A:
-            camera_pos.x -= 90
-        elif event.keycode == KEY_D:
-            camera_pos.x += 90
-        elif event.keycode == KEY_ESCAPE:
-            get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+        if event.keycode == KEY_W: camera_pos.y -= 100
+        elif event.keycode == KEY_S: camera_pos.y += 100
+        elif event.keycode == KEY_A: camera_pos.x -= 100
+        elif event.keycode == KEY_D: camera_pos.x += 100
+        elif event.keycode == KEY_ESCAPE: get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+        elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
+            var group := event.keycode - KEY_1 + 1
+            if event.ctrl_pressed:
+                control_groups[group] = _selected_unit_ids()
+            else:
+                _select_group(group)
 
-func _select_in_rect(a: Vector2, b: Vector2, add: bool) -> void:
-    if not add:
-        selected.clear()
-    var rect := Rect2(a, b - a).abs()
+func _select_rect(a: Vector2,b: Vector2,add: bool) -> void:
+    if not add: selected.clear()
+    var rect := Rect2(a,b-a).abs()
     for i in range(units.size()):
         if not units[i].enemy and rect.has_point(units[i].pos) and not selected.has(i):
             selected.append(i)
-    if selected.is_empty():
-        var nearest := -1
-        var nearest_distance := 54.0
+    if selected.is_empty() and not add:
+        var best := -1
+        var best_d := 60.0
         for i in range(units.size()):
-            if units[i].enemy:
-                continue
-            var distance: float = units[i].pos.distance_to(b)
-            if distance < nearest_distance:
-                nearest_distance = distance
-                nearest = i
-        if nearest >= 0:
-            selected.append(nearest)
-    _refresh_hud()
+            if units[i].enemy: continue
+            var d: float = units[i].pos.distance_to(b)
+            if d < best_d:
+                best_d = d
+                best = i
+        if best >= 0: selected.append(best)
+    _refresh_ui()
 
-func _process(delta: float) -> void:
-    if game_over:
-        return
-    income_clock += delta
-    ai_clock += delta
-    if income_clock >= 5.0:
-        income_clock = 0.0
-        resources.food += 18
-        resources.wood += 10
-        resources.gold += 5
-    if ai_clock >= 0.4:
-        ai_clock = 0.0
-        _ai_tick()
+func _give_selected_order(order: String,destination: Vector2) -> void:
+    var count := selected.size()
+    for slot in range(count):
+        var idx: int = selected[slot]
+        if idx >= units.size(): continue
+        var offset := Vector2.ZERO
+        if formation == "line":
+            offset = Vector2(0,(slot-(count-1)*0.5)*34)
+        elif formation == "wedge":
+            offset = Vector2(absf(slot-(count-1)*0.5)*28,(slot-(count-1)*0.5)*38)
+        else:
+            offset = Vector2((slot%3-1)*32,(int(slot/3)-1)*32)
+        units[idx].target = destination + offset
+        units[idx].order = order
+        _set_unit_path(units[idx],units[idx].target)
+    _say("Приказ отдан: " + order)
 
+func _selected_unit_ids() -> Array[int]:
+    var ids: Array[int] = []
+    for idx in selected:
+        if idx < units.size(): ids.append(int(units[idx].id))
+    return ids
+
+func _select_group(group: int) -> void:
+    selected.clear()
+    for id in control_groups.get(group,[]):
+        var idx := _unit_index_by_id(int(id))
+        if idx >= 0: selected.append(idx)
+    _refresh_ui()
+
+func _unit_index_by_id(id: int) -> int:
     for i in range(units.size()):
-        var unit: Dictionary = units[i]
-        unit.cooldown = maxf(0.0, unit.cooldown - delta)
-        var target_index := int(unit.target_id)
-        if target_index < 0 or target_index >= units.size() or units[target_index].hp <= 0.0 or units[target_index].enemy == unit.enemy:
-            target_index = _nearest_enemy(i, 160.0 if unit.order == "idle" else 260.0)
-            unit.target_id = target_index
-        if target_index >= 0:
-            var target: Dictionary = units[target_index]
-            var distance: float = unit.pos.distance_to(target.pos)
-            if unit.kind == "archer" and distance < 40.0:
-                unit.pos += (unit.pos - target.pos).normalized() * unit.speed * delta
-            elif distance <= unit.range:
-                if unit.cooldown <= 0.0:
-                    target.hp -= maxf(1.0, unit.attack - target.armor)
-                    units[target_index] = target
-                    unit.cooldown = 1.4 if unit.kind == "archer" else 1.0
-            else:
-                unit.pos = unit.pos.move_toward(target.pos, unit.speed * delta)
-        elif unit.order in ["move", "attack_move"]:
-            unit.pos = unit.pos.move_toward(unit.target, unit.speed * delta)
-            if unit.pos.distance_to(unit.target) < 10.0:
-                unit.order = "idle"
-        units[i] = unit
+        if int(units[i].id) == id: return i
+    return -1
 
-    _remove_dead_units()
-    _check_end()
-    _refresh_hud()
-    queue_redraw()
+func _refresh_ui() -> void:
+    if not is_instance_valid(top_label): return
+    top_label.text = "Еда %d   Дерево %d   Золото %d     Население %d/%d     День %02d:%02d" % [
+        player_resources.food,player_resources.wood,player_resources.gold,population,population_limit,
+        int(game_clock/60),int(game_clock)%60
+    ]
+    selection_label.text = "Выбрано: %d   Строй: %s   %s" % [selected.size(),formation,game_state]
+    if game_state == "victory":
+        message_label.text = "ПОБЕДА! Бухара покорена. Нажми «Заново»."
+    elif game_state == "defeat":
+        message_label.text = "ПОРАЖЕНИЕ. Аил разрушен. Нажми «Заново»."
 
-func _nearest_enemy(index: int, radius: float) -> int:
-    var best := -1
-    var best_distance := radius
-    var side: bool = units[index].enemy
-    for j in range(units.size()):
-        if j == index or units[j].enemy == side or units[j].hp <= 0.0:
-            continue
-        var distance: float = units[index].pos.distance_to(units[j].pos)
-        if distance < best_distance:
-            best_distance = distance
-            best = j
-    return best
+func _say(text: String) -> void:
+    if is_instance_valid(message_label): message_label.text = text
 
-func _ai_tick() -> void:
-    var enemy_count := 0
-    for i in range(units.size()):
-        if units[i].enemy and units[i].hp > 0.0:
-            enemy_count += 1
-            if units[i].order == "idle":
-                units[i].target = Vector2(520, 1950)
-                units[i].order = "attack_move"
-    if enemy_count < 12 and resources.food >= 60 and resources.wood >= 20:
-        resources.food -= 60
-        resources.wood -= 20
-        _spawn("spear", Vector2(3480 + randf_range(-50, 50), 1900 + randf_range(-70, 70)), true)
-
-func _remove_dead_units() -> void:
-    var kept: Array[Dictionary] = []
-    var remapped_selection: Array[int] = []
-    for old_index in range(units.size()):
-        var unit: Dictionary = units[old_index]
-        if unit.hp > 0.0:
-            if selected.has(old_index):
-                remapped_selection.append(kept.size())
-            kept.append(unit)
-    units = kept
-    selected = remapped_selection
-    population = 0
-    for unit in units:
-        if not unit.enemy:
-            population += 1
-
-func _check_end() -> void:
-    if ail_hp <= 0.0:
-        game_over = true
-        _say("ПОРАЖЕНИЕ — твой аил разрушен. Нажми «Заново».")
-    elif palace_hp <= 0.0:
-        var defenders := 0
-        for unit in units:
-            if unit.enemy and unit.pos.distance_to(Vector2(3540, 1900)) < 500.0:
-                defenders += 1
-        if defenders == 0:
-            game_over = true
-            _say("ПОБЕДА — дворец Бухары пал. Нажми «Заново».")
+func _log(text: String) -> void:
+    event_log.push_front(text)
+    if event_log.size() > 8: event_log.pop_back()
+    _say(text)
 
 func _draw() -> void:
-    draw_set_transform(get_viewport_rect().size * 0.5 - camera_pos * camera_zoom, 0.0, Vector2(camera_zoom, camera_zoom))
-    draw_rect(Rect2(Vector2.ZERO, WORLD), Color("#c9b17a"))
-    draw_rect(Rect2(Vector2(180, 1650), Vector2(900, 900)), Color("#91a45d"), true)
-    draw_rect(Rect2(Vector2(800, 1200), Vector2(500, 1700)), Color("#7898a2"), true)
-    draw_rect(Rect2(Vector2(1350, 700), Vector2(950, 2500)), Color("#d8c28c"), true)
-    draw_rect(Rect2(Vector2(2500, 1200), Vector2(700, 1400)), Color("#9b875f"), true)
-    for x in range(0, 4096, 64):
-        draw_line(Vector2(x, 0), Vector2(x, 4096), Color(0, 0, 0, 0.055), 1.0)
-    for y in range(0, 4096, 64):
-        draw_line(Vector2(0, y), Vector2(4096, y), Color(0, 0, 0, 0.055), 1.0)
-    draw_rect(Rect2(Vector2(320, 1800), Vector2(300, 260)), Color("#64794a"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(330, 1780), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
-    draw_rect(Rect2(Vector2(3370, 1700), Vector2(360, 420)), Color("#66574b"), true)
-    draw_rect(Rect2(Vector2(3450, 1800), Vector2(190, 180)), Color("#8e6044"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(3460, 1670), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
-    draw_rect(Rect2(Vector2(3500, 1840), Vector2(100, 90)), Color("#d6b36a"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(3505, 1895), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.BLACK)
-
+    draw_set_transform(get_viewport_rect().size*0.5-camera_pos*camera_zoom,0.0,Vector2(camera_zoom,camera_zoom))
+    draw_rect(Rect2(Vector2.ZERO,WORLD_SIZE),Color("#c6ae78"),true)
+    # Земельные зоны.
+    draw_rect(Rect2(Vector2(2600,1300),Vector2(1300,1500)),Color("#8f9e58"),true)
+    draw_rect(Rect2(Vector2(250,1100),Vector2(1100,1800)),Color("#c7a86c"),true)
+    draw_rect(Rect2(Vector2(0,0),Vector2(4096,300)),Color("#9c8b68"),true)
+    draw_rect(Rect2(Vector2(0,3800),Vector2(4096,296)),Color("#9c8b68"),true)
+    # Река с единственным бродом.
+    draw_rect(Rect2(Vector2(1984,0),Vector2(128,4096)),Color("#477f9b"),true)
+    draw_rect(Rect2(Vector2(1880,1792),Vector2(336,512)),Color("#b6a276"),true)
+    # Дорожные ориентиры и ресурсные зоны.
+    draw_rect(Rect2(Vector2(640,1960),Vector2(2688,80)),Color("#b79c6d"),true)
+    for n in resources_nodes:
+        var c := Color("#d5c95a") if n.kind=="food" else (Color("#3f7142") if n.kind=="wood" else Color("#a49d92"))
+        draw_circle(n.pos,42,c)
+        draw_string(ThemeDB.fallback_font,n.pos+Vector2(-45,-52),str(n.label),HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#fff5d8"))
+    # Строения.
+    for b in buildings:
+        var color := Color("#b34b3f") if b.enemy else Color("#3d7294")
+        if b.kind=="wall": color = Color("#76685a")
+        elif b.kind=="palace": color = Color("#d7b65f")
+        elif b.kind=="ail": color = Color("#6f8b4e")
+        var size := Vector2(58,58) if b.kind=="wall" else Vector2(100,82)
+        draw_rect(Rect2(b.pos-size*0.5,size),color,true)
+        draw_rect(Rect2(b.pos-size*0.5,size),Color("#ead9b8"),false,2)
+        if not b.complete:
+            draw_rect(Rect2(b.pos+Vector2(-30,48),Vector2(60,5)),Color("#30271d"),true)
+            draw_rect(Rect2(b.pos+Vector2(-30,48),Vector2(60*b.progress,5)),Color("#d9b84e"),true)
+        if b.hp < b.max_hp:
+            draw_rect(Rect2(b.pos+Vector2(-32,-52),Vector2(64,5)),Color("#3c2824"),true)
+            draw_rect(Rect2(b.pos+Vector2(-32,-52),Vector2(64*maxf(0,b.hp/b.max_hp),5)),Color("#68c65a"),true)
+    # Юниты.
     for i in range(units.size()):
-        var unit: Dictionary = units[i]
-        var tint := Color("#a83d35") if unit.enemy else Color("#276b9a")
-        draw_circle(unit.pos, 13, tint)
-        draw_circle(unit.pos, 5, Color("#ead8b5"))
-        if unit.hp < unit.max_hp:
-            draw_rect(Rect2(unit.pos + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
-            draw_rect(Rect2(unit.pos + Vector2(-14, -22), Vector2(28 * maxf(0.0, unit.hp / unit.max_hp), 4)), Color("#64c45e"))
-        if selected.has(i):
-            draw_arc(unit.pos, 20, 0, TAU, 24, Color.YELLOW, 2)
-
-    if selecting:
-        var selection_rect := Rect2(drag_start, drag_end - drag_start).abs()
-        draw_rect(selection_rect, Color(1, 1, 0, 0.12), true)
-        draw_rect(selection_rect, Color.YELLOW, false, 2)
+        var u: Dictionary = units[i]
+        var color := Color("#a63e35") if u.enemy else Color("#286d9c")
+        var radius := 13.0 if u.kind!="peasant" else 10.0
+        draw_circle(u.pos,radius,color)
+        draw_circle(u.pos,4,Color("#ead9b8"))
+        if u.hp < u.max_hp:
+            draw_rect(Rect2(u.pos+Vector2(-15,-23),Vector2(30,4)),Color("#33251f"),true)
+            draw_rect(Rect2(u.pos+Vector2(-15,-23),Vector2(30*maxf(0,u.hp/u.max_hp),4)),Color("#62c45b"),true)
+        if selected.has(i): draw_arc(u.pos,21,0,TAU,24,Color.YELLOW,2)
+    for p in projectiles:
+        var t := 1.0 - float(p.life) / maxf(0.01,float(p.from.distance_to(p.to)/280.0))
+        draw_line(p.from,p.from.lerp(p.to,t),Color("#f5e6a8"),3)
+    if drag_selecting:
+        var rect := Rect2(drag_start,drag_end-drag_start).abs()
+        draw_rect(rect,Color(1,1,0,0.12),true)
+        draw_rect(rect,Color.YELLOW,false,2)
+    draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
