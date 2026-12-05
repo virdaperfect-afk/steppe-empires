@@ -502,7 +502,7 @@ func _has_flank(attacker_index: int, target_index: int) -> bool:
     var attacker: Dictionary = units[attacker_index]
     var attack_vector: Vector2 = (attacker.pos - target.pos).normalized()
     for ally in units:
-        if ally.enemy != attacker.enemy or ally.id == attacker.id or ally.hp <= 0:
+        if ally.enemy != attacker.enemy or bool(ally.get("neutral", false)) or ally.id == attacker.id or ally.hp <= 0:
             continue
         if ally.pos.distance_to(target.pos) <= 58 and attack_vector.dot((ally.pos-target.pos).normalized()) < -0.25:
             return true
