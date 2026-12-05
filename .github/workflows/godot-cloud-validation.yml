@@ -107,6 +107,16 @@ jobs:
             exit 1
           fi
 
+      - name: Run 3D RTS world smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world3d_smoke_test.gd 2>&1 | tee logs/world3d-smoke-test.log
+          if grep -E "3D WORLD SMOKE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-smoke-test.log; then
+            echo "3D RTS world smoke test reported errors."
+            exit 1
+          fi
+
       - name: Print source review for connected code inspection
         if: always()
         shell: bash
