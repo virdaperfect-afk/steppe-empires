@@ -605,10 +605,21 @@ func _nearest_enemy(index: int, radius: float) -> int:
             tactical_score -= 180.0
         if is_cavalry and str(units[j]["kind"]) == "archer":
             tactical_score -= 100.0
+        tactical_score -= _counter_target_bonus(str(units[index]["kind"]), str(units[j]["kind"]))
         if tactical_score < best_score:
             best_score = tactical_score
             best = j
     return best
+
+
+func _counter_target_bonus(attacker_kind: String, target_kind: String) -> float:
+    if attacker_kind == "spear" and _is_cavalry(target_kind):
+        return 95.0
+    if _is_cavalry(attacker_kind) and target_kind == "archer":
+        return 95.0
+    if attacker_kind == "archer" and target_kind == "spear":
+        return 95.0
+    return 0.0
 
 
 func _is_cavalry(kind: String) -> bool:
