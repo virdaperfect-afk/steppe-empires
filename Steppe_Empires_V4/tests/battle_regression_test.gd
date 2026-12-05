@@ -34,7 +34,11 @@ func _run_tests() -> void:
         _fail("Hiring did not deduct the correct wood cost.")
         return
 
-    battle.set("selected", [0])
+    battle.call("_handle_tap", Vector2(620, 760))
+    var initial_selection: Array = battle.get("selected")
+    if initial_selection.size() != 1:
+        _fail("Tap selection did not select the starting jigit.")
+        return
     battle.call("_action", "attack_move")
     battle.call("_issue_order_at", Vector2(900, 900))
     var units: Array = battle.get("units")
