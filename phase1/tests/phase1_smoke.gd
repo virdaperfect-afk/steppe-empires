@@ -124,6 +124,19 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # A unit killed before its turn in the combat update must not retaliate.
+    var combat_units: Array[Dictionary] = [
+        {"id": 910, "kind": "batyr", "pos": Vector2(100, 100), "hp": 100.0, "max_hp": 100.0, "attack": 100.0, "speed": 120.0, "armor": 0.0, "range": 36.0, "enemy": false, "cooldown": 0.0, "order": "idle", "target": Vector2(100, 100), "path": PackedVector2Array(), "path_index": 0, "morale": 100.0, "retreat": 0.0},
+        {"id": 911, "kind": "spearman", "pos": Vector2(130, 100), "hp": 20.0, "max_hp": 90.0, "attack": 10.0, "speed": 80.0, "armor": 0.0, "range": 36.0, "enemy": true, "cooldown": 0.0, "order": "idle", "target": Vector2(130, 100), "path": PackedVector2Array(), "path_index": 0, "morale": 100.0, "retreat": 0.0}
+    ]
+    battle.set("units", combat_units)
+    battle.call("_update_units", 0.1)
+    var combat_result: Array = battle.get("units")
+    if combat_result.size() != 1 or int(combat_result[0].id) != 910 or float(combat_result[0].hp) < 100.0:
+        push_error("Smoke test: a defeated unit retaliated during the same combat tick")
+        quit(1)
+        return
+
     # Research cannot be started in an unfinished forge.
     var resources_before: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
     battle.call("_add_building", "forge", Vector2(3600, 2400), false, 550.0, 0.2)
