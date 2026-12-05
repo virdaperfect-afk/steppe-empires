@@ -346,6 +346,8 @@ func _update_buildings(delta: float) -> void:
     for b in buildings:
         if not b.complete:
             var builder_index := _unit_index_by_id(int(b.builder_id))
+            if builder_index >= 0 and str(units[builder_index].order) != "build" and units[builder_index].pos.distance_to(b.pos) > 100.0:
+                builder_index = -1
             if builder_index < 0:
                 var replacement_index := -1
                 var replacement_distance := 160.0
