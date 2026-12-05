@@ -570,24 +570,31 @@ func _update_projectiles(delta: float) -> void:
 
 
 func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
-    for first in range(units.size()):
-        if float(units[first]["hp"]) <= 0.0:
-            continue
-        for second in range(first + 1, units.size()):
-            if float(units[second]["hp"]) <= 0.0:
+    # Several deterministic relaxation passes prevent dense groups from remaining
+    # overlapped after a single pairwise sweep pushes a unit into a later pair.
+    for pass_index in range(4):
+        var had_overlap := false
+        for first in range(units.size()):
+            if float(units[first]["hp"]) <= 0.0:
                 continue
-            var first_position: Vector2 = units[first]["pos"]
-            var second_position: Vector2 = units[second]["pos"]
-            var difference := second_position - first_position
-            var distance := difference.length()
-            if distance >= minimum_distance:
-                continue
-            var direction := Vector2.RIGHT if distance < 0.001 else difference / distance
-            var correction := (minimum_distance - distance) * 0.5
-            first_position = _world_clamp(first_position - direction * correction)
-            second_position = _world_clamp(second_position + direction * correction)
-            units[first]["pos"] = first_position
-            units[second]["pos"] = second_position
+            for second in range(first + 1, units.size()):
+                if float(units[second]["hp"]) <= 0.0:
+                    continue
+                var first_position: Vector2 = units[first]["pos"]
+                var second_position: Vector2 = units[second]["pos"]
+                var difference := second_position - first_position
+                var distance := difference.length()
+                if distance >= minimum_distance:
+                    continue
+                had_overlap = true
+                var direction := Vector2.RIGHT if distance < 0.001 else difference / distance
+                var correction := (minimum_distance - distance) * 0.5
+                first_position = _world_clamp(first_position - direction * correction)
+                second_position = _world_clamp(second_position + direction * correction)
+                units[first]["pos"] = first_position
+                units[second]["pos"] = second_position
+        if not had_overlap:
+            break
 
 
 func _remove_dead_units() -> void:
