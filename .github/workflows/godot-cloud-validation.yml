@@ -135,6 +135,21 @@ jobs:
             exit 1
           fi
 
+
+      - name: Run building construction regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/building_manager_test.gd 2>&1 | tee logs/building-manager-test.log
+          if grep -E "BUILDING MANAGER TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/building-manager-test.log; then
+            echo "Building manager regression test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: building recipes" logs/building-manager-test.log; then
+            echo "Building manager regression test did not reach its success assertion."
+            exit 1
+          fi
+
       - name: Print source review for connected code inspection
         if: always()
         shell: bash
