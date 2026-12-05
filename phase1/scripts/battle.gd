@@ -478,13 +478,13 @@ func _remove_dead_units() -> void:
             for ally in units:
                 if ally.enemy == dead.enemy and ally.hp > 0 and ally.pos.distance_to(dead.pos) <= 120:
                     ally.morale = maxf(0.0,ally.morale-8.0)
-            if not dead.enemy:
+            if not dead.enemy and not bool(dead.get("neutral", false)):
                 _log("Потерян отряд: " + str(unit_defs[dead.kind].name))
     units = kept
     selected = new_selected
     population = 0
     for u in units:
-        if not u.enemy:
+        if not u.enemy and not bool(u.get("neutral", false)):
             population += 1
 
 func _has_flank(attacker_index: int, target_index: int) -> bool:
@@ -511,7 +511,7 @@ func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) 
     var best := -1
     var best_distance := radius
     for i in range(units.size()):
-        if units[i].enemy == own_side_is_enemy:
+        if units[i].enemy == own_side_is_enemy or bool(units[i].get("neutral", false)):
             continue
         var d: float = from.distance_to(units[i].pos)
         if d < best_distance:
@@ -556,7 +556,7 @@ func _ai_tick() -> void:
         enemy_reinforcement_clock = 0.0
     var player_near_palace := false
     for u in units:
-        if not u.enemy and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
+        if not u.enemy and not bool(u.get("neutral", false)) and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
             player_near_palace = true
     for i in range(units.size()):
         if units[i].enemy:
