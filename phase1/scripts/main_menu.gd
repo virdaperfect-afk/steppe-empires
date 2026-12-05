@@ -1,13 +1,36 @@
 extends Control
 
+var menu_buttons: Array[Button] = []
+var touch_press_position := Vector2.ZERO
+var touch_press_active := false
+
+func _input(event: InputEvent) -> void:
+    # Godot does not automatically turn screen touches into mouse clicks
+    # when emulate_mouse_from_touch is disabled. Route taps to menu buttons
+    # directly, without changing global input behaviour in the battle scene.
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            touch_press_position = event.position
+            touch_press_active = true
+        elif touch_press_active:
+            touch_press_active = false
+            if touch_press_position.distance_to(event.position) <= 32.0:
+                for button in menu_buttons:
+                    if is_instance_valid(button) and button.is_visible_in_tree() and button.get_global_rect().has_point(event.position):
+                        button.emit_signal("pressed")
+                        get_viewport().set_input_as_handled()
+                        break
+
 func _ready() -> void:
     var bg := ColorRect.new()
     bg.color = Color("#17251f")
+    bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(bg)
 
     var art := Control.new()
     art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    art.mouse_filter = Control.MOUSE_FILTER_IGNORE
     bg.add_child(art)
     art.draw.connect(func():
         for i in range(18):
@@ -68,6 +91,7 @@ func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) 
     button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     button.pressed.connect(action)
     parent.add_child(button)
+    menu_buttons.append(button)
 
 func _show_help() -> void:
     var dialog := AcceptDialog.new()
