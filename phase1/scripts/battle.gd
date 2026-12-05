@@ -365,11 +365,13 @@ func _update_buildings(delta: float) -> void:
                         replacement_distance = candidate_distance
                         replacement_index = candidate_index
                 if replacement_index >= 0:
-                    builder_index = replacement_index
-                    b.builder_id = int(units[builder_index].id)
-                    units[builder_index].order = "build"
-                    units[builder_index].target = b.pos + Vector2(70, 0)
-                    _set_unit_path(units[builder_index], units[builder_index].target)
+                    var replacement_target := _find_build_approach(units[replacement_index].pos, b.pos)
+                    if replacement_target.x >= -100000.0:
+                        builder_index = replacement_index
+                        b.builder_id = int(units[builder_index].id)
+                        units[builder_index].order = "build"
+                        units[builder_index].target = replacement_target
+                        _set_unit_path(units[builder_index], units[builder_index].target)
             if builder_index >= 0 and units[builder_index].pos.distance_to(b.pos) <= 100:
                 b.progress = minf(1.0, b.progress + delta / 30.0)
             if b.progress >= 1.0:
@@ -637,6 +639,22 @@ func _set_build_mode(kind: String) -> void:
     build_mode = kind
     _say("Выбери место для здания: " + _building_name(kind))
 
+func _find_build_approach(from_position: Vector2, building_position: Vector2) -> Vector2:
+    var from_cell := Vector2i(clampi(roundi(from_position.x / TILE), 0, GRID_SIZE - 1), clampi(roundi(from_position.y / TILE), 0, GRID_SIZE - 1))
+    var direction := (from_position - building_position).normalized()
+    if direction.length() < 0.1:
+        direction = Vector2.RIGHT
+    var directions: Array[Vector2] = [direction, direction.rotated(PI / 2.0), direction.rotated(-PI / 2.0), -direction]
+    for candidate_direction in directions:
+        var candidate := building_position + candidate_direction * 80.0
+        var candidate_cell := Vector2i(clampi(roundi(candidate.x / TILE), 0, GRID_SIZE - 1), clampi(roundi(candidate.y / TILE), 0, GRID_SIZE - 1))
+        if not astar.is_in_boundsv(candidate_cell) or astar.is_point_solid(candidate_cell):
+            continue
+        var route := astar.get_point_path(from_cell, candidate_cell)
+        if from_cell == candidate_cell or not route.is_empty():
+            return candidate
+    return Vector2(-999999.0, -999999.0)
+
 func _place_building(position: Vector2) -> void:
     if not building_defs.has(build_mode):
         _say("Выбери корректный тип здания.")
@@ -677,11 +695,15 @@ func _place_building(position: Vector2) -> void:
     if builder_index < 0:
         _say("Для строительства нужен крестьянин.")
         return
+    var builder_target := _find_build_approach(units[builder_index].pos, placement)
+    if builder_target.x < -100000.0:
+        _say("До строительной площадки нет свободного пути.")
+        return
     _pay(cost)
     var hp := _building_hp(build_mode)
     var building_id := _add_building(build_mode, placement, false, hp, 0.0)
     units[builder_index].order = "build"
-    units[builder_index].target = placement + Vector2(70,0)
+    units[builder_index].target = builder_target
     _set_unit_path(units[builder_index],units[builder_index].target)
     for b in buildings:
         if b.id == building_id:
