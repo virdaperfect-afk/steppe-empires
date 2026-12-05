@@ -22,8 +22,8 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Phase 1 regression test
-        run: godot --headless --path phase1 --script res://tests/phase1_smoke.gd
+        run: timeout 120s godot --headless --path phase1 --script res://tests/phase1_smoke.gd
       - name: Phase 2 regression test
-        run: godot --headless --path phase1 --script res://tests/phase2_smoke.gd
+        run: timeout 120s godot --headless --path phase1 --script res://tests/phase2_smoke.gd
       - name: Phase 3 campaign systems and 3D scene test
-        run: godot --headless --path phase1 --script res://tests/phase3_smoke.gd
+        run: timeout 120s godot --headless --path phase1 --script res://tests/phase3_smoke.gd
