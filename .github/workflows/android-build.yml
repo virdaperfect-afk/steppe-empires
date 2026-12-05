@@ -31,8 +31,16 @@ jobs:
           packages: "platform-tools"
           accept-android-sdk-licenses: true
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Install Android SDK packages required by Godot 4.3
+        run: |
+          set -euo pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+          test -d "$ANDROID_HOME/platforms/android-34"
+          test -d "$ANDROID_HOME/ndk/23.2.8568313"
+          test -x "$JAVA_HOME/bin/java"
+          echo "Android SDK and Java prerequisites verified."
 
       - name: Install Godot 4.3 and Android export templates
         shell: bash
@@ -60,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          godot --headless --path Steppe_Empires_V4 --export-debug "Android" dist/Steppe_Empires.apk
+          godot --headless --verbose --path Steppe_Empires_V4 --export-debug "Android" dist/Steppe_Empires.apk 2>&1 | tee android-export.log
 
       - name: Verify APK package
         run: |
@@ -81,6 +89,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-build-logs
-          path: godot-import.log
+          path: |
+            godot-import.log
+            android-export.log
           if-no-files-found: ignore
           retention-days: 14
