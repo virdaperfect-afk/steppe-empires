@@ -1,0 +1,48 @@
+name: Phase 2 Godot validation
+
+on:
+  push:
+    branches:
+      - phase-1-playable
+    paths:
+      - "phase1/**"
+      - ".github/workflows/phase2-godot-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase1-validation
+  cancel-in-progress: true
+
+jobs:
+  godot-headless-check:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Import project
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path phase1 --quit 2>&1 | tee /tmp/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/import.log
+      - name: Launch main menu scene
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/MainMenu.tscn --quit-after 3 2>&1 | tee /tmp/menu.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/menu.log
+      - name: Launch battle scene
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/Battle_Phase2.tscn --quit-after 10 2>&1 | tee /tmp/battle.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/battle.log
+      - name: Run Phase 2 gameplay smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 --script res://tests/phase1_smoke.gd 2>&1 | tee /tmp/smoke.log
+          grep -q "PHASE1_SMOKE_OK" /tmp/smoke.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/smoke.log
