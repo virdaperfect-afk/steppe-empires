@@ -9,6 +9,10 @@ on:
       - ".github/workflows/phase1-godot-check.yml"
   workflow_dispatch:
 
+concurrency:
+  group: phase1-validation
+  cancel-in-progress: true
+
 jobs:
   godot-headless-check:
     runs-on: ubuntu-latest
