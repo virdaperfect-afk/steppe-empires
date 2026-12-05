@@ -586,16 +586,32 @@ func _nearest_enemy(index: int, radius: float) -> int:
     if index < 0 or index >= units.size():
         return -1
     var best := -1
-    var best_distance := radius
+    var best_score := radius
     var side: bool = units[index]["enemy"]
+    var is_spearman := str(units[index]["kind"]) == "spear"
     for j in range(units.size()):
         if j == index or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
-        if distance < best_distance:
-            best_distance = distance
+        var tactical_score := distance
+        if is_spearman and _enemy_threatens_archer(j, side):
+            tactical_score -= 110.0
+        if tactical_score < best_score:
+            best_score = tactical_score
             best = j
     return best
+
+
+func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
+    var enemy_position: Vector2 = units[enemy_index]["pos"]
+    for ally_index in range(units.size()):
+        if ally_index == enemy_index or bool(units[ally_index]["enemy"]) != side:
+            continue
+        if float(units[ally_index]["hp"]) <= 0.0 or str(units[ally_index]["kind"]) != "archer":
+            continue
+        if enemy_position.distance_to(units[ally_index]["pos"]) <= 220.0:
+            return true
+    return false
 
 
 func _ai_tick() -> void:
