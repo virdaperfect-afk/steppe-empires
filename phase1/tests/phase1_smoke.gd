@@ -52,6 +52,25 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # If the assigned builder stops working, an idle nearby peasant must take over.
+    var unfinished_building: Dictionary = buildings[buildings.size() - 1]
+    units[2].order = "idle"
+    units[2].pos = Vector2(3900, 2500)
+    units[3].order = "idle"
+    units[3].pos = unfinished_building.pos
+    unfinished_building.builder_id = units[2].id
+    battle.call("_update_buildings", 0.1)
+    if int(unfinished_building.builder_id) != int(units[3].id):
+        push_error("Smoke test: stalled construction did not receive a replacement builder")
+        quit(1)
+        return
+    unfinished_building.hp = 0.0
+    battle.call("_remove_destroyed_buildings")
+    if str(units[3].order) == "build":
+        push_error("Smoke test: builder remained stuck after construction was destroyed")
+        quit(1)
+        return
+
     battle.call("_set_unit_path", units[0], Vector2(640, 2048))
     if units[0].path.is_empty():
         push_error("Smoke test: path to Bukhara through the ford was not found")
