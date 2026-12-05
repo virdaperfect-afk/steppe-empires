@@ -263,13 +263,25 @@ func _issue_order_at(world_position: Vector2) -> void:
         var index := selected[slot]
         if index < 0 or index >= units.size():
             continue
-        var angle := TAU * float(slot) / float(maxi(1, count))
-        var offset := Vector2(cos(angle), sin(angle)) * (18.0 + float(slot % 3) * 8.0)
+        var offset := _formation_offset(slot, count)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
     _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
     _refresh_hud()
     queue_redraw()
+
+
+func _formation_offset(slot: int, count: int, spacing: float = 42.0) -> Vector2:
+    if count <= 1:
+        return Vector2.ZERO
+    var columns := mini(3, count)
+    var rows := ceili(float(count) / float(columns))
+    var column := slot % columns
+    var row := floori(float(slot) / float(columns))
+    var row_width := mini(columns, count - row * columns)
+    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
+    var y := (float(row) - float(rows - 1) * 0.5) * spacing
+    return Vector2(x, y)
 
 
 func _friendly_unit_near(position: Vector2, radius: float) -> bool:
