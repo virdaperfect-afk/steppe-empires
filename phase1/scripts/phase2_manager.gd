@@ -159,7 +159,7 @@ func _update_city() -> void:
     var food_delta := (0.008 if city_food > 0 else -0.05) + 0.01 + authority / 5000.0
     city_food = maxf(0.0, city_food - 0.2)
     var tax_delta := -0.015 if tax_level == 2 else (-0.005 if tax_level == 1 else 0.0)
-    var governor_delta := GOVERNOR_BONUS[governor_index]
+    var governor_delta: float = float(GOVERNOR_BONUS[governor_index])
     if governor_index == 1:
         governor_delta += 0.0
     var palace_hp := _palace_hp()
