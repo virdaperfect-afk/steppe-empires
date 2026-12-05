@@ -92,6 +92,28 @@ func _run_tests() -> void:
     tactical_units[8]["pos"] = Vector2(1782, 735)
     battle.set("units", tactical_units)
 
+    var cavalry_units: Array = battle.get("units")
+    var cavalry_saved_kind: String = str(cavalry_units[0]["kind"])
+    cavalry_units[0]["kind"] = "jigit"
+    cavalry_units[0]["pos"] = Vector2(1000, 1000)
+    cavalry_units[7]["kind"] = "spear"
+    cavalry_units[7]["pos"] = Vector2(1030, 1000)
+    cavalry_units[8]["kind"] = "archer"
+    cavalry_units[8]["pos"] = Vector2(1100, 1000)
+    battle.set("units", cavalry_units)
+    var cavalry_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if cavalry_target != 8:
+        _fail("Cavalry did not prioritize the enemy archer as a high-value ranged target.")
+        return
+    cavalry_units = battle.get("units")
+    cavalry_units[0]["kind"] = cavalry_saved_kind
+    cavalry_units[0]["pos"] = Vector2(620, 760)
+    cavalry_units[7]["kind"] = "spear"
+    cavalry_units[7]["pos"] = Vector2(1760, 700)
+    cavalry_units[8]["kind"] = "archer"
+    cavalry_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", cavalry_units)
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
