@@ -249,7 +249,7 @@ func _spawn_unit(kind: String, position: Vector2, enemy: bool) -> void:
 func _add_building(kind: String, position: Vector2, enemy: bool, hp: float, progress: float) -> int:
     var id := next_building_id
     next_building_id += 1
-    buildings.append({"id":id,"kind":kind,"pos":position,"enemy":enemy,"hp":hp,"max_hp":hp,"progress":progress,"complete":progress >= 1.0,"queue":[],"queue_time":0.0})
+    buildings.append({"id":id,"kind":kind,"pos":position,"enemy":enemy,"hp":hp,"max_hp":hp,"progress":progress,"complete":progress >= 1.0,"queue":[],"queue_time":0.0,"builder_id":-1})
     if kind == "ail" and not enemy:
         player_ail_id = id
     if kind == "palace" and enemy:
@@ -299,7 +299,11 @@ func _economy_tick() -> void:
             continue
         var node: Dictionary = resources_nodes[node_index]
         if node.amount <= 0:
-            u.order = "idle"
+            if u.carry > 0:
+                u.order = "return_resource"
+                _set_unit_path(u,_get_building_pos(player_ail_id))
+            else:
+                u.order = "idle"
             continue
         if u.pos.distance_to(node.pos) > 42:
             if u.order != "to_resource":
@@ -332,12 +336,20 @@ func _nearest_resource_node(kind: String, from: Vector2) -> int:
 func _update_buildings(delta: float) -> void:
     for b in buildings:
         if not b.complete:
-            b.progress = minf(1.0, b.progress + delta / 30.0)
+            var builder_index := _unit_index_by_id(int(b.builder_id))
+            if builder_index >= 0 and units[builder_index].pos.distance_to(b.pos) <= 100:
+                b.progress = minf(1.0, b.progress + delta / 30.0)
             if b.progress >= 1.0:
                 b.complete = true
                 b.hp = b.max_hp
                 if b.kind == "house":
                     population_limit += 10
+                if builder_index >= 0:
+                    units[builder_index].order = "idle"
+                    units[builder_index].path = PackedVector2Array()
+                var cell := Vector2i(roundi(b.pos.x / TILE),roundi(b.pos.y / TILE))
+                if astar.is_in_boundsv(cell):
+                    astar.set_point_solid(cell,true)
                 _log("Завершено строительство: " + _building_name(b.kind))
         if not b.enemy and b.queue.size() > 0 and b.complete:
             b.queue_time -= delta
@@ -580,8 +592,31 @@ func _place_building(position: Vector2) -> void:
             _say("Место занято.")
             return
     _pay(cost)
+    var builder_index := -1
+    for idx in selected:
+        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
+            builder_index = idx
+            break
+    if builder_index < 0:
+        var nearest_distance := 700.0
+        for i in range(units.size()):
+            if units[i].enemy or units[i].kind != "peasant":
+                continue
+            var candidate_distance: float = units[i].pos.distance_to(position)
+            if candidate_distance < nearest_distance:
+                nearest_distance = candidate_distance
+                builder_index = i
+    if builder_index < 0:
+        _say("Для строительства нужен крестьянин.")
+        return
     var hp := _building_hp(build_mode)
-    _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
+    var building_id := _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
+    units[builder_index].order = "build"
+    units[builder_index].target = position + Vector2(70,0)
+    _set_unit_path(units[builder_index],units[builder_index].target)
+    for b in buildings:
+        if b.id == building_id:
+            b.builder_id = units[builder_index].id
     _log("Начато строительство: " + _building_name(build_mode))
     build_mode = ""
 
@@ -712,6 +747,9 @@ func _unhandled_input(event: InputEvent) -> void:
             drag_end = _screen_to_world(event.position)
             if not build_mode.is_empty():
                 _place_building(drag_end)
+            elif not pending_order.is_empty():
+                _give_selected_order(pending_order,drag_end)
+                pending_order = ""
             else:
                 var node_index := _resource_at(drag_end)
                 if node_index >= 0:
