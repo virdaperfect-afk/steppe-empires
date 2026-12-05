@@ -243,7 +243,7 @@ func _spawn_unit(kind: String, position: Vector2, enemy: bool) -> void:
         "attack":float(d.attack), "speed":float(d.speed), "armor":float(d.armor),
         "range":float(d.range), "enemy":enemy, "cooldown":randf_range(0.0,0.5),
         "order":"idle", "target":position, "path":PackedVector2Array(), "path_index":0,
-        "morale":100.0, "retreat":0.0, "carry":0.0, "gather_kind":"", "gather_target":Vector2.ZERO,
+        "morale":100.0, "retreat":0.0, "carry":0.0, "carry_kind":"", "gather_kind":"", "gather_target":Vector2.ZERO,
         "group_slot":Vector2.ZERO
     })
     next_unit_id += 1
@@ -293,9 +293,10 @@ func _economy_tick() -> void:
             continue
         if u.order == "return_resource":
             if u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
-                var resource_key := str(u.gather_kind)
+                var resource_key := str(u.get("carry_kind", u.gather_kind))
                 player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
                 u.carry = 0
+                u.carry_kind = ""
                 u.order = "gather"
             continue
         var node_index := _nearest_resource_node(u.gather_kind, u.pos)
@@ -322,6 +323,8 @@ func _economy_tick() -> void:
             u.order = "gather"
             var harvested := minf(5.0, float(node.amount))
             node.amount -= harvested
+            if float(u.carry) <= 0.0:
+                u.carry_kind = str(u.gather_kind)
             u.carry += harvested
             if u.carry >= 20 or node.amount <= 0:
                 u.order = "return_resource"
@@ -919,9 +922,12 @@ func _assign_gather_order(node_index: int) -> void:
     for idx in selected:
         if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
             units[idx].gather_kind = str(node.kind)
-            units[idx].order = "gather"
-            units[idx].carry = 0.0
-            _set_unit_path(units[idx], node.pos)
+            if float(units[idx].carry) > 0.0:
+                units[idx].order = "return_resource"
+                _set_unit_path(units[idx], _get_building_pos(player_ail_id))
+            else:
+                units[idx].order = "gather"
+                _set_unit_path(units[idx], node.pos)
             assigned += 1
     if assigned > 0:
         _say("Крестьяне отправлены: " + str(node.label))
