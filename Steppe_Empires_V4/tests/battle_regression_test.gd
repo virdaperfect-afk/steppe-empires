@@ -33,10 +33,26 @@ func _run_tests() -> void:
         _fail("Idle peasant incorrectly charged an enemy instead of staying at its post.")
         return
 
-    battle.call("_select_rectangle", Vector2(400, 700), Vector2(800, 950))
+    var viewport_size: Vector2 = battle.get_viewport_rect().size
+    var camera_position: Vector2 = battle.get("camera_pos")
+    var zoom: float = float(battle.get("camera_zoom"))
+    var touch_start := viewport_size * 0.5 + (Vector2(620, 760) - camera_position) * zoom
+    var touch_finish := viewport_size * 0.5 + (Vector2(800, 950) - camera_position) * zoom
+    var touch_down := InputEventScreenTouch.new()
+    touch_down.pressed = true
+    touch_down.position = touch_start
+    battle.call("_unhandled_input", touch_down)
+    var touch_drag := InputEventScreenDrag.new()
+    touch_drag.position = touch_finish
+    touch_drag.relative = touch_finish - touch_start
+    battle.call("_unhandled_input", touch_drag)
+    var touch_up := InputEventScreenTouch.new()
+    touch_up.pressed = false
+    touch_up.position = touch_finish
+    battle.call("_unhandled_input", touch_up)
     var group_selection: Array = battle.get("selected")
     if group_selection.size() < 3:
-        _fail("Drag selection did not select a group of nearby friendly units.")
+        _fail("Android touch-drag did not select a group of nearby friendly units.")
         return
 
     var food_before: int = int(battle.get("resources")["food"])
