@@ -50,6 +50,26 @@ jobs:
           fi
           echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
 
+      - name: Capture source files for code review
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "=== PROJECT CONFIG ==="
+            cat "$PROJECT_DIR/project.godot"
+            echo
+            echo "=== SOURCE FILES ==="
+            while IFS= read -r file; do
+              case "$file" in
+                *.gd|*.tscn|*.tres|*.godot|*.json|*.md)
+                  echo
+                  echo "===== $file ====="
+                  sed -n '1,1000p' "$file"
+                  ;;
+              esac
+            done < <(find "$PROJECT_DIR" -type f | sort)
+          } > logs/source-review.txt
+
       - name: Godot editor import and parse check
         shell: bash
         run: |
