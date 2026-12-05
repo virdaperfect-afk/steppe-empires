@@ -444,6 +444,15 @@ func _process(delta: float) -> void:
             order = "retreat"
             target_index = -1
 
+        if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
+            var retreat_max_hp: float = maxf(1.0, float(unit.get("max_hp", unit["hp"])))
+            unit["hp"] = minf(retreat_max_hp, float(unit["hp"]) + _retreat_healing_rate() * delta)
+            if float(unit["hp"]) / retreat_max_hp >= _retreat_rejoin_threshold():
+                unit["retreated"] = false
+                unit["order"] = "attack_move"
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), i) if bool(unit["enemy"]) else unit["target"]
+                order = "attack_move"
+
         if order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
@@ -518,6 +527,14 @@ func _should_retreat(unit: Dictionary) -> bool:
 
 func _retreat_position(is_enemy: bool) -> Vector2:
     return _world_clamp(Vector2(1770.0, 760.0) if is_enemy else Vector2(410.0, 760.0))
+
+
+func _retreat_healing_rate() -> float:
+    return 3.0
+
+
+func _retreat_rejoin_threshold() -> float:
+    return 0.60
 
 
 func _archer_retreat_distance() -> float:
