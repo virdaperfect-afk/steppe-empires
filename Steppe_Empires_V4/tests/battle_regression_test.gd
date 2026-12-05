@@ -449,9 +449,24 @@ func _run_tests() -> void:
         _fail("Enemy AI did not recruit from its own treasury.")
         return
 
+    # The dense-collision fixture intentionally moved the first five units
+    # into one cluster. Restore a known peasant position before testing tap
+    # selection so the old jigit selection cannot silently remain active.
+    units = battle.get("units")
+    var gather_peasant_index := -1
+    for i in range(units.size()):
+        if not bool(units[i]["enemy"]) and str(units[i]["kind"]) == "peasant":
+            gather_peasant_index = i
+            units[i]["pos"] = Vector2(450, 900)
+            break
+    if gather_peasant_index < 0:
+        _fail("Could not find a friendly peasant for gathering test.")
+        return
+    battle.set("units", units)
+    battle.set("selected", [])
     battle.call("_handle_tap", Vector2(450, 900))
     selection = battle.get("selected")
-    if selection.size() != 1:
+    if selection.size() != 1 or str((battle.get("units") as Array)[int(selection[0])]["kind"]) != "peasant":
         _fail("Could not select a starting peasant for gathering test.")
         return
     var peasant_index: int = int(selection[0])
