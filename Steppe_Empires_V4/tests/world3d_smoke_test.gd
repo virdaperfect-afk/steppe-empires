@@ -22,6 +22,33 @@ func _run_tests() -> void:
     if not is_instance_valid(world.get("camera")):
         _fail("3D RTS camera was not initialized.")
         return
+    var economy: Node = world.get("economy")
+    if not is_instance_valid(economy):
+        _fail("3D world did not initialize its worker economy.")
+        return
+    var economy_workers: Dictionary = economy.get("workers")
+    if not economy_workers.has("settler_1"):
+        _fail("3D world did not initialize its starting settler.")
+        return
+    var worker_before: Dictionary = economy_workers["settler_1"]
+    var worker_start_position: Vector2 = worker_before["position"]
+    world.call("_process", 0.1)
+    economy_workers = economy.get("workers")
+    var worker_after: Dictionary = economy_workers["settler_1"]
+    if Vector2(worker_after["position"]).distance_to(worker_start_position) <= 0.01:
+        _fail("Starting settler did not move toward its assigned resource node.")
+        return
+    var hud_label: Label = world.get("hud_label")
+    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото"):
+        _fail("3D HUD did not display the resource stockpile.")
+        return
+    if not bool(world.get("headless_test_mode")):
+        if not is_instance_valid(world.get("worker_visual")):
+            _fail("Visible settler model was not created in rendered mode.")
+            return
+        if world.get_node_or_null("WoodResourceMarker") == null or world.get_node_or_null("StoneResourceMarker") == null:
+            _fail("Visible resource markers were not created in rendered mode.")
+            return
     if bool(world.get("headless_test_mode")):
         var headless_unit: Node3D = units[0]
         if headless_unit.get_node_or_null("HealthBar") != null:
