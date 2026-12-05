@@ -756,7 +756,8 @@ func _ai_tick() -> void:
 
 func _enemy_flank_guard_position(spear_index: int, threat_index: int) -> Vector2:
     var threat_position: Vector2 = units[threat_index]["pos"]
-    var defensive_position: Vector2 = START_POSITION.lerp(threat_position, 0.48)
+    var spear_position: Vector2 = units[spear_index]["pos"]
+    var defensive_position: Vector2 = spear_position.lerp(threat_position, 0.48)
     defensive_position.y += -24.0 if spear_index % 2 == 0 else 24.0
     return _world_clamp(defensive_position)
 
