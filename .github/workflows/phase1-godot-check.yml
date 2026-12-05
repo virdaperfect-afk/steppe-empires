@@ -17,9 +17,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Import project and parse resources
-        run: godot --headless --editor --path phase1 --quit
+      - name: Import project
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path phase1 --quit 2>&1 | tee /tmp/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/import.log
       - name: Launch main menu scene
-        run: godot --headless --path phase1 res://scenes/MainMenu.tscn --quit-after 3
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/MainMenu.tscn --quit-after 3 2>&1 | tee /tmp/menu.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/menu.log
       - name: Launch battle scene
-        run: godot --headless --path phase1 res://scenes/Battle.tscn --quit-after 10
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/Battle.tscn --quit-after 10 2>&1 | tee /tmp/battle.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/battle.log
