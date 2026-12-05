@@ -101,11 +101,13 @@ func _run() -> void:
         push_error("Phase 3: 3D campaign scene did not initialize simulation")
         quit(1)
         return
-    if world.get_node_or_null("Camera3D") == null or world.get_node_or_null("WorldEnvironment") == null:
-        push_error("Phase 3: 3D campaign camera or environment is missing")
+    var campaign_camera := world.find_child("Camera3D", true, false) as Camera3D
+    var campaign_environment := world.find_child("WorldEnvironment", true, false) as WorldEnvironment
+    if campaign_camera == null or campaign_environment == null:
+        push_error("Phase 3: 3D campaign camera or environment is missing. Children: " + str(world.get_children().map(func(node): return node.name)))
         quit(1)
         return
-    var world_environment: WorldEnvironment = world.get_node("WorldEnvironment")
+    var world_environment: WorldEnvironment = campaign_environment
     if world_environment.environment.background_mode != Environment.BG_COLOR:
         push_error("Phase 3: campaign background is not configured")
         quit(1)
