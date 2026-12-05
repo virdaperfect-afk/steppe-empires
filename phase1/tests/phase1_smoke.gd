@@ -92,11 +92,11 @@ func _run_smoke() -> void:
     var resource_nodes: Array = battle.get("resources_nodes")
     resource_nodes[2].amount = 0
     units = battle.get("units")
-    units[2].gather_kind = "wood"
-    units[2].carry = 10.0
-    units[2].order = "to_resource"
+    units[3].gather_kind = "wood"
+    units[3].carry = 10.0
+    units[3].order = "to_resource"
     battle.call("_economy_tick")
-    if str(units[2].order) != "return_resource":
+    if str(units[3].order) != "return_resource":
         push_error("Smoke test: worker lost carried resources when a node was exhausted")
         quit(1)
         return
