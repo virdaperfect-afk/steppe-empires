@@ -21,17 +21,20 @@ func _ready() -> void:
     content.anchor_right = 0.5
     content.anchor_top = 0.5
     content.anchor_bottom = 0.5
-    content.offset_left = -260
-    content.offset_right = 260
-    content.offset_top = -250
-    content.offset_bottom = 250
+    var viewport_size := get_viewport_rect().size
+    var panel_width := minf(520.0, viewport_size.x * 0.90)
+    var panel_height := minf(500.0, viewport_size.y * 0.88)
+    content.offset_left = -panel_width * 0.5
+    content.offset_right = panel_width * 0.5
+    content.offset_top = -panel_height * 0.5
+    content.offset_bottom = panel_height * 0.5
     content.add_theme_constant_override("separation", 14)
     add_child(content)
 
     var title := Label.new()
     title.text = "СТЕПНЫЕ ИМПЕРИИ"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 42)
+    title.add_theme_font_size_override("font_size", int(clampf(viewport_size.x * 0.075, 24.0, 42.0)))
     title.add_theme_color_override("font_color", Color("#e8d3a0"))
     content.add_child(title)
 
@@ -59,7 +62,9 @@ func _ready() -> void:
 func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
     var button := Button.new()
     button.text = caption
-    button.custom_minimum_size = Vector2(300, 52)
+    var viewport_width := get_viewport_rect().size.x
+    var viewport_height := get_viewport_rect().size.y
+    button.custom_minimum_size = Vector2(minf(420.0, viewport_width * 0.82), clampf(viewport_height * 0.065, 46.0, 60.0))
     button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     button.pressed.connect(action)
     parent.add_child(button)
@@ -69,4 +74,5 @@ func _show_help() -> void:
     dialog.title = "Как управлять"
     dialog.dialog_text = "ПК: ЛКМ — выбрать, рамка — выделить отряд, Shift — добавить, ПКМ — идти, двойной ПКМ — атака-марш, WASD — камера, колесо — масштаб, Ctrl+1…9 — сохранить группу.\n\nAndroid: касание — выбор, перетаскивание — камера, щипок — масштаб. Нижняя панель содержит приказы, стройку и найм.\n\nДля добычи выбери крестьян и нажми на поле, рощу или рудник. Для строительства выбери здание на панели и коснись свободного места рядом с аилом."
     add_child(dialog)
-    dialog.popup_centered(Vector2i(640, 380))
+    var viewport_size := get_viewport_rect().size
+    dialog.popup_centered(Vector2i(int(minf(640.0, viewport_size.x * 0.90)), int(minf(380.0, viewport_size.y * 0.80))))
