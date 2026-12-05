@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - phase-2-playable
+      - phase-3-foundations
     paths:
       - "phase1/**"
       - ".github/workflows/phase2-build.yml"
@@ -65,13 +65,13 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Export Windows build
-        run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires.exe"
+        run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires_Phase3.exe"
       - name: Export Android APK
-        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires.apk"
+        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires_Phase3.apk"
       - name: Upload Windows and Android builds
         uses: actions/upload-artifact@v4
         with:
-          name: Steppe-Empires-Phase2-Windows-Android
+          name: Steppe-Empires-Phase3-Windows-Android
           path: |
             build/Steppe_Empires.exe
             build/Steppe_Empires.apk
