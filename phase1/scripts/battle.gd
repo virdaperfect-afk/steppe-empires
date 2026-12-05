@@ -186,9 +186,17 @@ func _build_hud() -> void:
     info.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(info)
     minimap = Control.new()
-    minimap.position = Vector2(1640, 82)
-    minimap.custom_minimum_size = Vector2(260, 160)
-    minimap.size = Vector2(260, 160)
+    # Anchor the minimap to the upper-right corner so it remains visible
+    # on narrow phone screens and wide desktop viewports.
+    var viewport_size := get_viewport_rect().size
+    var minimap_width := clampf(viewport_size.x * 0.34, 132.0, 260.0)
+    var minimap_height := minimap_width * 0.615
+    minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    minimap.offset_left = -minimap_width - 8.0
+    minimap.offset_right = -8.0
+    minimap.offset_top = 82.0
+    minimap.offset_bottom = 82.0 + minimap_height
+    minimap.custom_minimum_size = Vector2(minimap_width, minimap_height)
     minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
     minimap.draw.connect(_draw_minimap)
     hud.add_child(minimap)
@@ -1046,20 +1054,24 @@ func _log(text: String) -> void:
     _say(text)
 
 func _draw_minimap() -> void:
-    minimap.draw_rect(Rect2(Vector2.ZERO,Vector2(260,160)),Color("#27382d"),true)
-    minimap.draw_rect(Rect2(Vector2(126,0),Vector2(8,160)),Color("#477f9b"),true)
-    minimap.draw_rect(Rect2(Vector2(112,68),Vector2(36,24)),Color("#b6a276"),true)
+    var map_size := minimap.size
+    if map_size.x <= 0.0 or map_size.y <= 0.0:
+        return
+    var scale := map_size / WORLD_SIZE
+    minimap.draw_rect(Rect2(Vector2.ZERO,map_size),Color("#27382d"),true)
+    minimap.draw_rect(Rect2(Vector2(1984.0 * scale.x,0),Vector2(128.0 * scale.x,map_size.y)),Color("#477f9b"),true)
+    minimap.draw_rect(Rect2(Vector2(1880.0 * scale.x,1792.0 * scale.y),Vector2(336.0 * scale.x,512.0 * scale.y)),Color("#b6a276"),true)
     for b in buildings:
-        var p := Vector2(b.pos.x/WORLD_SIZE.x*260.0,b.pos.y/WORLD_SIZE.y*160.0)
+        var p := b.pos * scale
         var color := Color("#d5b65d") if b.kind=="palace" else (Color("#b34b3f") if b.enemy else Color("#5d9cbd"))
-        minimap.draw_circle(p,2.5,color)
+        minimap.draw_circle(p,maxf(1.5,map_size.x / 104.0),color)
     for u in units:
-        var p := Vector2(u.pos.x/WORLD_SIZE.x*260.0,u.pos.y/WORLD_SIZE.y*160.0)
+        var p := u.pos * scale
         var unit_color := Color("#858585") if bool(u.get("neutral", false)) else (Color("#df6255") if u.enemy else Color("#83c8ed"))
-        minimap.draw_circle(p,1.8,unit_color)
-    var half := get_viewport_rect().size*0.5/camera_zoom
-    var top_left := (camera_pos-half)/WORLD_SIZE*Vector2(260,160)
-    var view_size := get_viewport_rect().size/camera_zoom/WORLD_SIZE*Vector2(260,160)
+        minimap.draw_circle(p,maxf(1.0,map_size.x / 145.0),unit_color)
+    var half := get_viewport_rect().size * 0.5 / camera_zoom
+    var top_left := (camera_pos-half) * scale
+    var view_size := get_viewport_rect().size / camera_zoom * scale
     minimap.draw_rect(Rect2(top_left,view_size),Color.WHITE,false,1.5)
 
 func _draw() -> void:
