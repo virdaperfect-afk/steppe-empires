@@ -14,7 +14,6 @@ var enemy_resources := {"food": 360, "wood": 120}
 var population := 0
 var population_limit := 40
 
-var resource_timer := 0.0
 var enemy_income_timer := 0.0
 var ai_timer := 0.0
 
@@ -351,15 +350,8 @@ func _process(delta: float) -> void:
     if game_over:
         return
 
-    resource_timer += delta
     enemy_income_timer += delta
     ai_timer += delta
-
-    if resource_timer >= 5.0:
-        resource_timer = 0.0
-        resources["food"] = mini(9999, resources["food"] + 18)
-        resources["wood"] = mini(9999, resources["wood"] + 10)
-        resources["gold"] = mini(9999, resources["gold"] + 5)
 
     if enemy_income_timer >= 8.0:
         enemy_income_timer = 0.0
@@ -379,7 +371,7 @@ func _process(delta: float) -> void:
         var order: String = unit["order"]
         var target_index := -1
 
-        if order == "idle":
+        if order == "idle" and str(unit["kind"]) != "peasant":
             target_index = _nearest_enemy(i, 150.0)
         elif order == "attack_move":
             target_index = _nearest_enemy(i, 280.0)
