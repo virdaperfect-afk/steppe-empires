@@ -150,6 +150,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run unit recruitment regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/recruitment_manager_test.gd 2>&1 | tee logs/recruitment-manager-test.log
+          if grep -E "RECRUITMENT TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/recruitment-manager-test.log; then
+            echo "Recruitment regression test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: barracks requirement" logs/recruitment-manager-test.log; then
+            echo "Recruitment regression test did not reach its success assertion."
+            exit 1
+          fi
+
       - name: Print source review for connected code inspection
         if: always()
         shell: bash
