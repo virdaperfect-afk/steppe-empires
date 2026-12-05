@@ -21,12 +21,17 @@ func _run_tests() -> void:
         return
 
     var initial_wood := float(economy.get("stockpile")["wood"])
-    if manager.call("start_construction", "tower_1", "watchtower", Vector2(8.0, 4.0)):
-        _fail("Construction with insufficient stone was accepted.")
+    var initial_stockpile: Dictionary = economy.get("stockpile")
+    initial_stockpile["wood"] = 0.0
+    economy.set("stockpile", initial_stockpile)
+    if manager.call("start_construction", "house_unaffordable", "house", Vector2(8.0, 4.0)):
+        _fail("Construction without enough wood was accepted.")
         return
-    if float(economy.get("stockpile")["wood"]) != initial_wood:
+    if float(economy.get("stockpile")["wood"]) != 0.0:
         _fail("Failed construction changed the stockpile.")
         return
+    initial_stockpile["wood"] = initial_wood
+    economy.set("stockpile", initial_stockpile)
 
     if not manager.call("start_construction", "house_1", "house", Vector2(-18.0, 5.0)):
         _fail("Affordable house construction was rejected.")
