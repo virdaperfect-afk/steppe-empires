@@ -341,6 +341,18 @@ func _run_tests() -> void:
     if collision_gap < 25.9:
         _fail("Unit collision resolution left two units overlapping.")
         return
+    # Dense formations need repeated relaxation: one sweep can create a new
+    # overlap with a neighboring pair while resolving the previous collision.
+    for cluster_index in range(5):
+        formation_units[cluster_index]["pos"] = Vector2(1320, 1220)
+    battle.set("units", formation_units)
+    battle.call("_resolve_unit_collisions")
+    formation_units = battle.get("units")
+    for first in range(5):
+        for second in range(first + 1, 5):
+            if Vector2(formation_units[first]["pos"]).distance_to(Vector2(formation_units[second]["pos"])) < 25.9:
+                _fail("Repeated collision resolution left a dense friendly group overlapping.")
+                return
     formation_units[0]["pos"] = Vector2(620, 760)
     formation_units[1]["pos"] = Vector2(680, 820)
     battle.set("units", formation_units)
