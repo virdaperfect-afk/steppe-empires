@@ -47,6 +47,7 @@ var player_ail_id := -1
 var enemy_palace_id := -1
 var next_unit_id := 1
 var next_building_id := 1
+var recent_deaths: Array[Dictionary] = []
 
 func _ready() -> void:
     randomize()
@@ -313,6 +314,8 @@ func _update_buildings(delta: float) -> void:
             if b.progress >= 1.0:
                 b.complete = true
                 b.hp = b.max_hp
+                if b.kind == "house":
+                    population_limit += 10
                 _log("Завершено строительство: " + _building_name(b.kind))
         if not b.enemy and b.queue.size() > 0 and b.complete:
             b.queue_time -= delta
@@ -336,6 +339,17 @@ func _update_units(delta: float) -> void:
             continue
         if u.order in ["move","attack_move","to_resource","return_resource","build"]:
             _follow_path(u, delta)
+        if u.kind in ["jigit","batyr"] and _terrain_at(u.pos) == "steppe":
+            u.speed = float(unit_defs[u.kind].speed) * 1.15
+        else:
+            u.speed = float(unit_defs[u.kind].speed)
+        if u.morale < 100.0:
+            var nearby_enemy := _nearest_enemy_unit(u.pos, 190.0, u.enemy)
+            if nearby_enemy < 0:
+                u.morale = minf(100.0, u.morale + 10.0 * delta)
+        if u.morale < 25.0 and u.retreat <= 0.0:
+            u.retreat = 6.0
+            _say("Отряд теряет мораль и отступает!")
         var target_index := _nearest_enemy_unit(u.pos, 160.0 if u.order == "idle" else 220.0, u.enemy)
         if target_index >= 0 and u.order not in ["move","to_resource","return_resource","build"]:
             var target: Dictionary = units[target_index]
@@ -344,7 +358,11 @@ func _update_units(delta: float) -> void:
                 u.pos += (u.pos - target.pos).normalized() * u.speed * delta
             elif (distance <= float(u.range) if u.kind == "archer" else distance <= 36.0):
                 if u.cooldown <= 0:
-                    var damage := maxf(1.0, u.attack - target.armor)
+                    var raw_damage: float = u.attack
+                    if u.kind == "batyr" and _has_flank(i,target_index):
+                        raw_damage *= 1.3
+                    var defense_bonus := 2.0 if _terrain_at(target.pos) == "mountain" and target.kind in ["jigit","batyr"] else 0.0
+                    var damage := maxf(1.0, raw_damage - target.armor - defense_bonus)
                     if u.kind == "archer":
                         _fire_arrow(u.pos, target.pos, target_index, damage)
                         u.cooldown = 1.4
@@ -361,6 +379,8 @@ func _update_units(delta: float) -> void:
                 u.cooldown = 1.0
         units[i] = u
     _remove_dead_units()
+    while recent_deaths.size() > 0 and game_clock - float(recent_deaths[0].time) > 8.0:
+        recent_deaths.pop_front()
 
 func _update_projectiles(delta: float) -> void:
     for i in range(projectiles.size() - 1, -1, -1):
@@ -384,17 +404,41 @@ func _remove_dead_units() -> void:
         if units[old_i].hp > 0:
             if selected.has(old_i):
                 new_selected.append(kept.size())
-            else:
-                pass
             kept.append(units[old_i])
-        elif not units[old_i].enemy:
-            _log("Потерян отряд: " + str(unit_defs[units[old_i].kind].name))
+        else:
+            var dead: Dictionary = units[old_i]
+            recent_deaths.append({"pos":dead.pos,"enemy":dead.enemy,"time":game_clock})
+            for ally in units:
+                if ally.enemy == dead.enemy and ally.hp > 0 and ally.pos.distance_to(dead.pos) <= 120:
+                    ally.morale = maxf(0.0,ally.morale-8.0)
+            if not dead.enemy:
+                _log("Потерян отряд: " + str(unit_defs[dead.kind].name))
     units = kept
     selected = new_selected
     population = 0
     for u in units:
         if not u.enemy:
             population += 1
+
+func _has_flank(attacker_index: int, target_index: int) -> bool:
+    var target: Dictionary = units[target_index]
+    var attacker: Dictionary = units[attacker_index]
+    var attack_vector: Vector2 = (attacker.pos - target.pos).normalized()
+    for ally in units:
+        if ally.enemy != target.enemy or ally.id == target.id or ally.hp <= 0:
+            continue
+        if ally.pos.distance_to(target.pos) <= 58 and attack_vector.dot((ally.pos-target.pos).normalized()) < -0.25:
+            return true
+    return false
+
+func _terrain_at(point: Vector2) -> String:
+    if point.x < 576 or point.x > 3584:
+        return "mountain"
+    if point.x > 2750 and point.x < 3650 and point.y > 1300 and point.y < 2800:
+        return "oasis"
+    if point.x > 1984 and point.x < 2112:
+        return "river"
+    return "steppe"
 
 func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
     var best := -1
@@ -534,7 +578,11 @@ func _recruit(kind: String) -> void:
     if game_state != "playing" or not unit_defs.has(kind):
         return
     var d: Dictionary = unit_defs[kind]
-    if population >= population_limit:
+    var queued_population := 0
+    for b in buildings:
+        if not b.enemy:
+            queued_population += b.queue.size()
+    if population + queued_population >= population_limit:
         _say("Лимит населения достигнут. Построй дом.")
         return
     var required := "ail" if kind == "peasant" else ("stable" if kind in ["jigit","batyr"] else "barracks")
