@@ -52,6 +52,17 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # Construction must reject blocked terrain and resource deposits without spending resources.
+    var building_count_before_invalid: int = buildings.size()
+    var resources_before_invalid: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
+    battle.set("build_mode", "house")
+    battle.call("_place_building", Vector2(3648, 2048))
+    battle.call("_place_building", Vector2(3500, 1850))
+    if buildings.size() != building_count_before_invalid or battle.get("player_resources") != resources_before_invalid:
+        push_error("Smoke test: construction was allowed on blocked terrain/resource deposit or spent resources")
+        quit(1)
+        return
+
     # If the assigned builder stops working, an idle nearby peasant must take over.
     var unfinished_building: Dictionary = buildings[buildings.size() - 1]
     units[2].order = "idle"
