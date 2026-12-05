@@ -81,7 +81,28 @@ func _run_tests() -> void:
         _fail("Enemy AI did not recruit from its own treasury.")
         return
 
-    print("PASS: battle scene, recruitment, costs, attack-move, population cleanup, selection remap, and independent enemy economy.")
+    battle.call("_handle_tap", Vector2(450, 900))
+    selection = battle.get("selected")
+    if selection.size() != 1:
+        _fail("Could not select a starting peasant for gathering test.")
+        return
+    var peasant_index: int = int(selection[0])
+    units = battle.get("units")
+    units[peasant_index]["pos"] = Vector2(620, 1080)
+    battle.set("units", units)
+    var food_before_gather: int = int(battle.get("resources")["food"])
+    battle.call("_action", "gather")
+    battle.call("_issue_order_at", Vector2(620, 1080))
+    battle.call("_process", 1.6)
+    if int(battle.get("resources")["food"]) != food_before_gather + 10:
+        _fail("Peasant did not gather food from the resource node.")
+        return
+    var nodes: Array = battle.get("resource_nodes")
+    if int(nodes[0]["amount"]) != 890:
+        _fail("Food resource node amount was not reduced after gathering.")
+        return
+
+    print("PASS: battle scene, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
