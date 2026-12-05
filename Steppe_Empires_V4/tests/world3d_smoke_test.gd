@@ -39,6 +39,28 @@ func _run_tests() -> void:
         _fail("3D drag selection should select all friendly units inside the screen rectangle.")
         return
 
+    var obstacle_path: Array = world.call("_find_path", Vector3(-12.0, 0.0, 2.0), Vector3(12.0, 0.0, 2.0))
+    if obstacle_path.size() < 3:
+        _fail("3D pathfinder did not route around the central obstacle.")
+        return
+    var navigation_grid: AStarGrid2D = world.get("navigation_grid")
+    for waypoint in obstacle_path:
+        var waypoint_position: Vector3 = waypoint
+        var waypoint_cell: Vector2i = world.call("_world_to_grid", waypoint_position)
+        if navigation_grid.is_point_solid(waypoint_cell):
+            _fail("3D pathfinder returned a waypoint inside a blocked obstacle cell.")
+            return
+
+    var collision_first: Node3D = units[0]
+    var collision_second: Node3D = units[2]
+    collision_first.position = Vector3(-16.0, 0.0, -16.0)
+    collision_second.position = collision_first.position
+    world.call("_resolve_unit_collisions")
+    var separation := Vector2(collision_first.position.x - collision_second.position.x, collision_first.position.z - collision_second.position.z).length()
+    if separation < 1.0:
+        _fail("3D unit separation did not resolve overlapping friendly units.")
+        return
+
     var first_unit: Node3D = units[0]
     var starting_position: Vector3 = first_unit.position
     var selection_fixture: Array[Node3D] = [first_unit]
@@ -52,7 +74,7 @@ func _run_tests() -> void:
         _fail("3D unit did not retain its movement state before reaching the destination.")
         return
 
-    print("PASS: 3D world scene, RTS camera, 12 test units, rectangle group selection, formation order, and unit movement.")
+    print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, and movement.")
     quit(0)
 
 
