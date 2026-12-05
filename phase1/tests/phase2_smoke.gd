@@ -54,6 +54,18 @@ func _run() -> void:
         push_error("Phase 2 smoke: ram recruitment failed")
         quit(1)
         return
+    # Siege recruitment must respect the same population cap as ordinary units.
+    var population_before_cap_test: int = int(battle.get("population"))
+    battle.set("population", int(battle.get("population_limit")))
+    var units_before_cap_test: int = (battle.get("units") as Array).size()
+    var resources_before_cap_test: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
+    manager.call("_recruit_siege", "ram")
+    if (battle.get("units") as Array).size() != units_before_cap_test or battle.get("player_resources") != resources_before_cap_test:
+        push_error("Phase 2 smoke: siege recruitment bypassed the population cap")
+        quit(1)
+        return
+    battle.set("population", population_before_cap_test)
+
     var before_loyalty := float(manager.get("city_loyalty"))
     manager.call("_cycle_governor")
     if float(manager.get("city_loyalty")) >= before_loyalty:
@@ -89,6 +101,17 @@ func _run() -> void:
     battle.call("_ai_tick")
     if (battle.get("units") as Array).size() != 0:
         push_error("Phase 2 smoke: enemy reinforcements continued after city capture")
+        quit(1)
+        return
+
+    # Destroyed walls must reduce the integrity ratio even after their nodes are removed.
+    var live_buildings: Array = battle.get("buildings")
+    for building in live_buildings:
+        if bool(building.enemy) and str(building.kind) == "wall":
+            building.hp = 0.0
+    battle.call("_remove_destroyed_buildings")
+    if float(manager.call("_wall_integrity_ratio")) >= 0.4:
+        push_error("Phase 2 smoke: destroyed walls were not reflected in integrity ratio")
         quit(1)
         return
 
