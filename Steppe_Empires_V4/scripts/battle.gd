@@ -589,6 +589,7 @@ func _nearest_enemy(index: int, radius: float) -> int:
     var best_score := radius
     var side: bool = units[index]["enemy"]
     var is_spearman := str(units[index]["kind"]) == "spear"
+    var is_cavalry := _is_cavalry(str(units[index]["kind"]))
     for j in range(units.size()):
         if j == index or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
@@ -596,10 +597,16 @@ func _nearest_enemy(index: int, radius: float) -> int:
         var tactical_score := distance
         if is_spearman and _enemy_threatens_archer(j, side):
             tactical_score -= 180.0
+        if is_cavalry and str(units[j]["kind"]) == "archer":
+            tactical_score -= 100.0
         if tactical_score < best_score:
             best_score = tactical_score
             best = j
     return best
+
+
+func _is_cavalry(kind: String) -> bool:
+    return kind == "jigit" or kind == "batyr"
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
