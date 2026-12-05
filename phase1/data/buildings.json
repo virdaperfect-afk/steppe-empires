@@ -1,0 +1,9 @@
+{
+  "ail": {"name":"Аил","hp":800,"cost":{"food":0,"wood":0,"gold":0},"population":0,"produces":["peasant"],"build_time":0},
+  "house": {"name":"Дом","hp":350,"cost":{"wood":80},"population":10,"build_time":30},
+  "barracks": {"name":"Казарма","hp":650,"cost":{"wood":150},"produces":["spearman","archer"],"build_time":30},
+  "stable": {"name":"Конюшня","hp":600,"cost":{"wood":120,"gold":80},"produces":["jigit","batyr"],"build_time":30},
+  "forge": {"name":"Кузница","hp":550,"cost":{"wood":100,"gold":60},"research":["steel_arrowheads"],"build_time":30},
+  "palace": {"name":"Дворец","hp":1200,"cost":{},"build_time":0},
+  "wall": {"name":"Глинобитная стена","hp":400,"cost":{},"build_time":0}
+}
