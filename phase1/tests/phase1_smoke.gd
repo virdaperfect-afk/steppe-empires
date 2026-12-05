@@ -93,11 +93,30 @@ func _run_smoke() -> void:
     resource_nodes[2].amount = 0
     units = battle.get("units")
     units[3].gather_kind = "wood"
+    units[3].carry_kind = "wood"
     units[3].carry = 10.0
     units[3].order = "to_resource"
     battle.call("_economy_tick")
     if str(units[3].order) != "return_resource":
         push_error("Smoke test: worker lost carried resources when a node was exhausted")
+        quit(1)
+        return
+
+    # Reassigning a loaded worker must return the old cargo under its original resource type.
+    var selected_workers: Array = battle.get("selected")
+    selected_workers.clear()
+    selected_workers.append(3)
+    var resources_before_cargo_return: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
+    units[3].pos = Vector2(3328, 2048)
+    battle.call("_assign_gather_order", 0)
+    if str(units[3].order) != "return_resource" or str(units[3].carry_kind) != "wood":
+        push_error("Smoke test: reassignment discarded or retyped carried resources")
+        quit(1)
+        return
+    battle.call("_economy_tick")
+    var resources_after_cargo_return: Dictionary = battle.get("player_resources")
+    if int(resources_after_cargo_return.wood) != int(resources_before_cargo_return.wood) + 10 or int(resources_after_cargo_return.food) != int(resources_before_cargo_return.food):
+        push_error("Smoke test: carried resources were deposited into the wrong resource account")
         quit(1)
         return
 
