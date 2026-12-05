@@ -146,6 +146,16 @@ func _run_smoke() -> void:
         push_error("Smoke test: allied flanking unit was not recognized")
         quit(1)
         return
+    var neutral_flank_units: Array[Dictionary] = [
+        {"id": 903, "enemy": false, "neutral": false, "hp": 100.0, "pos": Vector2(100, 100)},
+        {"id": 904, "enemy": true, "neutral": false, "hp": 100.0, "pos": Vector2(150, 100)},
+        {"id": 905, "enemy": false, "neutral": true, "hp": 100.0, "pos": Vector2(200, 100)}
+    ]
+    battle.set("units", neutral_flank_units)
+    if bool(battle.call("_has_flank", 0, 1)):
+        push_error("Smoke test: neutral surrendered troops incorrectly granted a flanking bonus")
+        quit(1)
+        return
 
     # A unit killed before its turn in the combat update must not retaliate.
     var combat_units: Array[Dictionary] = [
