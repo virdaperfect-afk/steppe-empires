@@ -39,7 +39,7 @@ func _ready() -> void:
     _build_camera()
     _build_economy()
     _build_hud()
-    economy.stockpile_changed.connect(_refresh_selection_label)
+    economy.connect("stockpile_changed", func(_stockpile: Dictionary) -> void: _refresh_selection_label())
     _spawn_test_armies()
     _refresh_selection_label()
 
