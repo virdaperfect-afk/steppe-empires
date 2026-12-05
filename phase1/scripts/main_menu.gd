@@ -23,9 +23,9 @@ func _ready() -> void:
     content.anchor_bottom = 0.5
     content.offset_left = -260
     content.offset_right = 260
-    content.offset_top = -230
-    content.offset_bottom = 230
-    content.add_theme_constant_override("separation", 18)
+    content.offset_top = -250
+    content.offset_bottom = 250
+    content.add_theme_constant_override("separation", 14)
     add_child(content)
 
     var title := Label.new()
@@ -42,15 +42,16 @@ func _ready() -> void:
     content.add_child(subtitle)
 
     var spacer := Control.new()
-    spacer.custom_minimum_size = Vector2(0, 20)
+    spacer.custom_minimum_size = Vector2(0, 12)
     content.add_child(spacer)
 
-    _add_menu_button(content, "НАЧАТЬ ИГРУ", func(): get_tree().change_scene_to_file("res://scenes/Battle_Phase2.tscn"))
+    _add_menu_button(content, "НАЧАТЬ БОЙ", func(): get_tree().change_scene_to_file("res://scenes/Battle_Phase2.tscn"))
+    _add_menu_button(content, "КАМПАНИЯ 3D — ФАЗА 3", func(): get_tree().change_scene_to_file("res://scenes/Campaign3D.tscn"))
     _add_menu_button(content, "КАК УПРАВЛЯТЬ", _show_help)
     _add_menu_button(content, "ВЫХОД", func(): get_tree().quit())
 
     var footer := Label.new()
-    footer.text = "Одиночная стратегия • Фаза 2: осады и города • Windows / Android"
+    footer.text = "Одиночная стратегия • Бой, осады и кампания • Windows / Android"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 13)
     content.add_child(footer)
@@ -58,7 +59,7 @@ func _ready() -> void:
 func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
     var button := Button.new()
     button.text = caption
-    button.custom_minimum_size = Vector2(280, 56)
+    button.custom_minimum_size = Vector2(300, 52)
     button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     button.pressed.connect(action)
     parent.add_child(button)
