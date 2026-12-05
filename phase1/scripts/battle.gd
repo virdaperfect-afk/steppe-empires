@@ -76,17 +76,17 @@ func _build_world() -> void:
         {"kind":"wood","pos":Vector2(3550,1850),"amount":4000,"label":"Роща"},
         {"kind":"gold","pos":Vector2(3650,2250),"amount":3000,"label":"Рудник"}
     ]
-    _add_building("ail", PLAYER_BASE, false, 800, 0.0)
-    _add_building("palace", ENEMY_CITY + Vector2(-110, 0), true, 1200, 0.0)
-    _add_building("barracks", ENEMY_CITY + Vector2(-20, -190), true, 650, 0.0)
+    _add_building("ail", PLAYER_BASE, false, 800, 1.0)
+    _add_building("palace", ENEMY_CITY + Vector2(-110, 0), true, 1200, 1.0)
+    _add_building("barracks", ENEMY_CITY + Vector2(-20, -190), true, 650, 1.0)
     # Городская стена с воротами на юге. Ворота оставлены проходимыми.
     for i in range(7):
-        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, -270), true, 400, 0.0)
-        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, 270), true, 400, 0.0)
+        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, -270), true, 400, 1.0)
+        _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, 270), true, 400, 1.0)
     for i in range(5):
-        _add_building("wall", ENEMY_CITY + Vector2(-250, -206 + i * 100), true, 400, 0.0)
+        _add_building("wall", ENEMY_CITY + Vector2(-250, -206 + i * 100), true, 400, 1.0)
         if i != 3: # восточные ворота оставлены открытыми
-            _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 0.0)
+            _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 1.0)
 
 func _mark_blocked_terrain() -> void:
     # Вертикальная река. Единственный переход — брод в центральной части.
@@ -263,6 +263,13 @@ func _economy_tick() -> void:
     for u in units:
         if u.enemy or u.kind != "peasant" or u.order not in ["gather", "to_resource", "return_resource"]:
             continue
+        if u.order == "return_resource":
+            if u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
+                var resource_key := str(u.gather_kind)
+                player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
+                u.carry = 0
+                u.order = "gather"
+            continue
         var node_index := _nearest_resource_node(u.gather_kind, u.pos)
         if node_index < 0:
             u.order = "idle"
@@ -270,13 +277,6 @@ func _economy_tick() -> void:
         var node: Dictionary = resources_nodes[node_index]
         if node.amount <= 0:
             u.order = "idle"
-            continue
-        if u.order == "return_resource":
-            if u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
-                var resource_key := str(u.gather_kind)
-                player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
-                u.carry = 0
-                u.order = "gather"
             continue
         if u.pos.distance_to(node.pos) > 42:
             if u.order != "to_resource":
@@ -329,7 +329,7 @@ func _update_units(delta: float) -> void:
         u.cooldown = maxf(0.0, u.cooldown - delta)
         u.retreat = maxf(0.0, u.retreat - delta)
         if u.retreat > 0:
-            var nearest := _nearest_enemy_unit(u.pos, 500.0, not u.enemy)
+            var nearest := _nearest_enemy_unit(u.pos, 500.0, u.enemy)
             if nearest >= 0:
                 u.pos = u.pos.move_toward(u.pos + (u.pos - units[nearest].pos).normalized() * 260.0, u.speed * delta)
             units[i] = u
