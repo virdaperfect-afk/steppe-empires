@@ -60,5 +60,47 @@ func _run() -> void:
         push_error("Phase 2 smoke: governor replacement must reduce loyalty")
         quit(1)
         return
-    print("PHASE2_SMOKE_OK: scene, manager, siege units, gate, capitulation thresholds, ram recruitment and governor change")
+
+    # Surrender actions must not be repeatable after the city is captured.
+    manager.set("city_captured", true)
+    var units_before_actions: int = (battle.get("units") as Array).size()
+    manager.call("_accept_unconditional")
+    if (battle.get("units") as Array).size() != units_before_actions:
+        push_error("Phase 2 smoke: surrender was applied a second time after capture")
+        quit(1)
+        return
+
+    # Plunder is a one-time action and must not duplicate the gold reward.
+    var resources: Dictionary = battle.get("player_resources")
+    var gold_before: int = int(resources.get("gold", 0))
+    manager.call("_plunder_city")
+    manager.call("_plunder_city")
+    resources = battle.get("player_resources")
+    if int(resources.get("gold", 0)) != gold_before + 300 or not bool(manager.get("city_plundered")):
+        push_error("Phase 2 smoke: city plunder reward was repeatable or missing")
+        quit(1)
+        return
+
+    # Captured cities must stop spawning enemy reinforcements.
+    var no_units: Array[Dictionary] = []
+    battle.set("units", no_units)
+    battle.set("enemy_reinforcements_remaining", 8)
+    battle.set("enemy_reinforcement_clock", 18.0)
+    battle.call("_ai_tick")
+    if (battle.get("units") as Array).size() != 0:
+        push_error("Phase 2 smoke: enemy reinforcements continued after city capture")
+        quit(1)
+        return
+
+    # The post-capture hold objective must eventually end the scenario in victory.
+    manager.set("city_loyalty", 60.0)
+    manager.set("rebellion_active", false)
+    manager.set("consolidation_time", 59.0)
+    manager.call("_update_city")
+    if str(battle.get("game_state")) != "victory":
+        push_error("Phase 2 smoke: successful city consolidation did not trigger victory")
+        quit(1)
+        return
+
+    print("PHASE2_SMOKE_OK: siege, surrender, capture, one-time plunder, finite reinforcements and consolidation victory")
     quit(0)
