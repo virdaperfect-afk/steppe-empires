@@ -464,6 +464,20 @@ func _build_hud() -> void:
     canvas.add_child(back_button)
 
 
+func _add_recruit_button(parent: HBoxContainer, button_text: String, unit_type: String) -> void:
+    var button := Button.new()
+    button.text = button_text
+    button.custom_minimum_size = Vector2(150.0, 54.0)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.pressed.connect(func() -> void:
+        if is_instance_valid(recruitment_manager) and recruitment_manager.call("enqueue_recruit", unit_type):
+            _refresh_selection_label("Обучение началось: " + button_text)
+        else:
+            _refresh_selection_label("Нужны завершённые казармы и достаточные ресурсы.")
+    )
+    parent.add_child(button)
+
+
 func _spawn_test_armies() -> void:
     for i in range(6):
         var friendly_position := Vector3(-24.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
