@@ -645,11 +645,11 @@ func _place_building(position: Vector2) -> void:
     if not _can_afford(cost):
         _say("Недостаточно ресурсов.")
         return
-    if position.distance_to(PLAYER_BASE) > 620:
+    if placement.distance_to(PLAYER_BASE) > 620:
         _say("Строить можно только рядом со своим аилом.")
         return
     for b in buildings:
-        if b.pos.distance_to(position) < 90:
+        if b.pos.distance_to(placement) < 90:
             _say("Место занято.")
             return
     var builder_index := -1
@@ -662,7 +662,7 @@ func _place_building(position: Vector2) -> void:
         for i in range(units.size()):
             if units[i].enemy or units[i].kind != "peasant":
                 continue
-            var candidate_distance: float = units[i].pos.distance_to(position)
+            var candidate_distance: float = units[i].pos.distance_to(placement)
             if candidate_distance < nearest_distance:
                 nearest_distance = candidate_distance
                 builder_index = i
