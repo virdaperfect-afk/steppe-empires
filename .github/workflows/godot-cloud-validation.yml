@@ -21,7 +21,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.3.3
+      - name: Install Godot 4.3 stable
         shell: bash
         run: |
           set -euo pipefail
@@ -86,6 +86,16 @@ jobs:
         run: |
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee logs/runtime-check.log
+
+      - name: Battle scene runtime smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" res://scenes/Battle.tscn --quit-after 30 2>&1 | tee logs/battle-runtime-check.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" logs/battle-runtime-check.log; then
+            echo "Battle scene reported runtime errors."
+            exit 1
+          fi
 
       - name: Print source review for connected code inspection
         if: always()
