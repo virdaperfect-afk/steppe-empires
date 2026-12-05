@@ -128,18 +128,18 @@ func _update_siege(delta: float) -> void:
                 target_index = i
         if target_index < 0:
             continue
-        var reach := 52.0 if unit.kind == "ram" else 320.0
+        var reach := 80.0 if unit.kind == "ram" else 320.0
         if best > reach:
             if str(unit.order) != "attack_move":
                 unit.order = "attack_move"
                 unit.target = buildings[target_index].pos
-                battle.call("_set_unit_path", unit, unit.target)
+                var approach: Vector2 = unit.pos.direction_to(buildings[target_index].pos) * -80.0 + buildings[target_index].pos\n                battle.call("_set_unit_path", unit, approach)
             continue
         var cd := float(siege_cooldowns.get(int(unit.id), 0.0))
         cd -= delta
         if cd <= 0.0:
             var damage := 40.0 if unit.kind == "ram" else (20.0 if unit.kind == "light_cannon" else 55.0)
-            if str(unit.kind) == "ram" and best > 60.0:
+            if str(unit.kind) == "ram" and best > 80.0:
                 continue
             buildings[target_index].hp = maxf(0.0, float(buildings[target_index].hp) - damage)
             cd = 1.0 if unit.kind == "ram" else (3.0 if unit.kind == "light_cannon" else 5.0)
