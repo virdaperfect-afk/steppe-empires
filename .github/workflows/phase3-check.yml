@@ -57,6 +57,13 @@ jobs:
           timeout 120s godot --headless --path phase1 --script res://tests/phase2_smoke.gd 2>&1 | tee /tmp/phase2.log
           grep -q "PHASE2_SMOKE_OK" /tmp/phase2.log
           ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/phase2.log
+      - name: Run Phase 2 idle endurance regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120s godot --headless --path phase1 --script res://tests/phase2_endurance.gd 2>&1 | tee /tmp/phase2-endurance.log
+          grep -q "PHASE2_ENDURANCE_OK" /tmp/phase2-endurance.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/phase2-endurance.log
       - name: Run Phase 3 campaign regression test
         shell: bash
         run: |
