@@ -430,7 +430,6 @@ func _build_hud() -> void:
     info_layout.add_child(hud_label)
     var recruit_row := HBoxContainer.new()
     recruit_row.add_theme_constant_override("separation", 8)
-    recruit_row.position = Vector2(16.0, 126.0)
     recruit_row.anchor_top = 1.0
     recruit_row.anchor_bottom = 1.0
     recruit_row.offset_top = -76.0
