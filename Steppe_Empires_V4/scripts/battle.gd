@@ -432,10 +432,17 @@ func _process(delta: float) -> void:
         var order: String = unit["order"]
         var target_index := -1
 
-        if order == "idle" and str(unit["kind"]) != "peasant":
+        if order == "idle" and str(unit["kind"]) != "peasant" and not bool(unit.get("retreated", false)):
             target_index = _nearest_enemy(i, 150.0)
         elif order == "attack_move":
             target_index = _nearest_enemy(i, 280.0)
+
+        if target_index >= 0 and bool(unit["enemy"]) and _should_retreat(unit):
+            unit["retreated"] = true
+            unit["order"] = "retreat"
+            unit["target"] = _retreat_position(true)
+            order = "retreat"
+            target_index = -1
 
         if order == "gather":
             var node_index := int(unit["gather_node"])
@@ -486,7 +493,7 @@ func _process(delta: float) -> void:
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
-        elif order in ["move", "attack_move"]:
+        elif order in ["move", "attack_move", "retreat"]:
             unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
@@ -500,6 +507,17 @@ func _process(delta: float) -> void:
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _should_retreat(unit: Dictionary) -> bool:
+    if bool(unit.get("retreated", false)):
+        return false
+    var maximum_hp: float = maxf(1.0, float(unit.get("max_hp", unit.get("hp", 1.0))))
+    return float(unit.get("hp", maximum_hp)) / maximum_hp <= 0.22
+
+
+func _retreat_position(is_enemy: bool) -> Vector2:
+    return _world_clamp(Vector2(1770.0, 760.0) if is_enemy else Vector2(410.0, 760.0))
 
 
 func _archer_retreat_distance() -> float:
@@ -660,7 +678,7 @@ func _ai_tick() -> void:
     for unit in units:
         if unit["enemy"] and float(unit["hp"]) > 0.0:
             enemy_army += 1
-            if unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
+            if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
                 unit["target"] = _enemy_formation_target(str(unit["kind"]), units.find(unit))
                 unit["order"] = "attack_move"
 
