@@ -4,7 +4,7 @@ func _initialize() -> void:
     call_deferred("_run_smoke")
 
 func _run_smoke() -> void:
-    if int(ProjectSettings.get_setting("display/window/handheld/orientation", 0)) != 1:
+    if int(ProjectSettings.get_setting("display/window/handheld/orientation", 0)) != 0:
         push_error("Smoke test: Android game orientation must be landscape")
         quit(1)
         return
