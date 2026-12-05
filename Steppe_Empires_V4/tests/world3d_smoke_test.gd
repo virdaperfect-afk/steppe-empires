@@ -31,8 +31,26 @@ func _run_tests() -> void:
         _fail("3D world did not initialize its building manager.")
         return
     var world_buildings: Dictionary = building_manager.get("buildings")
-    if not world_buildings.has("starting_house"):
-        _fail("3D world did not start its initial house construction.")
+    if not world_buildings.has("starting_house") or not world_buildings.has("starting_barracks"):
+        _fail("3D world did not start its initial house and barracks construction.")
+        return
+    var recruitment: Node = world.get("recruitment_manager")
+    if not is_instance_valid(recruitment):
+        _fail("3D world did not initialize recruitment.")
+        return
+    if recruitment.call("has_operational_barracks"):
+        _fail("Barracks should not be operational before construction finishes.")
+        return
+    world.call("_process", 24.0)
+    if not recruitment.call("has_operational_barracks"):
+        _fail("Starting barracks did not become operational after construction time.")
+        return
+    if not recruitment.call("enqueue_recruit", "spear"):
+        _fail("Recruitment could not start after barracks completion.")
+        return
+    world.call("_process", 8.0)
+    if units.size() != 13:
+        _fail("Completed spear training did not add a friendly unit to the battlefield.")
         return
     var economy_workers: Dictionary = economy.get("workers")
     if not economy_workers.has("settler_1"):
@@ -48,14 +66,14 @@ func _run_tests() -> void:
         _fail("Starting settler did not move toward its assigned resource node.")
         return
     var hud_label: Label = world.get("hud_label")
-    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото") or not hud_label.text.contains("Стройки"):
+    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото") or not hud_label.text.contains("Стройки") or not hud_label.text.contains("Обучение"):
         _fail("3D HUD did not display resources and construction status.")
         return
     if not bool(world.get("headless_test_mode")):
         if not is_instance_valid(world.get("worker_visual")):
             _fail("Visible settler model was not created in rendered mode.")
             return
-        if world.get_node_or_null("WoodResourceMarker") == null or world.get_node_or_null("StoneResourceMarker") == null or world.get_node_or_null("HouseConstructionSite") == null:
+        if world.get_node_or_null("WoodResourceMarker") == null or world.get_node_or_null("StoneResourceMarker") == null or world.get_node_or_null("HouseConstructionSite") == null or world.get_node_or_null("BarracksConstructionSite") == null:
             _fail("Visible resource markers or house construction site were not created in rendered mode.")
             return
     if bool(world.get("headless_test_mode")):
