@@ -13,21 +13,54 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot 4.3
+      - name: Install Godot 4.3 and runtime libraries
         shell: bash
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1 libasound2t64 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
           sudo install -m 0755 /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
           godot --version
-      - name: Import project
-        run: godot --headless --editor --path phase1 --quit
-      - name: Phase 1 regression test
-        run: timeout 120s godot --headless --path phase1 --script res://tests/phase1_smoke.gd
-      - name: Phase 2 regression test
-        run: timeout 120s godot --headless --path phase1 --script res://tests/phase2_smoke.gd
-      - name: Phase 3 campaign systems, save/load and 3D scene test
-        run: timeout 120s godot --headless --path phase1 --script res://tests/phase3_smoke.gd
+      - name: Import project and parse scripts
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path phase1 --quit 2>&1 | tee /tmp/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/import.log
+      - name: Launch main menu scene
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/MainMenu.tscn --quit-after 3 2>&1 | tee /tmp/menu.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/menu.log
+      - name: Launch battle scene
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 res://scenes/Battle_Phase2.tscn --quit-after 10 2>&1 | tee /tmp/battle.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/battle.log
+      - name: Run Phase 1 gameplay regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120s godot --headless --path phase1 --script res://tests/phase1_smoke.gd 2>&1 | tee /tmp/phase1.log
+          grep -q "PHASE1_SMOKE_OK" /tmp/phase1.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/phase1.log
+      - name: Run Phase 2 siege regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120s godot --headless --path phase1 --script res://tests/phase2_smoke.gd 2>&1 | tee /tmp/phase2.log
+          grep -q "PHASE2_SMOKE_OK" /tmp/phase2.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/phase2.log
+      - name: Run Phase 3 campaign regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120s godot --headless --path phase1 --script res://tests/phase3_smoke.gd 2>&1 | tee /tmp/phase3.log
+          grep -q "PHASE3_FOUNDATION_OK" /tmp/phase3.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/phase3.log
