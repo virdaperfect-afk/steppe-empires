@@ -74,6 +74,56 @@ func _run_tests() -> void:
         _fail("3D unit did not retain its movement state before reaching the destination.")
         return
 
+
+    var combat_world: Node = packed.instantiate()
+    root.add_child(combat_world)
+    await process_frame
+    var combat_units: Array = combat_world.get("units")
+    var melee_attacker: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(-2.0, 0.0, 0.0), false)
+    var melee_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(-0.5, 0.0, 0.0), true)
+    var before_health := float(melee_target.get_meta("health"))
+    combat_world.call("_process_combat", 1.1)
+    if float(melee_target.get_meta("health")) >= before_health:
+        _fail("Melee attack did not damage an enemy in range after cooldown.")
+        return
+    var damaged_health := float(melee_target.get_meta("health"))
+    if is_equal_approx(before_health - damaged_health, 12.0):
+        _fail("Armor did not reduce incoming melee damage.")
+        return
+    var archer: Node3D = combat_world.call("_spawn_unit", "archer", Vector3(0.0, 0.0, 12.0), false)
+    var arrow_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(0.0, 0.0, 17.0), true)
+    var arrow_health := float(arrow_target.get_meta("health"))
+    archer.set_meta("attack_target", arrow_target)
+    combat_world.call("_fire_projectile", archer, arrow_target)
+    if combat_world.get("projectiles").is_empty():
+        _fail("Archer projectile was not created.")
+        return
+    combat_world.call("_process_projectiles", 0.05)
+    if float(arrow_target.get_meta("health")) != arrow_health:
+        _fail("Arrow applied damage before traveling to its target.")
+        return
+    combat_world.call("_process_projectiles", 1.0)
+    if float(arrow_target.get_meta("health")) >= arrow_health:
+        _fail("Arrow did not damage its target after traveling.")
+        return
+    var friendly_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(2.0, 0.0, 12.0), false)
+    var friendly_health := float(friendly_target.get_meta("health"))
+    archer.set_meta("attack_target", friendly_target)
+    combat_world.call("_process_combat", 2.0)
+    if float(friendly_target.get_meta("health")) != friendly_health:
+        _fail("Combat system allowed friendly fire.")
+        return
+    var doomed: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(30.0, 0.0, 30.0), true)
+    archer.set_meta("attack_target", doomed)
+    combat_world.call("_apply_damage", doomed, 500.0)
+    if is_instance_valid(doomed) or combat_world.get("units").has(doomed):
+        _fail("Destroyed combat unit was not safely removed.")
+        return
+    if archer.get_meta("attack_target", null) == doomed:
+        _fail("Combat unit retained a stale target reference after death.")
+        return
+    combat_world.queue_free()
+
     print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, and movement.")
     quit(0)
 
