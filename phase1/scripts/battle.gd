@@ -95,7 +95,7 @@ func _build_world() -> void:
         _add_building("wall", ENEMY_CITY + Vector2(-250 + i * 64, 270), true, 400, 1.0)
     for i in range(5):
         _add_building("wall", ENEMY_CITY + Vector2(-250, -206 + i * 100), true, 400, 1.0)
-        if i != 3: # восточные ворота оставлены открытыми
+        if i != 2: # восточные ворота оставлены открытыми
             _add_building("wall", ENEMY_CITY + Vector2(134, -206 + i * 100), true, 400, 1.0)
 
 func _mark_blocked_terrain() -> void:
