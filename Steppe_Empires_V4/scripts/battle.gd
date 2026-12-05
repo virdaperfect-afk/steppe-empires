@@ -607,6 +607,7 @@ func _nearest_enemy(index: int, radius: float) -> int:
         if is_cavalry and str(units[j]["kind"]) == "archer":
             tactical_score -= 100.0
         tactical_score -= _counter_target_bonus(str(units[index]["kind"]), str(units[j]["kind"]))
+        tactical_score -= _focus_fire_bonus(units[j])
         if tactical_score < best_score:
             best_score = tactical_score
             best = j
@@ -621,6 +622,12 @@ func _counter_target_bonus(attacker_kind: String, target_kind: String) -> float:
     if attacker_kind == "archer" and target_kind == "spear":
         return 95.0
     return 0.0
+
+
+func _focus_fire_bonus(target: Dictionary) -> float:
+    var max_hp: float = maxf(1.0, float(target.get("max_hp", target.get("hp", 1.0))))
+    var health_ratio: float = clampf(float(target.get("hp", max_hp)) / max_hp, 0.0, 1.0)
+    return (1.0 - health_ratio) * 90.0
 
 
 func _is_cavalry(kind: String) -> bool:
