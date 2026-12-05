@@ -435,7 +435,7 @@ func _update_units(delta: float) -> void:
         if u.morale < 25.0 and u.retreat <= 0.0:
             u.retreat = 6.0
             _say("Отряд теряет мораль и отступает!")
-        var target_index := _nearest_enemy_unit(u.pos, 160.0 if u.order == "idle" else 220.0, u.enemy)
+        var target_index := _best_enemy_target(u, 160.0 if u.order == "idle" else 220.0)
         if target_index >= 0 and u.order not in ["move","to_resource","return_resource","build"]:
             var target: Dictionary = units[target_index]
             var distance: float = u.pos.distance_to(target.pos)
@@ -531,7 +531,41 @@ func _terrain_at(point: Vector2) -> String:
         return "river"
     return "steppe"
 
-func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
+func _nearest_func _best_enemy_target(attacker: Dictionary, radius: float) -> int:
+    # Weighted target selection inspired by mature RTS combat AI:
+    # distance is the baseline; exposed, dangerous and already-wounded targets
+    # receive higher priority. This avoids brittle nearest-only target choice.
+    var best_index := -1
+    var best_score := INF
+    for i in range(units.size()):
+        var candidate: Dictionary = units[i]
+        if bool(candidate.enemy) == bool(attacker.enemy):
+            continue
+        if bool(candidate.get("neutral", false)) or float(candidate.hp) <= 0.0:
+            continue
+        var distance: float = attacker.pos.distance_to(candidate.pos)
+        if distance > radius:
+            continue
+        var health_ratio: float = clampf(float(candidate.hp) / maxf(1.0, float(candidate.get("max_hp", candidate.hp))), 0.0, 1.0)
+        var threat_bonus := 0.0
+        if str(candidate.kind) in ["archer", "jigit", "batyr", "light_cannon", "heavy_cannon"]:
+            threat_bonus = 34.0
+        elif str(candidate.kind) in ["spearman", "ram"]:
+            threat_bonus = 18.0
+        var wounded_bonus: float = (1.0 - health_ratio) * 28.0
+        var score: float = distance - threat_bonus - wounded_bonus
+        # Keep a small role preference: cavalry seeks ranged threats, infantry
+        # screens siege engines and nearby melee units.
+        if str(attacker.kind) in ["jigit", "batyr"] and str(candidate.kind) == "archer":
+            score -= 18.0
+        elif str(attacker.kind) == "spearman" and str(candidate.kind) in ["ram", "light_cannon", "heavy_cannon"]:
+            score -= 22.0
+        if score < best_score:
+            best_score = score
+            best_index = i
+    return best_index
+
+enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) -> int:
     var best := -1
     var best_distance := radius
     for i in range(units.size()):
