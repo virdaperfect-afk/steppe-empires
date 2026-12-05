@@ -107,6 +107,63 @@ jobs:
             exit 1
           fi
 
+      - name: Run 3D RTS world smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 120 --script res://tests/world3d_smoke_test.gd 2>&1 | tee logs/world3d-smoke-test.log
+          if grep -E "3D WORLD SMOKE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-smoke-test.log; then
+            echo "3D RTS world smoke test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: 3D world scene" logs/world3d-smoke-test.log; then
+            echo "3D RTS world smoke test did not reach its success assertion."
+            exit 1
+          fi
+
+      - name: Run worker economy regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/worker_economy_test.gd 2>&1 | tee logs/worker-economy-test.log
+          if grep -E "WORKER ECONOMY TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/worker-economy-test.log; then
+            echo "Worker economy regression test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: worker assignment" logs/worker-economy-test.log; then
+            echo "Worker economy regression test did not reach its success assertion."
+            exit 1
+          fi
+
+
+      - name: Run building construction regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/building_manager_test.gd 2>&1 | tee logs/building-manager-test.log
+          if grep -E "BUILDING MANAGER TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/building-manager-test.log; then
+            echo "Building manager regression test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: building recipes" logs/building-manager-test.log; then
+            echo "Building manager regression test did not reach its success assertion."
+            exit 1
+          fi
+
+      - name: Run unit recruitment regression test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/recruitment_manager_test.gd 2>&1 | tee logs/recruitment-manager-test.log
+          if grep -E "RECRUITMENT TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/recruitment-manager-test.log; then
+            echo "Recruitment regression test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: barracks requirement" logs/recruitment-manager-test.log; then
+            echo "Recruitment regression test did not reach its success assertion."
+            exit 1
+          fi
+
       - name: Print source review for connected code inspection
         if: always()
         shell: bash

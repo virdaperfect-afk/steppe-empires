@@ -21,6 +21,342 @@ func _run_tests() -> void:
         _fail("Starting player population should be 7.")
         return
 
+    var worker_units: Array = battle.get("units")
+    worker_units[2]["pos"] = Vector2(1000, 1000)
+    worker_units[7]["pos"] = Vector2(1200, 1000)
+    worker_units[2]["order"] = "idle"
+    worker_units[7]["order"] = "idle"
+    battle.set("units", worker_units)
+    battle.call("_process", 0.1)
+    worker_units = battle.get("units")
+    if worker_units[2]["pos"] != Vector2(1000, 1000):
+        _fail("Idle peasant incorrectly charged an enemy instead of staying at its post.")
+        return
+
+    worker_units[7]["pos"] = Vector2(1500, 1000)
+    battle.set("units", worker_units)
+    battle.call("_spawn", "archer", Vector2(1400, 1000), false)
+    var archer_units: Array = battle.get("units")
+    var archer_index := archer_units.size() - 1
+    archer_units[archer_index]["cooldown"] = 0.0
+    var target_hp_before: float = float(archer_units[7]["hp"])
+    battle.set("units", archer_units)
+    battle.call("_process", 0.01)
+    if battle.get("projectiles").size() != 1:
+        _fail("Archer did not launch a projectile when an enemy was in range.")
+        return
+    archer_units = battle.get("units")
+    if float(archer_units[7]["hp"]) != target_hp_before:
+        _fail("Archer projectile dealt damage before reaching its target.")
+        return
+    battle.call("_process", 0.5)
+    archer_units = battle.get("units")
+    if float(archer_units[7]["hp"]) >= target_hp_before:
+        _fail("Archer projectile failed to damage its target on impact.")
+        return
+    archer_units[7]["pos"] = Vector2(1440, 1000)
+    archer_units[archer_index]["pos"] = Vector2(1400, 1000)
+    archer_units[archer_index]["order"] = "attack_move"
+    battle.set("units", archer_units)
+    var close_range_before: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    battle.call("_process", 0.1)
+    archer_units = battle.get("units")
+    var close_range_after: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    if close_range_after <= close_range_before:
+        _fail("Archer did not retreat when an enemy entered close range.")
+        return
+    archer_units[archer_index]["hp"] = 0.0
+    battle.set("units", archer_units)
+    battle.call("_remove_dead_units")
+
+    var tactical_units: Array = battle.get("units")
+    var saved_kind: String = str(tactical_units[0]["kind"])
+    var saved_worker_kind: String = str(tactical_units[2]["kind"])
+    tactical_units[0]["kind"] = "spear"
+    tactical_units[0]["pos"] = Vector2(1000, 1000)
+    tactical_units[2]["kind"] = "archer"
+    tactical_units[2]["pos"] = Vector2(1300, 1000)
+    tactical_units[7]["pos"] = Vector2(1010, 1000)
+    tactical_units[8]["pos"] = Vector2(1150, 1000)
+    battle.set("units", tactical_units)
+    var protected_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if protected_target != 8:
+        _fail("Spearman did not prioritize an enemy threatening its allied archer.")
+        return
+    tactical_units = battle.get("units")
+    tactical_units[0]["kind"] = saved_kind
+    tactical_units[2]["kind"] = saved_worker_kind
+    tactical_units[0]["pos"] = Vector2(620, 760)
+    tactical_units[2]["pos"] = Vector2(500, 900)
+    tactical_units[7]["pos"] = Vector2(1760, 700)
+    tactical_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", tactical_units)
+
+    var cavalry_units: Array = battle.get("units")
+    var cavalry_saved_kind: String = str(cavalry_units[0]["kind"])
+    cavalry_units[0]["kind"] = "jigit"
+    cavalry_units[0]["pos"] = Vector2(1000, 1000)
+    cavalry_units[7]["kind"] = "spear"
+    cavalry_units[7]["pos"] = Vector2(1030, 1000)
+    cavalry_units[8]["kind"] = "archer"
+    cavalry_units[8]["pos"] = Vector2(1100, 1000)
+    battle.set("units", cavalry_units)
+    var cavalry_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if cavalry_target != 8:
+        _fail("Cavalry did not prioritize the enemy archer as a high-value ranged target.")
+        return
+    cavalry_units = battle.get("units")
+    cavalry_units[0]["kind"] = cavalry_saved_kind
+    cavalry_units[0]["pos"] = Vector2(620, 760)
+    cavalry_units[7]["kind"] = "spear"
+    cavalry_units[7]["pos"] = Vector2(1760, 700)
+    cavalry_units[8]["kind"] = "archer"
+    cavalry_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", cavalry_units)
+
+    var counter_units: Array = battle.get("units")
+    counter_units[0]["kind"] = "spear"
+    counter_units[0]["pos"] = Vector2(1000, 1000)
+    counter_units[7]["kind"] = "jigit"
+    counter_units[7]["pos"] = Vector2(1100, 1000)
+    counter_units[8]["kind"] = "archer"
+    counter_units[8]["pos"] = Vector2(1010, 1000)
+    battle.set("units", counter_units)
+    var counter_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if counter_target != 7:
+        _fail("Spearman did not prioritize nearby enemy cavalry according to unit counter rules.")
+        return
+    counter_units = battle.get("units")
+    counter_units[0]["kind"] = "jigit"
+    counter_units[7]["kind"] = "spear"
+    counter_units[8]["kind"] = "archer"
+    counter_units[0]["pos"] = Vector2(620, 760)
+    counter_units[7]["pos"] = Vector2(1760, 700)
+    counter_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", counter_units)
+
+    var retreating_unit := {"hp": 20.0, "max_hp": 100.0, "retreated": false}
+    if not bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("Critically wounded unit did not trigger tactical withdrawal.")
+        return
+    retreating_unit["hp"] = 80.0
+    if bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("Healthy unit incorrectly triggered tactical withdrawal.")
+        return
+    retreating_unit["hp"] = 10.0
+    retreating_unit["retreated"] = true
+    if bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("A unit that already withdrew repeatedly triggered retreat.")
+        return
+    var enemy_rally: Vector2 = battle.call("_retreat_position", true)
+    var player_rally: Vector2 = battle.call("_retreat_position", false)
+    if enemy_rally.distance_to(Vector2(1770, 760)) > 1.0 or player_rally.distance_to(Vector2(410, 760)) > 1.0:
+        _fail("Tactical withdrawal rally points were assigned to the wrong side.")
+        return
+
+    var recovering_unit := {
+        "hp": 30.0, "max_hp": 100.0, "retreated": true,
+        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(1770, 760)
+    }
+    var rejoined_early: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
+    if rejoined_early or not is_equal_approx(float(recovering_unit["hp"]), 45.0):
+        _fail("Withdrawn unit did not recover health gradually before rejoining.")
+        return
+    var rejoined: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
+    if not rejoined or bool(recovering_unit["retreated"]) or recovering_unit["order"] != "attack_move":
+        _fail("Recovered unit did not rejoin the battle at the configured health threshold.")
+        return
+    if Vector2(recovering_unit["target"]).distance_to(battle.call("_enemy_formation_target", "spear", 3)) > 1.0:
+        _fail("Recovered enemy unit did not return through its assigned formation lane.")
+        return
+
+    var reserve_original_units: Array = (battle.get("units") as Array).duplicate(true)
+    var reserve_fixture: Array = reserve_original_units.duplicate(true)
+    var enemy_spear_indices: Array[int] = []
+    for i in range(reserve_fixture.size()):
+        if bool(reserve_fixture[i]["enemy"]) and enemy_spear_indices.size() < 2:
+            reserve_fixture[i]["kind"] = "spear"
+            enemy_spear_indices.append(i)
+    if enemy_spear_indices.size() < 2:
+        _fail("Could not prepare two enemy frontline units for reserve test.")
+        return
+    for i in range(reserve_fixture.size()):
+        if bool(reserve_fixture[i]["enemy"]) and str(reserve_fixture[i]["kind"]) == "spear" and not enemy_spear_indices.has(i):
+            reserve_fixture[i]["kind"] = "archer"
+    battle.set("units", reserve_fixture)
+    battle.call("_spawn", "archer", Vector2(1770, 760), true)
+    reserve_fixture = (battle.get("units") as Array).duplicate(true)
+    var reserve_index := reserve_fixture.size() - 1
+    reserve_fixture[reserve_index]["reserve"] = true
+    battle.set("units", reserve_fixture)
+    if int(battle.call("_enemy_frontline_count")) < 2:
+        _fail("Enemy frontline count did not include its active spearmen.")
+        return
+    battle.call("_ai_tick")
+    reserve_fixture = battle.get("units")
+    if not bool(reserve_fixture[reserve_index].get("reserve", false)):
+        _fail("Enemy reserve deployed before the frontline was weakened.")
+        return
+    reserve_fixture[enemy_spear_indices[0]]["hp"] = 0.0
+    battle.set("units", reserve_fixture)
+    battle.call("_ai_tick")
+    reserve_fixture = battle.get("units")
+    if bool(reserve_fixture[reserve_index].get("reserve", false)) or str(reserve_fixture[reserve_index]["order"]) != "attack_move":
+        _fail("Enemy reserve did not deploy after the frontline fell below two spearmen.")
+        return
+    battle.set("units", reserve_original_units)
+
+    var guard_fixture: Array = reserve_original_units.duplicate(true)
+    guard_fixture[7]["kind"] = "spear"
+    guard_fixture[7]["pos"] = Vector2(1500, 700)
+    guard_fixture[8]["kind"] = "archer"
+    guard_fixture[8]["pos"] = Vector2(1600, 760)
+    battle.set("units", guard_fixture)
+    var expected_guard_position: Vector2 = battle.call("_enemy_archer_guard_position", 7)
+    if expected_guard_position.x >= 1600.0 or expected_guard_position.distance_to(Vector2(1600, 760)) < 80.0:
+        _fail("Spearman guard position was not placed between the enemy approach and its archer.")
+        return
+    battle.call("_ai_tick")
+    guard_fixture = battle.get("units")
+    if Vector2(guard_fixture[7]["target"]).distance_to(expected_guard_position) > 1.0:
+        _fail("Enemy spearman did not receive an archer-screen protection order.")
+        return
+    battle.set("units", reserve_original_units)
+
+    var flank_fixture: Array = reserve_original_units.duplicate(true)
+    flank_fixture[0]["kind"] = "jigit"
+    flank_fixture[0]["pos"] = Vector2(1510, 1010)
+    flank_fixture[7]["kind"] = "jigit"
+    flank_fixture[7]["pos"] = Vector2(1660, 1000)
+    battle.set("units", flank_fixture)
+    var detected_flanker: int = int(battle.call("_enemy_flank_threat_index", 7, 420.0))
+    if detected_flanker != 0:
+        _fail("Enemy cavalry failed to detect a player unit breaking through the flank.")
+        return
+    battle.call("_ai_tick")
+    flank_fixture = battle.get("units")
+    if Vector2(flank_fixture[7]["target"]).distance_to(Vector2(1510, 1010)) > 1.0 or str(flank_fixture[7]["order"]) != "attack_move":
+        _fail("Enemy cavalry did not receive an interception order against the flank breach.")
+        return
+    var reinforced_flank_fixture: Array = reserve_original_units.duplicate(true)
+    reinforced_flank_fixture[0]["kind"] = "jigit"
+    reinforced_flank_fixture[0]["pos"] = Vector2(1510, 1010)
+    reinforced_flank_fixture[7]["kind"] = "jigit"
+    reinforced_flank_fixture[7]["pos"] = Vector2(1660, 1000)
+    reinforced_flank_fixture[9]["kind"] = "spear"
+    reinforced_flank_fixture[9]["pos"] = Vector2(1660, 1040)
+    reinforced_flank_fixture[14]["kind"] = "archer"
+    reinforced_flank_fixture[14]["pos"] = Vector2(1770, 850)
+    reinforced_flank_fixture[14]["reserve"] = true
+    battle.set("units", reinforced_flank_fixture)
+    var reinforced_detected_flanker: int = int(battle.call("_enemy_flank_threat_index", 7, 420.0))
+    if reinforced_detected_flanker != 0:
+        _fail("Enemy cavalry failed to detect a player unit breaking through the flank.")
+        return
+    var expected_guard: Vector2 = battle.call("_enemy_flank_guard_position", 9, 0)
+    if expected_guard.distance_to(Vector2(1510, 1010)) >= Vector2(1660, 1040).distance_to(Vector2(1510, 1010)):
+        _fail("Spearman did not choose a defensive position between the enemy line and the flank threat.")
+        return
+    battle.call("_ai_tick")
+    reinforced_flank_fixture = battle.get("units")
+    if Vector2(reinforced_flank_fixture[7]["target"]).distance_to(Vector2(1510, 1010)) > 1.0 or str(reinforced_flank_fixture[7]["order"]) != "attack_move":
+        _fail("Enemy cavalry did not receive an interception order against the flank breach.")
+        return
+    if Vector2(reinforced_flank_fixture[9]["target"]).distance_to(expected_guard) > 1.0:
+        _fail("Enemy spearmen did not reposition to block the threatened flank.")
+        return
+    if bool(reinforced_flank_fixture[14].get("reserve", false)) or Vector2(reinforced_flank_fixture[14]["target"]).distance_to(Vector2(1510, 1010)) > 1.0:
+        _fail("Enemy reserve did not deploy to reinforce an active flank breach.")
+        return
+    battle.set("units", reserve_original_units)
+
+    var healthy_target := {"hp": 100.0, "max_hp": 100.0}
+    var wounded_target := {"hp": 20.0, "max_hp": 100.0}
+    var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
+    var wounded_focus: float = float(battle.call("_focus_fire_bonus", wounded_target))
+    if wounded_focus <= healthy_focus or not is_equal_approx(wounded_focus, 72.0):
+        _fail("Tactical target selection did not prioritize a wounded enemy for coordinated focus fire.")
+        return
+
+    var charging_jigit := {
+        "kind": "jigit", "attack": 12.0, "armor": 1.0,
+        "charge_meter": 100.0, "charge_cooldown": 0.0
+    }
+    var armored_target := {"armor": 2.0}
+    var charge_damage: float = float(battle.call("_cavalry_attack_damage", charging_jigit, armored_target))
+    if not is_equal_approx(charge_damage, 19.0):
+        _fail("Cavalry charge did not apply its expected armor-aware damage bonus.")
+        return
+    if float(charging_jigit["charge_meter"]) != 0.0 or float(charging_jigit["charge_cooldown"]) != 4.0:
+        _fail("Cavalry charge did not consume momentum or start its recovery cooldown.")
+        return
+    var followup_damage: float = float(battle.call("_cavalry_attack_damage", charging_jigit, armored_target))
+    if not is_equal_approx(followup_damage, 10.0):
+        _fail("Cavalry received repeated charge damage without rebuilding momentum.")
+        return
+
+    var viewport_size: Vector2 = battle.get_viewport_rect().size
+    var camera_position: Vector2 = battle.get("camera_pos")
+    var zoom: float = float(battle.get("camera_zoom"))
+    var touch_start := viewport_size * 0.5 + (Vector2(620, 760) - camera_position) * zoom
+    var touch_finish := viewport_size * 0.5 + (Vector2(400, 950) - camera_position) * zoom
+    var touch_down := InputEventScreenTouch.new()
+    touch_down.pressed = true
+    touch_down.position = touch_start
+    battle.call("_unhandled_input", touch_down)
+    var touch_drag := InputEventScreenDrag.new()
+    touch_drag.position = touch_finish
+    touch_drag.relative = touch_finish - touch_start
+    battle.call("_unhandled_input", touch_drag)
+    var touch_up := InputEventScreenTouch.new()
+    touch_up.pressed = false
+    touch_up.position = touch_finish
+    battle.call("_unhandled_input", touch_up)
+    var group_selection: Array = battle.get("selected")
+    if group_selection.size() < 3:
+        _fail("Android touch-drag did not select a group of nearby friendly units.")
+        return
+
+    var formation_units: Array = battle.get("units")
+    var formation_offsets: Array[Vector2] = []
+    for slot in range(5):
+        formation_offsets.append(battle.call("_formation_offset", slot, 5))
+    for first in range(5):
+        for second in range(first + 1, 5):
+            var separation: float = formation_offsets[first].distance_to(formation_offsets[second])
+            if separation < 41.9:
+                _fail("Movement formation assigned overlapping destinations.")
+                return
+    battle.set("selected", [0, 1, 2, 3, 4])
+    battle.call("_issue_order_at", Vector2(1100, 1100))
+    formation_units = battle.get("units")
+
+    formation_units = battle.get("units")
+    formation_units[0]["pos"] = Vector2(1300, 1200)
+    formation_units[1]["pos"] = Vector2(1300, 1200)
+    battle.set("units", formation_units)
+    battle.call("_resolve_unit_collisions")
+    formation_units = battle.get("units")
+    var collision_gap: float = formation_units[0]["pos"].distance_to(formation_units[1]["pos"])
+    if collision_gap < 25.9:
+        _fail("Unit collision resolution left two units overlapping.")
+        return
+    # Dense formations need repeated relaxation: one sweep can create a new
+    # overlap with a neighboring pair while resolving the previous collision.
+    for cluster_index in range(5):
+        formation_units[cluster_index]["pos"] = Vector2(1320, 1220)
+    battle.set("units", formation_units)
+    battle.call("_resolve_unit_collisions")
+    formation_units = battle.get("units")
+    for first in range(5):
+        for second in range(first + 1, 5):
+            if Vector2(formation_units[first]["pos"]).distance_to(Vector2(formation_units[second]["pos"])) < 25.9:
+                _fail("Repeated collision resolution left a dense friendly group overlapping.")
+                return
+    formation_units[0]["pos"] = Vector2(620, 760)
+    formation_units[1]["pos"] = Vector2(680, 820)
+    battle.set("units", formation_units)
+
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
@@ -66,6 +402,38 @@ func _run_tests() -> void:
     battle.set("units", units)
     battle.call("_remove_dead_units")
 
+    var units_before_recruitment: Array = (battle.get("units") as Array).duplicate(true)
+    var recruitment_fixture: Array = units_before_recruitment.duplicate(true)
+    for i in range(2, 7):
+        recruitment_fixture[i]["kind"] = "spear"
+    battle.set("units", recruitment_fixture)
+    var adaptive_archer: String = str(battle.call("_choose_enemy_recruit"))
+    if adaptive_archer != "archer":
+        _fail("Enemy AI did not choose archers to counter a spear-heavy player army.")
+        return
+
+    recruitment_fixture = units_before_recruitment.duplicate(true)
+    for i in range(2, 7):
+        recruitment_fixture[i]["kind"] = "archer"
+    battle.set("units", recruitment_fixture)
+    var adaptive_cavalry: String = str(battle.call("_choose_enemy_recruit"))
+    if adaptive_cavalry != "jigit":
+        _fail("Enemy AI did not choose cavalry to counter a ranged-heavy player army.")
+        return
+
+    var cavalry_flank_a: Vector2 = battle.call("_enemy_formation_target", "jigit", 2)
+    var cavalry_flank_b: Vector2 = battle.call("_enemy_formation_target", "batyr", 3)
+    if cavalry_flank_a.y >= 760.0 or cavalry_flank_b.y <= 760.0:
+        _fail("Enemy cavalry did not receive opposing flank approach lanes.")
+        return
+    var archer_position: Vector2 = battle.call("_enemy_formation_target", "archer", 2)
+    var spear_position: Vector2 = battle.call("_enemy_formation_target", "spear", 2)
+    if archer_position.x <= spear_position.x:
+        _fail("Enemy archers were not positioned behind the spear screen.")
+        return
+
+    battle.set("units", units_before_recruitment)
+
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     battle.call("_ai_tick")
     if int(battle.get("resources")["food"]) != player_food_before_ai:
@@ -81,9 +449,24 @@ func _run_tests() -> void:
         _fail("Enemy AI did not recruit from its own treasury.")
         return
 
+    # The dense-collision fixture intentionally moved the first five units
+    # into one cluster. Restore a known peasant position before testing tap
+    # selection so the old jigit selection cannot silently remain active.
+    units = battle.get("units")
+    var gather_peasant_index := -1
+    for i in range(units.size()):
+        if not bool(units[i]["enemy"]) and str(units[i]["kind"]) == "peasant":
+            gather_peasant_index = i
+            units[i]["pos"] = Vector2(450, 900)
+            break
+    if gather_peasant_index < 0:
+        _fail("Could not find a friendly peasant for gathering test.")
+        return
+    battle.set("units", units)
+    battle.set("selected", [])
     battle.call("_handle_tap", Vector2(450, 900))
     selection = battle.get("selected")
-    if selection.size() != 1:
+    if selection.size() != 1 or str((battle.get("units") as Array)[int(selection[0])]["kind"]) != "peasant":
         _fail("Could not select a starting peasant for gathering test.")
         return
     var peasant_index: int = int(selection[0])
@@ -102,7 +485,37 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    # Projectile targets must survive unit-array compaction after a casualty.
+    battle.call("_spawn", "archer", Vector2(300, 300), false)
+    battle.call("_spawn", "spear", Vector2(400, 300), true)
+    units = battle.get("units")
+    var projectile_target_id := int(units[units.size() - 1]["id"])
+    var projectile_target_hp := float(units[units.size() - 1]["hp"])
+    units[0]["hp"] = 0.0
+    battle.set("units", units)
+    battle.call("_remove_dead_units")
+    var projectile_target_index: int = int(battle.call("_unit_index_by_id", projectile_target_id))
+    if projectile_target_index < 0:
+        _fail("Stable unit ID lookup lost a surviving projectile target after array compaction.")
+        return
+    var stable_projectiles: Array = battle.get("projectiles")
+    stable_projectiles.append({
+        "pos": Vector2(350, 300),
+        "target_id": projectile_target_id,
+        "damage": 20.0,
+        "speed": 460.0
+    })
+    if stable_projectiles.size() != 1:
+        _fail("Could not prepare the stable projectile target regression fixture.")
+        return
+    battle.call("_update_projectiles", 0.2)
+    units = battle.get("units")
+    projectile_target_index = int(battle.call("_unit_index_by_id", projectile_target_id))
+    if projectile_target_index < 0 or float(units[projectile_target_index]["hp"]) >= projectile_target_hp:
+        _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
+        return
+
+    print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 

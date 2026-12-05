@@ -8,13 +8,15 @@ var defs: Dictionary = {}
 var units: Array[Dictionary] = []
 var selected: Array[int] = []
 var resource_nodes: Array[Dictionary] = []
+var terrain_details: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
+var next_unit_id := 1
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
-var enemy_resources := {"food": 360, "wood": 120}
+var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var population := 0
 var population_limit := 40
 
-var resource_timer := 0.0
 var enemy_income_timer := 0.0
 var ai_timer := 0.0
 
@@ -25,6 +27,10 @@ var mouse_drag_start := Vector2.ZERO
 var mouse_drag_screen_start := Vector2.ZERO
 var touch_active := false
 var touch_moved := false
+var touch_selecting := false
+var touch_screen_start := Vector2.ZERO
+var touch_world_start := Vector2.ZERO
+var touch_screen_current := Vector2.ZERO
 
 var pending_order := "move"
 var game_over := false
@@ -40,6 +46,7 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/units.json")
         return
     defs = parsed
+    _generate_terrain_details()
     resource_nodes = [
         {"type": "food", "pos": Vector2(620, 1080), "amount": 900.0, "radius": 34.0},
         {"type": "wood", "pos": Vector2(250, 1120), "amount": 900.0, "radius": 38.0},
@@ -59,6 +66,23 @@ func _ready() -> void:
     _refresh_hud()
     _clamp_camera()
     queue_redraw()
+
+
+func _generate_terrain_details() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 20261205
+    for i in range(260):
+        var position := Vector2(
+            rng.randf_range(35.0, WORLD_SIZE.x - 35.0),
+            rng.randf_range(35.0, WORLD_SIZE.y - 35.0)
+        )
+        if position.x > 950.0 and position.x < 1270.0:
+            continue
+        terrain_details.append({
+            "pos": position,
+            "kind": rng.randi_range(0, 2),
+            "scale": rng.randf_range(0.7, 1.35)
+        })
 
 
 func _make_hud() -> void:
@@ -140,7 +164,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         push_warning("Неизвестный тип юнита: " + kind)
         return
     var data: Dictionary = defs[kind]
+    var unit_id := next_unit_id
+    next_unit_id += 1
     units.append({
+        "id": unit_id,
         "kind": kind,
         "unit_name": str(data.get("name", kind)),
         "pos": _world_clamp(position),
@@ -155,7 +182,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "order": "idle",
         "target": Vector2.ZERO,
         "gather_node": -1,
-        "gather_timer": 0.0
+        "gather_timer": 0.0,
+        "charge_meter": 0.0,
+        "charge_cooldown": 0.0,
+        "reserve": false
     })
     if not enemy:
         population += 1
@@ -241,13 +271,34 @@ func _issue_order_at(world_position: Vector2) -> void:
         var index := selected[slot]
         if index < 0 or index >= units.size():
             continue
-        var angle := TAU * float(slot) / float(maxi(1, count))
-        var offset := Vector2(cos(angle), sin(angle)) * (18.0 + float(slot % 3) * 8.0)
+        var offset := _formation_offset(slot, count)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
     _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
     _refresh_hud()
     queue_redraw()
+
+
+func _formation_offset(slot: int, count: int, spacing: float = 42.0) -> Vector2:
+    if count <= 1:
+        return Vector2.ZERO
+    var columns := mini(3, count)
+    var rows := ceili(float(count) / float(columns))
+    var column := slot % columns
+    var row := floori(float(slot) / float(columns))
+    var row_width := mini(columns, count - row * columns)
+    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
+    var y := (float(row) - float(rows - 1) * 0.5) * spacing
+    return Vector2(x, y)
+
+
+func _friendly_unit_near(position: Vector2, radius: float) -> bool:
+    for unit in units:
+        if bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+            continue
+        if Vector2(unit["pos"]).distance_to(position) <= radius:
+            return true
+    return false
 
 
 func _handle_tap(world_position: Vector2) -> void:
@@ -315,19 +366,31 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.pressed:
             touch_active = true
             touch_moved = false
+            touch_screen_start = event.position
+            touch_screen_current = event.position
+            touch_world_start = _screen_to_world(event.position)
+            touch_selecting = _friendly_unit_near(touch_world_start, 46.0)
         elif touch_active:
-            if not touch_moved:
-                _handle_tap(_screen_to_world(event.position))
+            var finish := _screen_to_world(event.position)
+            if touch_selecting and touch_moved:
+                _select_rectangle(touch_world_start, finish)
+            elif not touch_moved:
+                _handle_tap(finish)
             touch_active = false
+            touch_selecting = false
             queue_redraw()
 
     elif event is InputEventScreenDrag:
         if touch_active:
-            if event.relative.length() > 2.0:
+            touch_screen_current = event.position
+            if event.position.distance_to(touch_screen_start) > 10.0:
                 touch_moved = true
-            camera_pos -= event.relative / camera_zoom
-            _clamp_camera()
-            queue_redraw()
+            if touch_selecting:
+                queue_redraw()
+            else:
+                camera_pos -= event.relative / camera_zoom
+                _clamp_camera()
+                queue_redraw()
 
     elif event is InputEventKey and event.pressed and not event.echo:
         var step := 60.0 / camera_zoom
@@ -351,20 +414,14 @@ func _process(delta: float) -> void:
     if game_over:
         return
 
-    resource_timer += delta
     enemy_income_timer += delta
     ai_timer += delta
-
-    if resource_timer >= 5.0:
-        resource_timer = 0.0
-        resources["food"] = mini(9999, resources["food"] + 18)
-        resources["wood"] = mini(9999, resources["wood"] + 10)
-        resources["gold"] = mini(9999, resources["gold"] + 5)
 
     if enemy_income_timer >= 8.0:
         enemy_income_timer = 0.0
         enemy_resources["food"] = mini(9999, enemy_resources["food"] + 24)
         enemy_resources["wood"] = mini(9999, enemy_resources["wood"] + 12)
+        enemy_resources["gold"] = mini(9999, enemy_resources["gold"] + 10)
 
     if ai_timer >= 0.5:
         ai_timer = 0.0
@@ -376,13 +433,25 @@ func _process(delta: float) -> void:
             continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
+        unit["charge_cooldown"] = maxf(0.0, float(unit.get("charge_cooldown", 0.0)) - delta)
         var order: String = unit["order"]
         var target_index := -1
 
-        if order == "idle":
+        if order == "idle" and str(unit["kind"]) != "peasant" and not bool(unit.get("retreated", false)):
             target_index = _nearest_enemy(i, 150.0)
         elif order == "attack_move":
             target_index = _nearest_enemy(i, 280.0)
+
+        if target_index >= 0 and bool(unit["enemy"]) and _should_retreat(unit):
+            unit["retreated"] = true
+            unit["order"] = "retreat"
+            unit["target"] = _retreat_position(true)
+            order = "retreat"
+            target_index = -1
+
+        if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
+            if _recover_retreating_unit(unit, delta, i):
+                order = "attack_move"
 
         if order == "gather":
             var node_index := int(unit["gather_node"])
@@ -409,14 +478,31 @@ func _process(delta: float) -> void:
         elif target_index >= 0:
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
-            if distance <= float(unit["range"]):
+            if str(unit["kind"]) == "archer" and distance < _archer_retreat_distance():
+                var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
+                if retreat_direction.length_squared() < 0.001:
+                    retreat_direction = Vector2.RIGHT
+                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * float(unit["speed"]) * delta)
+            elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
-                    target["hp"] = float(target["hp"]) - maxf(1.0, float(unit["attack"]) - float(target["armor"]))
-                    unit["cooldown"] = 1.35 if unit["kind"] == "archer" else 1.0
-                    units[target_index] = target
+                    if str(unit["kind"]) == "archer":
+                        projectiles.append({
+                            "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
+                            "target_id": int(target.get("id", -1)),
+                            "damage": float(unit["attack"]),
+                            "speed": 460.0
+                        })
+                        unit["cooldown"] = 1.35
+                    else:
+                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target)
+                        unit["cooldown"] = 1.0
+                        units[target_index] = target
             else:
+                var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
+                if _is_cavalry(str(unit["kind"])):
+                    unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
-        elif order in ["move", "attack_move"]:
+        elif order in ["move", "attack_move", "retreat"]:
             unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
@@ -424,10 +510,110 @@ func _process(delta: float) -> void:
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
+    _update_projectiles(delta)
+    _resolve_unit_collisions()
     _remove_dead_units()
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _should_retreat(unit: Dictionary) -> bool:
+    if bool(unit.get("retreated", false)):
+        return false
+    var maximum_hp: float = maxf(1.0, float(unit.get("max_hp", unit.get("hp", 1.0))))
+    return float(unit.get("hp", maximum_hp)) / maximum_hp <= 0.22
+
+
+func _retreat_position(is_enemy: bool) -> Vector2:
+    return _world_clamp(Vector2(1770.0, 760.0) if is_enemy else Vector2(410.0, 760.0))
+
+
+func _retreat_healing_rate() -> float:
+    return 3.0
+
+
+func _retreat_rejoin_threshold() -> float:
+    return 0.60
+
+
+func _recover_retreating_unit(unit: Dictionary, delta: float, unit_index: int) -> bool:
+    var maximum_hp: float = maxf(1.0, float(unit.get("max_hp", unit.get("hp", 1.0))))
+    unit["hp"] = minf(maximum_hp, float(unit.get("hp", 0.0)) + _retreat_healing_rate() * maxf(0.0, delta))
+    if float(unit["hp"]) / maximum_hp < _retreat_rejoin_threshold():
+        return false
+    unit["retreated"] = false
+    unit["order"] = "attack_move"
+    if bool(unit.get("enemy", false)):
+        unit["target"] = _enemy_formation_target(str(unit.get("kind", "spear")), unit_index)
+    return true
+
+
+func _archer_retreat_distance() -> float:
+    return 90.0
+
+
+func _unit_index_by_id(unit_id: int) -> int:
+    if unit_id < 0:
+        return -1
+    for i in range(units.size()):
+        if int(units[i].get("id", -1)) == unit_id and float(units[i].get("hp", 0.0)) > 0.0:
+            return i
+    return -1
+
+
+func _update_projectiles(delta: float) -> void:
+    var remaining: Array[Dictionary] = []
+    for projectile in projectiles:
+        var target_id := int(projectile.get("target_id", -1))
+        var target_index := _unit_index_by_id(target_id)
+        if target_index < 0:
+            continue
+        var target: Dictionary = units[target_index]
+        var target_position: Vector2 = target["pos"]
+        var projectile_position: Vector2 = projectile["pos"]
+        var distance := projectile_position.distance_to(target_position)
+        var travel := float(projectile["speed"]) * delta
+        if distance <= travel + 8.0:
+            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - float(target["armor"]))
+            units[target_index] = target
+        else:
+            projectile["pos"] = projectile_position.move_toward(target_position, travel)
+            remaining.append(projectile)
+    projectiles = remaining
+
+
+func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
+    # Repeated relaxation reduces residual overlaps in dense formations.
+    # A stable pair-specific direction breaks symmetry when units share a position.
+    for pass_index in range(16):
+        var had_overlap := false
+        for first in range(units.size()):
+            if float(units[first]["hp"]) <= 0.0:
+                continue
+            for second in range(first + 1, units.size()):
+                if float(units[second]["hp"]) <= 0.0:
+                    continue
+                var first_position: Vector2 = units[first]["pos"]
+                var second_position: Vector2 = units[second]["pos"]
+                var difference := second_position - first_position
+                var distance := difference.length()
+                if distance >= minimum_distance:
+                    continue
+                had_overlap = true
+                var direction: Vector2
+                if distance < 0.001:
+                    var pair_angle: float = float(first * 37 + second * 19) * 0.37
+                    direction = Vector2.RIGHT.rotated(pair_angle)
+                else:
+                    direction = difference / distance
+                var correction := (minimum_distance - distance) * 0.5
+                first_position = _world_clamp(first_position - direction * correction)
+                second_position = _world_clamp(second_position + direction * correction)
+                units[first]["pos"] = first_position
+                units[second]["pos"] = second_position
+        if not had_overlap:
+            break
 
 
 func _remove_dead_units() -> void:
@@ -476,31 +662,229 @@ func _nearest_enemy(index: int, radius: float) -> int:
     if index < 0 or index >= units.size():
         return -1
     var best := -1
-    var best_distance := radius
+    var best_score := radius
     var side: bool = units[index]["enemy"]
+    var is_spearman := str(units[index]["kind"]) == "spear"
+    var is_cavalry := _is_cavalry(str(units[index]["kind"]))
     for j in range(units.size()):
         if j == index or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
-        if distance < best_distance:
-            best_distance = distance
+        var tactical_score := distance
+        if is_spearman and _enemy_threatens_archer(j, side):
+            tactical_score -= 180.0
+        if is_cavalry and str(units[j]["kind"]) == "archer":
+            tactical_score -= 100.0
+        tactical_score -= _counter_target_bonus(str(units[index]["kind"]), str(units[j]["kind"]))
+        tactical_score -= _focus_fire_bonus(units[j])
+        if tactical_score < best_score:
+            best_score = tactical_score
             best = j
     return best
 
 
+func _counter_target_bonus(attacker_kind: String, target_kind: String) -> float:
+    if attacker_kind == "spear" and _is_cavalry(target_kind):
+        return 95.0
+    if _is_cavalry(attacker_kind) and target_kind == "archer":
+        return 95.0
+    if attacker_kind == "archer" and target_kind == "spear":
+        return 95.0
+    return 0.0
+
+
+func _focus_fire_bonus(target: Dictionary) -> float:
+    var max_hp: float = maxf(1.0, float(target.get("max_hp", target.get("hp", 1.0))))
+    var health_ratio: float = clampf(float(target.get("hp", max_hp)) / max_hp, 0.0, 1.0)
+    return (1.0 - health_ratio) * 90.0
+
+
+func _is_cavalry(kind: String) -> bool:
+    return kind == "jigit" or kind == "batyr"
+
+
+func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary) -> float:
+    var base_damage: float = maxf(1.0, float(attacker["attack"]) - float(defender["armor"]))
+    if _is_cavalry(str(attacker["kind"])) and float(attacker.get("charge_meter", 0.0)) >= 90.0 and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
+        attacker["charge_meter"] = 0.0
+        attacker["charge_cooldown"] = 4.0
+        return maxf(1.0, float(attacker["attack"]) * 1.75 - float(defender["armor"]))
+    return base_damage
+
+
+func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
+    var enemy_position: Vector2 = units[enemy_index]["pos"]
+    for ally_index in range(units.size()):
+        if ally_index == enemy_index or bool(units[ally_index]["enemy"]) != side:
+            continue
+        if float(units[ally_index]["hp"]) <= 0.0 or str(units[ally_index]["kind"]) != "archer":
+            continue
+        if enemy_position.distance_to(units[ally_index]["pos"]) <= 220.0:
+            return true
+    return false
+
+
 func _ai_tick() -> void:
     var enemy_army := 0
-    for unit in units:
-        if unit["enemy"] and float(unit["hp"]) > 0.0:
-            enemy_army += 1
-            if unit["order"] == "idle" and unit["pos"].distance_to(START_POSITION) > 60.0:
-                unit["target"] = START_POSITION
+    var enemy_frontline := _enemy_frontline_count()
+    for unit_index in range(units.size()):
+        var unit: Dictionary = units[unit_index]
+        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+            continue
+        enemy_army += 1
+        if bool(unit.get("reserve", false)):
+            var reserve_flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
+            if reserve_flank_threat >= 0:
+                unit["reserve"] = false
+                unit["target"] = units[reserve_flank_threat]["pos"]
                 unit["order"] = "attack_move"
+                units[unit_index] = unit
+                continue
+            if enemy_frontline >= _enemy_reserve_deploy_threshold():
+                continue
+            unit["reserve"] = false
+            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+            unit["order"] = "attack_move"
+            units[unit_index] = unit
+            continue
+        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
+            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+            unit["order"] = "attack_move"
+        if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
+            var flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
+            if flank_threat >= 0:
+                unit["target"] = _enemy_flank_guard_position(unit_index, flank_threat)
+                unit["order"] = "attack_move"
+            else:
+                var guard_target := _enemy_archer_guard_position(unit_index)
+                if guard_target != Vector2.ZERO:
+                    unit["target"] = guard_target
+                    unit["order"] = "attack_move"
+        elif _is_cavalry(str(unit["kind"])) and not bool(unit.get("retreated", false)):
+            var flank_threat := _enemy_flank_threat_index(unit_index, 420.0)
+            if flank_threat >= 0:
+                unit["target"] = units[flank_threat]["pos"]
+                unit["order"] = "attack_move"
+        units[unit_index] = unit
 
-    if enemy_army < 8 and enemy_resources["food"] >= 60 and enemy_resources["wood"] >= 20:
-        enemy_resources["food"] -= 60
-        enemy_resources["wood"] -= 20
-        _spawn("spear", Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+    if enemy_army < 8:
+        var recruit_kind := _choose_enemy_recruit()
+        var recruit_data: Dictionary = defs[recruit_kind]
+        var cost: Array = recruit_data.get("cost", [0, 0, 0])
+        if enemy_resources["food"] >= cost[0] and enemy_resources["wood"] >= cost[1] and enemy_resources["gold"] >= cost[2]:
+            enemy_resources["food"] -= cost[0]
+            enemy_resources["wood"] -= cost[1]
+            enemy_resources["gold"] -= cost[2]
+            _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+            if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
+                units[units.size() - 1]["reserve"] = true
+
+
+func _enemy_flank_guard_position(spear_index: int, threat_index: int) -> Vector2:
+    var threat_position: Vector2 = units[threat_index]["pos"]
+    var spear_position: Vector2 = units[spear_index]["pos"]
+    var defensive_position: Vector2 = spear_position.lerp(threat_position, 0.48)
+    defensive_position.y += -24.0 if spear_index % 2 == 0 else 24.0
+    return _world_clamp(defensive_position)
+
+
+func _enemy_flank_threat_index(cavalry_index: int, radius: float) -> int:
+    var cavalry_position: Vector2 = units[cavalry_index]["pos"]
+    var best_index := -1
+    var best_distance := radius
+    for i in range(units.size()):
+        var threat: Dictionary = units[i]
+        if bool(threat.get("enemy", false)) or float(threat.get("hp", 0.0)) <= 0.0:
+            continue
+        var threat_position: Vector2 = threat["pos"]
+        if threat_position.x < START_POSITION.x + 450.0 or absf(threat_position.y - START_POSITION.y) < 120.0:
+            continue
+        var distance := cavalry_position.distance_to(threat_position)
+        if distance < best_distance:
+            best_distance = distance
+            best_index = i
+    return best_index
+
+
+func _enemy_archer_guard_position(guard_index: int) -> Vector2:
+    var archer_index := -1
+    var nearest_distance := INF
+    for i in range(units.size()):
+        var ally: Dictionary = units[i]
+        if not bool(ally.get("enemy", false)) or float(ally.get("hp", 0.0)) <= 0.0 or str(ally.get("kind", "")) != "archer":
+            continue
+        var distance: float = Vector2(units[guard_index]["pos"]).distance_to(Vector2(ally["pos"]))
+        if distance < nearest_distance:
+            nearest_distance = distance
+            archer_index = i
+    if archer_index < 0:
+        return Vector2.ZERO
+    var archer_position: Vector2 = units[archer_index]["pos"]
+    var screen_direction := (START_POSITION - archer_position).normalized()
+    if screen_direction.length_squared() < 0.001:
+        screen_direction = Vector2.LEFT
+    var side_offset := -1.0 if guard_index % 2 == 0 else 1.0
+    return _world_clamp(archer_position + screen_direction * 95.0 + Vector2(0.0, side_offset * 28.0))
+
+
+func _enemy_frontline_count() -> int:
+    var count := 0
+    for unit in units:
+        if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
+            count += 1
+    return count
+
+
+func _enemy_reserve_deploy_threshold() -> int:
+    return 2
+
+
+func _enemy_formation_target(kind: String, unit_index: int) -> Vector2:
+    if _is_cavalry(kind):
+        var flank_side: float = -1.0 if unit_index % 2 == 0 else 1.0
+        return _world_clamp(START_POSITION + Vector2(150.0, flank_side * 230.0))
+    if kind == "archer":
+        var archer_lane: float = float((unit_index % 3) - 1) * 65.0
+        return _world_clamp(START_POSITION + Vector2(250.0, archer_lane))
+    if kind == "spear":
+        var spear_lane: float = (float(unit_index % 4) - 1.5) * 55.0
+        return _world_clamp(START_POSITION + Vector2(55.0, spear_lane))
+    return _world_clamp(START_POSITION + Vector2(135.0, 0.0))
+
+
+func _choose_enemy_recruit() -> String:
+    var player_cavalry := 0
+    var player_spears := 0
+    var player_archers := 0
+    var enemy_spears := 0
+    var enemy_archers := 0
+    var enemy_cavalry := 0
+    for unit in units:
+        if float(unit["hp"]) <= 0.0:
+            continue
+        var kind := str(unit["kind"])
+        if bool(unit["enemy"]):
+            if kind == "spear":
+                enemy_spears += 1
+            elif kind == "archer":
+                enemy_archers += 1
+            elif _is_cavalry(kind):
+                enemy_cavalry += 1
+        else:
+            if _is_cavalry(kind):
+                player_cavalry += 1
+            elif kind == "spear":
+                player_spears += 1
+            elif kind == "archer":
+                player_archers += 1
+
+    if player_cavalry > enemy_spears:
+        return "spear"
+    if player_spears > enemy_archers:
+        return "archer"
+    if player_archers > enemy_cavalry:
+        return "jigit"
+    return "spear"
 
 
 func _check_end() -> void:
@@ -566,6 +950,11 @@ func _draw() -> void:
     draw_rect(Rect2(Vector2(1785, 675), Vector2(110, 90)), Color("#d6b36a"), true)
     draw_string(ThemeDB.fallback_font, Vector2(1790, 720), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
 
+    for projectile in projectiles:
+        var arrow_position: Vector2 = projectile["pos"]
+        draw_line(arrow_position - Vector2(5, 0), arrow_position + Vector2(5, 0), Color("#4b2d19"), 2.5)
+        draw_circle(arrow_position + Vector2(5, 0), 2.0, Color("#d8c49b"))
+
     for node in resource_nodes:
         var node_color: Color = Color("#d9c34d") if node["type"] == "gold" else (Color("#5c9b4e") if node["type"] == "wood" else Color("#d69b45"))
         draw_circle(node["pos"], 25.0, node_color)
@@ -587,6 +976,12 @@ func _draw() -> void:
             )
         if selected.has(i):
             draw_arc(unit["pos"], 20.0, 0.0, TAU, 24, Color.YELLOW, 2.0)
+
+    if touch_active and touch_selecting and touch_moved:
+        var touch_finish := _screen_to_world(touch_screen_current)
+        var touch_rect := Rect2(touch_world_start, touch_finish - touch_world_start).abs()
+        draw_rect(touch_rect, Color(0.9, 0.9, 0.3, 0.12), true)
+        draw_rect(touch_rect, Color(1.0, 0.9, 0.25, 0.9), false, 2.0)
 
     if mouse_dragging and mouse_drag_screen_start.distance_to(get_global_mouse_position()) > 14.0:
         var current_world := _screen_to_world(get_global_mouse_position())

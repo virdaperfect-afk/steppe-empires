@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6df9a"/><stop offset=".48" stop-color="#b8873e"/><stop offset="1" stop-color="#68431f"/></linearGradient>
+ <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e4e6d9"/><stop offset="1" stop-color="#6e766d"/></linearGradient>
+ <radialGradient id="bg"><stop stop-color="#395244"/><stop offset="1" stop-color="#101b18"/></radialGradient>
+</defs>
+<rect x="14" y="14" width="484" height="484" rx="92" fill="#111a16" stroke="url(#gold)" stroke-width="14"/>
+<rect x="35" y="35" width="442" height="442" rx="74" fill="url(#bg)" stroke="#d0aa61" stroke-width="4"/>
+<path d="M256 62 L286 112 L256 98 L226 112 Z" fill="url(#gold)"/>
+<path d="M256 116 C220 144 176 150 126 145 L139 282 C148 354 198 411 256 448 C314 411 364 354 373 282 L386 145 C336 150 292 144 256 116Z" fill="#19231e" stroke="url(#gold)" stroke-width="13"/>
+<path d="M256 139 C222 161 188 166 151 164 L161 279 C169 336 207 383 256 415 C305 383 343 336 351 279 L361 164 C324 166 290 161 256 139Z" fill="#314b3b" stroke="#70542e" stroke-width="4"/>
+<path d="M256 179 L278 230 L333 235 L291 271 L304 326 L256 297 L208 326 L221 271 L179 235 L234 230Z" fill="url(#gold)" stroke="#f4dfa7" stroke-width="4"/>
+<path d="M256 188 L256 297 M207 244 L305 244" stroke="#fff0c4" stroke-width="5" opacity=".8"/>
+<path d="M114 365 Q180 340 226 372 M398 365 Q332 340 286 372" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+<path d="M95 105 L128 128 M417 105 L384 128 M95 407 L128 384 M417 407 L384 384" stroke="#d9b66d" stroke-width="8" stroke-linecap="round"/>
+</svg>
