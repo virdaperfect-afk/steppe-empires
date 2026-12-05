@@ -8,6 +8,7 @@ var defs: Dictionary = {}
 var units: Array[Dictionary] = []
 var selected: Array[int] = []
 var resource_nodes: Array[Dictionary] = []
+var terrain_details: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120}
@@ -39,6 +40,7 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/units.json")
         return
     defs = parsed
+    _generate_terrain_details()
     resource_nodes = [
         {"type": "food", "pos": Vector2(620, 1080), "amount": 900.0, "radius": 34.0},
         {"type": "wood", "pos": Vector2(250, 1120), "amount": 900.0, "radius": 38.0},
@@ -58,6 +60,23 @@ func _ready() -> void:
     _refresh_hud()
     _clamp_camera()
     queue_redraw()
+
+
+func _generate_terrain_details() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 20261205
+    for i in range(260):
+        var position := Vector2(
+            rng.randf_range(35.0, WORLD_SIZE.x - 35.0),
+            rng.randf_range(35.0, WORLD_SIZE.y - 35.0)
+        )
+        if position.x > 950.0 and position.x < 1270.0:
+            continue
+        terrain_details.append({
+            "pos": position,
+            "kind": rng.randi_range(0, 2),
+            "scale": rng.randf_range(0.7, 1.35)
+        })
 
 
 func _make_hud() -> void:
