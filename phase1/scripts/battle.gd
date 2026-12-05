@@ -9,6 +9,8 @@ const START_RES := {"food": 400, "wood": 300, "gold": 200}
 const PLAYER_BASE := Vector2(3328, 2048)
 const ENEMY_CITY := Vector2(640, 2048)
 const SAVELESS_RESTART := true
+const ENEMY_REINFORCEMENT_INTERVAL := 18.0
+const ENEMY_REINFORCEMENTS_MAX := 8
 
 var unit_defs: Dictionary = {}
 var building_defs: Dictionary = {}
@@ -54,6 +56,8 @@ var enemy_palace_id := -1
 var next_unit_id := 1
 var next_building_id := 1
 var recent_deaths: Array[Dictionary] = []
+var enemy_reinforcement_clock := 0.0
+var enemy_reinforcements_remaining := ENEMY_REINFORCEMENTS_MAX
 
 func _ready() -> void:
     randomize()
@@ -296,7 +300,11 @@ func _economy_tick() -> void:
             continue
         var node_index := _nearest_resource_node(u.gather_kind, u.pos)
         if node_index < 0:
-            u.order = "idle"
+            if float(u.carry) > 0.0:
+                u.order = "return_resource"
+                _set_unit_path(u, _get_building_pos(player_ail_id))
+            else:
+                u.order = "idle"
             continue
         var node: Dictionary = resources_nodes[node_index]
         if node.amount <= 0:
@@ -338,6 +346,23 @@ func _update_buildings(delta: float) -> void:
     for b in buildings:
         if not b.complete:
             var builder_index := _unit_index_by_id(int(b.builder_id))
+            if builder_index < 0:
+                var replacement_index := -1
+                var replacement_distance := 160.0
+                for candidate_index in range(units.size()):
+                    var candidate: Dictionary = units[candidate_index]
+                    if candidate.enemy or candidate.kind != "peasant" or candidate.order != "idle":
+                        continue
+                    var candidate_distance: float = candidate.pos.distance_to(b.pos)
+                    if candidate_distance < replacement_distance:
+                        replacement_distance = candidate_distance
+                        replacement_index = candidate_index
+                if replacement_index >= 0:
+                    builder_index = replacement_index
+                    b.builder_id = int(units[builder_index].id)
+                    units[builder_index].order = "build"
+                    units[builder_index].target = b.pos + Vector2(70, 0)
+                    _set_unit_path(units[builder_index], units[builder_index].target)
             if builder_index >= 0 and units[builder_index].pos.distance_to(b.pos) <= 100:
                 b.progress = minf(1.0, b.progress + delta / 30.0)
             if b.progress >= 1.0:
@@ -465,7 +490,7 @@ func _has_flank(attacker_index: int, target_index: int) -> bool:
     var attacker: Dictionary = units[attacker_index]
     var attack_vector: Vector2 = (attacker.pos - target.pos).normalized()
     for ally in units:
-        if ally.enemy != target.enemy or ally.id == target.id or ally.hp <= 0:
+        if ally.enemy != attacker.enemy or ally.id == attacker.id or ally.hp <= 0:
             continue
         if ally.pos.distance_to(target.pos) <= 58 and attack_vector.dot((ally.pos-target.pos).normalized()) < -0.25:
             return true
@@ -511,10 +536,22 @@ func _ai_tick() -> void:
         if u.enemy:
             if u.kind == "spearman": enemy_spears += 1
             if u.kind == "archer": enemy_archers += 1
-    if enemy_spears < 8:
-        _spawn_unit("spearman", ENEMY_CITY + Vector2(randf_range(60,110),randf_range(-150,150)), true)
-    elif enemy_archers < 4 and game_clock > 45:
-        _spawn_unit("archer", ENEMY_CITY + Vector2(90,randf_range(-100,100)), true)
+    var phase2_manager := get_node_or_null("Phase2Manager")
+    var city_captured := phase2_manager != null and bool(phase2_manager.get("city_captured"))
+    var reinforcement_needed := enemy_spears < 8 or (enemy_archers < 4 and game_clock > 45.0)
+    if not city_captured and enemy_reinforcements_remaining > 0 and reinforcement_needed:
+        enemy_reinforcement_clock += 0.4
+        if enemy_reinforcement_clock >= ENEMY_REINFORCEMENT_INTERVAL:
+            if enemy_spears < 8:
+                _spawn_unit("spearman", ENEMY_CITY + Vector2(randf_range(60,110),randf_range(-150,150)), true)
+                enemy_reinforcements_remaining -= 1
+                enemy_reinforcement_clock = 0.0
+            elif enemy_archers < 4 and game_clock > 45.0:
+                _spawn_unit("archer", ENEMY_CITY + Vector2(90,randf_range(-100,100)), true)
+                enemy_reinforcements_remaining -= 1
+                enemy_reinforcement_clock = 0.0
+    elif not reinforcement_needed:
+        enemy_reinforcement_clock = 0.0
     var player_near_palace := false
     for u in units:
         if not u.enemy and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
@@ -537,9 +574,16 @@ func _set_unit_path(u: Dictionary, destination: Vector2) -> void:
     if points.size() > 0:
         u.path = points
         u.path_index = 0
-    else:
+    elif from_cell == to_cell:
         u.path = PackedVector2Array([destination])
         u.path_index = 0
+    else:
+        # Never route units directly through blocked terrain when A* finds no route.
+        u.path = PackedVector2Array()
+        u.path_index = 0
+        u.target = u.pos
+        if str(u.get("order", "")) in ["move", "attack_move", "build", "to_resource", "return_resource"]:
+            u.order = "idle"
 
 func _follow_path(u: Dictionary, delta: float) -> void:
     if u.path.is_empty():
@@ -636,8 +680,9 @@ func _research_steel_arrows() -> void:
     if steel_arrowheads:
         _say("Стальные наконечники уже исследованы.")
         return
-    if _find_building("forge",false) < 0:
-        _say("Сначала построй кузницу.")
+    var forge_index := _find_building("forge", false)
+    if forge_index < 0 or not bool(buildings[forge_index].complete):
+        _say("Сначала дострой кузницу.")
         return
     var cost := {"wood":100,"gold":60}
     if not _can_afford(cost):
@@ -704,6 +749,11 @@ func _remove_destroyed_buildings() -> void:
         var b: Dictionary = buildings[i]
         if b.hp > 0:
             continue
+        var builder_index := _unit_index_by_id(int(b.builder_id))
+        if builder_index >= 0 and str(units[builder_index].order) == "build":
+            units[builder_index].order = "idle"
+            units[builder_index].path = PackedVector2Array()
+            units[builder_index].target = units[builder_index].pos
         if b.kind == "house" and not b.enemy:
             population_limit = maxi(40,population_limit-10)
         var cell := Vector2i(roundi(b.pos.x/TILE),roundi(b.pos.y/TILE))
