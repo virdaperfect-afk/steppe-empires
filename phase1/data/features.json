@@ -1,0 +1,23 @@
+{
+  "phase1": true,
+  "walls": false,
+  "citadel": false,
+  "surrender": false,
+  "loyalty": false,
+  "governors": false,
+  "tribes": false,
+  "diplomacy": false,
+  "court": false,
+  "religion": false,
+  "caravans": false,
+  "seasons": false,
+  "fame": false,
+  "spies": false,
+  "fertility": false,
+  "coalitions": false,
+  "disease": false,
+  "night": false,
+  "ambush": false,
+  "prisoners": false,
+  "slaves": false
+}
