@@ -204,10 +204,10 @@ func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
     if position.distance_to(pointer_start) > 9.0:
         pointer_moved = true
         var world_per_pixel := camera.size / maxf(1.0, get_viewport_rect().size.y)
-        var right := camera.global_basis.x
+        var right := camera.global_transform.basis.x
         right.y = 0.0
         right = right.normalized()
-        var forward := -camera.global_basis.z
+        var forward := -camera.global_transform.basis.z
         forward.y = 0.0
         forward = forward.normalized()
         camera_focus -= right * relative.x * world_per_pixel
