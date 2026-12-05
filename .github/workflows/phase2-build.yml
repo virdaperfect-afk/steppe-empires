@@ -70,10 +70,21 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
+      - name: Restore persistent Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: phase1/debug.keystore
+          key: steppe-empires-android-debug-keystore-v1
       - name: Prepare build directory and Android debug key
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p build
-          keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          if [ ! -f phase1/debug.keystore ]; then
+            keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" phase1/export_presets.cfg
+          grep '^version/code=' phase1/export_presets.cfg
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Diagnose Android export environment
