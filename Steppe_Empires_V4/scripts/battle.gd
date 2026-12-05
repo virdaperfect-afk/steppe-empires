@@ -445,12 +445,7 @@ func _process(delta: float) -> void:
             target_index = -1
 
         if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
-            var retreat_max_hp: float = maxf(1.0, float(unit.get("max_hp", unit["hp"])))
-            unit["hp"] = minf(retreat_max_hp, float(unit["hp"]) + _retreat_healing_rate() * delta)
-            if float(unit["hp"]) / retreat_max_hp >= _retreat_rejoin_threshold():
-                unit["retreated"] = false
-                unit["order"] = "attack_move"
-                unit["target"] = _enemy_formation_target(str(unit["kind"]), i) if bool(unit["enemy"]) else unit["target"]
+            if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
 
         if order == "gather":
@@ -535,6 +530,18 @@ func _retreat_healing_rate() -> float:
 
 func _retreat_rejoin_threshold() -> float:
     return 0.60
+
+
+func _recover_retreating_unit(unit: Dictionary, delta: float, unit_index: int) -> bool:
+    var maximum_hp: float = maxf(1.0, float(unit.get("max_hp", unit.get("hp", 1.0))))
+    unit["hp"] = minf(maximum_hp, float(unit.get("hp", 0.0)) + _retreat_healing_rate() * maxf(0.0, delta))
+    if float(unit["hp"]) / maximum_hp < _retreat_rejoin_threshold():
+        return false
+    unit["retreated"] = false
+    unit["order"] = "attack_move"
+    if bool(unit.get("enemy", false)):
+        unit["target"] = _enemy_formation_target(str(unit.get("kind", "spear")), unit_index)
+    return true
 
 
 func _archer_retreat_distance() -> float:
