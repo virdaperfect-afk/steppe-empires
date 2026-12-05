@@ -13,6 +13,7 @@ const PROJECTILE_SPEED := 22.0
 const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
 
 var camera: Camera3D
+var economy: Node
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
 var units: Array[Node3D] = []
@@ -36,7 +37,9 @@ func _ready() -> void:
     _build_world()
     _build_navigation_grid()
     _build_camera()
+    _build_economy()
     _build_hud()
+    economy.stockpile_changed.connect(_refresh_selection_label)
     _spawn_test_armies()
     _refresh_selection_label()
 
@@ -168,6 +171,18 @@ func _is_world_position_blocked(position: Vector3) -> bool:
     return navigation_grid.is_point_solid(_world_to_grid(position))
 
 
+func _build_economy() -> void:
+    var economy_script: Script = load("res://scripts/economy/worker_economy.gd")
+    economy = economy_script.new()
+    economy.name = "WorkerEconomy"
+    add_child(economy)
+    economy.register_resource_node("wood_west", "wood", 250.0, Vector2(-10.0, -8.0))
+    economy.register_resource_node("food_south", "food", 250.0, Vector2(18.0, 20.0))
+    economy.register_resource_node("stone_east", "stone", 250.0, Vector2(28.0, -20.0))
+    economy.add_worker("settler_1", Vector2(-24.0, -8.0), 12.0, 1.5, 3.5)
+    economy.assign_worker("settler_1", "wood_west")
+
+
 func _build_camera() -> void:
     camera = Camera3D.new()
     camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -189,7 +204,7 @@ func _build_hud() -> void:
     add_child(canvas)
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
-    panel.custom_minimum_size = Vector2(390.0, 68.0)
+    panel.custom_minimum_size = Vector2(560.0, 82.0)
     var panel_style := StyleBoxFlat.new()
     panel_style.bg_color = Color(0.08, 0.12, 0.10, 0.91)
     panel_style.border_color = Color("#b28a4c")
@@ -305,6 +320,8 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     return unit
 
 func _process(delta: float) -> void:
+    if is_instance_valid(economy):
+        economy.advance_simulation(delta)
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
@@ -734,10 +751,11 @@ func _set_selection(new_selection: Array[Node3D]) -> void:
 func _refresh_selection_label(message: String = "") -> void:
     if not is_instance_valid(hud_label):
         return
+    var economy_summary := economy.get_stockpile_summary() if is_instance_valid(economy) else ""
     if message.is_empty():
-        hud_label.text = "3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % selected_units.size()
+        hud_label.text = "%s\n3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % [economy_summary, selected_units.size()]
     else:
-        hud_label.text = message
+        hud_label.text = "%s\n%s" % [economy_summary, message]
 
 
 func _world_from_screen(screen_position: Vector2) -> Vector3:
