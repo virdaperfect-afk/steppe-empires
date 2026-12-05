@@ -97,6 +97,16 @@ jobs:
             exit 1
           fi
 
+      - name: Run battle gameplay regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/battle_regression_test.gd 2>&1 | tee logs/regression-tests.log
+          if grep -E "REGRESSION TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/regression-tests.log; then
+            echo "Gameplay regression test reported errors."
+            exit 1
+          fi
+
       - name: Print source review for connected code inspection
         if: always()
         shell: bash
