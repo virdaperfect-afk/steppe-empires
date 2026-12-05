@@ -4,6 +4,10 @@ func _initialize() -> void:
     call_deferred("_run_smoke")
 
 func _run_smoke() -> void:
+    if int(ProjectSettings.get_setting("display/window/handheld/orientation", 0)) != 1:
+        push_error("Smoke test: Android game orientation must be landscape")
+        quit(1)
+        return
     var packed: PackedScene = load("res://scenes/Battle.tscn")
     if packed == null:
         push_error("Smoke test: Battle scene failed to load")
