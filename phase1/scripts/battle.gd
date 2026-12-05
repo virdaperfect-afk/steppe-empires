@@ -406,7 +406,10 @@ func _update_units(delta: float) -> void:
                         target.hp -= damage
                         units[target_index] = target
                         u.cooldown = 1.0
-            elif u.order in ["idle","attack_move"]:
+            elif u.order == "attack_move":
+                if u.path.is_empty():
+                    _set_unit_path(u,target.pos)
+            elif u.order == "idle":
                 u.pos = u.pos.move_toward(target.pos, u.speed * delta)
         elif u.order == "attack_move":
             var building_index := _nearest_enemy_building(u.pos, 60.0, u.enemy)
