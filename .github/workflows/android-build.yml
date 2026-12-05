@@ -85,22 +85,22 @@ jobs:
       - name: Export Android APK
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p Steppe_Empires_V4/dist
           godot --headless --verbose --path Steppe_Empires_V4 --export-debug "Android" dist/Steppe_Empires.apk 2>&1 | tee android-export.log
-          test -s dist/Steppe_Empires.apk
+          test -s Steppe_Empires_V4/dist/Steppe_Empires.apk
 
       - name: Verify APK package
         run: |
           set -euo pipefail
-          test -s dist/Steppe_Empires.apk
-          file dist/Steppe_Empires.apk
-          unzip -t dist/Steppe_Empires.apk >/dev/null
+          test -s Steppe_Empires_V4/dist/Steppe_Empires.apk
+          file Steppe_Empires_V4/dist/Steppe_Empires.apk
+          unzip -t Steppe_Empires_V4/dist/Steppe_Empires.apk >/dev/null
 
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
         with:
           name: Steppe-Empires-Android-APK
-          path: dist/Steppe_Empires.apk
+          path: Steppe_Empires_V4/dist/Steppe_Empires.apk
           retention-days: 30
 
       - name: Upload import log
