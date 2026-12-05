@@ -9,6 +9,69 @@ signal ruler_changed(faction_id: String, ruler: String, heir: String)
 
 const SEASONS := ["Весна", "Лето", "Осень", "Зима"]
 const SEASON_LENGTH_DAYS := 30
+const FACTION_IDS_FOR_SAVE := ["steppe_union", "bukhara", "khwarezm", "rus_principalities", "persia", "nomad_horde", "eastern_khanate"]
+
+const SAVE_PATH := "user://steppe_empires_campaign.json"
+const SAVE_VERSION := 1
+
+func save_campaign(path: String = SAVE_PATH) -> bool:
+    var payload := {
+        "version": SAVE_VERSION,
+        "year": year,
+        "season_index": season_index,
+        "day": day,
+        "factions": factions.duplicate(true),
+        "coalitions": coalitions.duplicate(true),
+        "trade_routes": trade_routes.duplicate(true),
+        "spies": spies.duplicate(true),
+        "dynasty": dynasty.duplicate(true),
+        "faith_influence": faith_influence.duplicate(true)
+    }
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    if file == null:
+        push_warning("Не удалось открыть файл сохранения: " + path)
+        return false
+    file.store_string(JSON.stringify(payload))
+    file.close()
+    return FileAccess.get_file_as_string(path) == JSON.stringify(payload)
+
+func load_campaign(path: String = SAVE_PATH) -> bool:
+    if not FileAccess.file_exists(path):
+        return false
+    var raw := FileAccess.get_file_as_string(path)
+    var parsed: Variant = JSON.parse_string(raw)
+    if not parsed is Dictionary:
+        return false
+    var data: Dictionary = parsed
+    if int(data.get("version", -1)) != SAVE_VERSION:
+        return false
+    for key in ["year", "season_index", "day", "factions", "coalitions", "trade_routes", "spies", "dynasty", "faith_influence"]:
+        if not data.has(key):
+            return false
+    if not data["factions"] is Dictionary:
+        return false
+    var loaded_factions: Dictionary = data["factions"]
+    for faction_id in FACTION_IDS_FOR_SAVE:
+        if not loaded_factions.has(faction_id) or not loaded_factions[faction_id] is Dictionary:
+            return false
+    var loaded_year := int(data["year"])
+    var loaded_season := int(data["season_index"])
+    var loaded_day := int(data["day"])
+    if loaded_year < 1 or loaded_season < 0 or loaded_season >= SEASONS.size() or loaded_day < 1 or loaded_day > SEASON_LENGTH_DAYS:
+        return false
+    year = loaded_year
+    season_index = loaded_season
+    day = loaded_day
+    factions = loaded_factions.duplicate(true)
+    coalitions = data["coalitions"].duplicate(true)
+    trade_routes.clear()
+    for route in data["trade_routes"]:
+        if route is Dictionary:
+            trade_routes.append(route.duplicate(true))
+    spies = data["spies"].duplicate(true)
+    dynasty = data["dynasty"].duplicate(true)
+    faith_influence = data["faith_influence"].duplicate(true)
+    return true
 const FACTION_DATA := [
     {"id":"steppe_union","name":"Степной союз","culture":"Кочевники","faith":"Тенгрианство","gold":500,"food":700,"population":1200},
     {"id":"bukhara","name":"Бухарский эмират","culture":"Городская","faith":"Ислам","gold":900,"food":600,"population":1800},
