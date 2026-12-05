@@ -7,12 +7,17 @@ const UNIT_PICK_RADIUS := 42.0
 const NAV_CELL_SIZE := 2.0
 const UNIT_MOVE_SPEED := 7.0
 const UNIT_SEPARATION := 1.15
+const COMBAT_DETECTION_RANGE := 22.0
+const MELEE_RANGE := 1.8
+const PROJECTILE_SPEED := 22.0
 const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
 
 var camera: Camera3D
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
 var units: Array[Node3D] = []
+var projectiles: Array[Dictionary] = []
+var next_projectile_id := 1
 var selected_units: Array[Node3D] = []
 var pointer_down := false
 var pointer_moved := false
@@ -223,6 +228,14 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.set_meta("enemy", is_enemy)
     unit.set_meta("moving", false)
     unit.set_meta("move_target", position)
+    unit.set_meta("max_health", 100.0)
+    unit.set_meta("health", 100.0)
+    unit.set_meta("armor", 3.0 if kind == "spear" else 1.0)
+    unit.set_meta("attack_damage", 12.0 if kind == "spear" else 18.0)
+    unit.set_meta("attack_cooldown", 1.0 if kind == "spear" else 1.4)
+    unit.set_meta("attack_timer", 0.0)
+    unit.set_meta("attack_range", MELEE_RANGE if kind == "spear" else COMBAT_DETECTION_RANGE)
+    unit.set_meta("attack_target", null)
 
     if not headless_test_mode:
         var material := StandardMaterial3D.new()
@@ -285,6 +298,8 @@ func _process(delta: float) -> void:
             unit.set_meta("path_index", path_index)
             if path_index >= path.size():
                 unit.set_meta("moving", false)
+    _process_combat(delta)
+    _process_projectiles(delta)
     _resolve_unit_collisions()
 
 
@@ -433,6 +448,109 @@ func _issue_move(destination: Vector3) -> void:
         unit.set_meta("moving", not path.is_empty())
     _refresh_selection_label("Приказ на перемещение отдан.")
 
+
+
+
+func _process_combat(delta: float) -> void:
+    for unit in units:
+        if not is_instance_valid(unit):
+            continue
+        var timer := maxf(0.0, float(unit.get_meta("attack_timer", 0.0)) - delta)
+        unit.set_meta("attack_timer", timer)
+        var target = unit.get_meta("attack_target", null)
+        if not is_instance_valid(target) or bool(target.get_meta("enemy", false)) == bool(unit.get_meta("enemy", false)):
+            target = _find_combat_target(unit)
+            unit.set_meta("attack_target", target)
+        if not is_instance_valid(target):
+            continue
+        var distance := Vector2(unit.position.x - target.position.x, unit.position.z - target.position.z).length()
+        var is_archer := String(unit.get_meta("kind", "spear")) == "archer"
+        var attack_range := float(unit.get_meta("attack_range", MELEE_RANGE))
+        if distance > attack_range:
+            if not is_archer and not bool(unit.get_meta("moving", false)):
+                var approach := _find_path(unit.position, target.position)
+                unit.set_meta("move_path", approach)
+                unit.set_meta("path_index", 0)
+                unit.set_meta("moving", not approach.is_empty())
+            continue
+        if timer > 0.0:
+            continue
+        unit.set_meta("attack_timer", float(unit.get_meta("attack_cooldown", 1.0)))
+        if is_archer:
+            _fire_projectile(unit, target)
+        else:
+            _apply_damage(target, float(unit.get_meta("attack_damage", 12.0)))
+
+
+func _find_combat_target(unit: Node3D) -> Node3D:
+    var best_target: Node3D
+    var best_distance := COMBAT_DETECTION_RANGE
+    for candidate in units:
+        if not is_instance_valid(candidate) or candidate == unit:
+            continue
+        if bool(candidate.get_meta("enemy", false)) == bool(unit.get_meta("enemy", false)):
+            continue
+        var distance := Vector2(candidate.position.x - unit.position.x, candidate.position.z - unit.position.z).length()
+        if distance < best_distance and float(candidate.get_meta("health", 0.0)) > 0.0:
+            best_distance = distance
+            best_target = candidate
+    return best_target
+
+
+func _apply_damage(target: Node3D, raw_damage: float) -> void:
+    if not is_instance_valid(target):
+        return
+    var armor := maxf(0.0, float(target.get_meta("armor", 0.0)))
+    var damage := maxf(1.0, raw_damage - armor)
+    var health := maxf(0.0, float(target.get_meta("health", 0.0)) - damage)
+    target.set_meta("health", health)
+    if health <= 0.0:
+        _remove_combat_unit(target)
+
+
+func _fire_projectile(attacker: Node3D, target: Node3D) -> void:
+    if not is_instance_valid(target):
+        return
+    projectiles.append({
+        "id": next_projectile_id,
+        "position": attacker.position + Vector3.UP * 1.5,
+        "target": target,
+        "damage": float(attacker.get_meta("attack_damage", 18.0)),
+        "speed": PROJECTILE_SPEED
+    })
+    next_projectile_id += 1
+
+
+func _process_projectiles(delta: float) -> void:
+    var remaining: Array[Dictionary] = []
+    for projectile in projectiles:
+        var target = projectile.get("target", null)
+        if not is_instance_valid(target):
+            continue
+        var projectile_position: Vector3 = projectile.get("position", Vector3.ZERO)
+        var destination: Vector3 = target.position + Vector3.UP * 1.0
+        var next_position := projectile_position.move_toward(destination, float(projectile.get("speed", PROJECTILE_SPEED)) * delta)
+        if next_position.distance_to(destination) <= 0.35:
+            _apply_damage(target, float(projectile.get("damage", 18.0)))
+        else:
+            projectile["position"] = next_position
+            remaining.append(projectile)
+    projectiles = remaining
+
+
+func _remove_combat_unit(target: Node3D) -> void:
+    if not is_instance_valid(target):
+        return
+    units.erase(target)
+    selected_units.erase(target)
+    for unit in units:
+        if is_instance_valid(unit) and unit.get_meta("attack_target", null) == target:
+            unit.set_meta("attack_target", null)
+    if not headless_test_mode:
+        target.queue_free()
+    else:
+        target.free()
+    _refresh_selection_label("Отряд уничтожен.")
 
 
 func _resolve_unit_collisions() -> void:
