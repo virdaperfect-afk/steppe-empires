@@ -110,8 +110,8 @@ func _run() -> void:
         quit(1)
         return
     var target_picker: OptionButton = world.get("target_picker")
-    target_picker.select(2)
-    world.call("_on_target_selected", 2)
+    target_picker.select(1)
+    world.call("_on_target_selected", 1)
     if str(world.call("_selected_target_id")) != "khwarezm":
         push_error("Phase 3: diplomatic target selection did not update")
         quit(1)
