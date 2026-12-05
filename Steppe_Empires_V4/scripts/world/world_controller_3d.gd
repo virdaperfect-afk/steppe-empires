@@ -188,8 +188,18 @@ func _build_hud() -> void:
     var canvas := CanvasLayer.new()
     add_child(canvas)
     var panel := PanelContainer.new()
-    panel.position = Vector2(14.0, 14.0)
-    panel.custom_minimum_size = Vector2(440.0, 58.0)
+    panel.position = Vector2(16.0, 16.0)
+    panel.custom_minimum_size = Vector2(390.0, 68.0)
+    var panel_style := StyleBoxFlat.new()
+    panel_style.bg_color = Color(0.08, 0.12, 0.10, 0.91)
+    panel_style.border_color = Color("#b28a4c")
+    panel_style.set_border_width_all(2)
+    panel_style.set_corner_radius_all(12)
+    panel_style.content_margin_left = 16
+    panel_style.content_margin_right = 16
+    panel_style.content_margin_top = 10
+    panel_style.content_margin_bottom = 10
+    panel.add_theme_stylebox_override("panel", panel_style)
     canvas.add_child(panel)
     selection_rect = ColorRect.new()
     selection_rect.color = Color(0.95, 0.82, 0.25, 0.18)
@@ -198,15 +208,27 @@ func _build_hud() -> void:
     selection_rect.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
     canvas.add_child(selection_rect)
     hud_label = Label.new()
-    hud_label.text = "3D-полигон | ЛКМ/касание — выбрать, ПКМ/касание по земле — приказ, перетаскивание — камера"
+    hud_label.text = "ПОЛЕ БИТВЫ  ·  Выбрано: 0"
     hud_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    hud_label.add_theme_font_size_override("font_size", 15)
+    hud_label.add_theme_font_size_override("font_size", 16)
+    hud_label.add_theme_color_override("font_color", Color("#f0e2c2"))
     panel.add_child(hud_label)
 
     var back_button := Button.new()
-    back_button.text = "В МЕНЮ"
-    back_button.position = Vector2(1100.0, 14.0)
-    back_button.custom_minimum_size = Vector2(150.0, 58.0)
+    back_button.text = "✦  МЕНЮ"
+    back_button.position = Vector2(0.0, 16.0)
+    back_button.anchor_left = 1.0
+    back_button.anchor_right = 1.0
+    back_button.offset_left = -154.0
+    back_button.offset_right = -16.0
+    back_button.custom_minimum_size = Vector2(138.0, 58.0)
+    var back_style := StyleBoxFlat.new()
+    back_style.bg_color = Color("#26372d")
+    back_style.border_color = Color("#a9874f")
+    back_style.set_border_width_all(2)
+    back_style.set_corner_radius_all(10)
+    back_button.add_theme_stylebox_override("normal", back_style)
+    back_button.add_theme_color_override("font_color", Color("#f0e2c2"))
     back_button.pressed.connect(func() -> void:
         get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
     )
