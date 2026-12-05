@@ -135,6 +135,25 @@ func _run_tests() -> void:
     counter_units[8]["pos"] = Vector2(1782, 735)
     battle.set("units", counter_units)
 
+    var retreating_unit := {"hp": 20.0, "max_hp": 100.0, "retreated": false}
+    if not bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("Critically wounded unit did not trigger tactical withdrawal.")
+        return
+    retreating_unit["hp"] = 80.0
+    if bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("Healthy unit incorrectly triggered tactical withdrawal.")
+        return
+    retreating_unit["hp"] = 10.0
+    retreating_unit["retreated"] = true
+    if bool(battle.call("_should_retreat", retreating_unit)):
+        _fail("A unit that already withdrew repeatedly triggered retreat.")
+        return
+    var enemy_rally: Vector2 = battle.call("_retreat_position", true)
+    var player_rally: Vector2 = battle.call("_retreat_position", false)
+    if enemy_rally.distance_to(Vector2(1770, 760)) > 1.0 or player_rally.distance_to(Vector2(410, 760)) > 1.0:
+        _fail("Tactical withdrawal rally points were assigned to the wrong side.")
+        return
+
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
     var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
