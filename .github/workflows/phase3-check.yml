@@ -1,0 +1,17 @@
+name: Phase 3 validation
+on:
+  push:
+    branches: [phase-3-foundations]
+    paths: ["phase1/**", ".github/workflows/phase3-check.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import project
+        run: godot --headless --editor --path phase1 --quit
+      - name: Run Phase 3 smoke test
+        run: godot --headless --path phase1 --script res://tests/phase3_smoke.gd
