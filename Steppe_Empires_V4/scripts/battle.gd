@@ -28,6 +28,7 @@ var touch_moved := false
 var touch_selecting := false
 var touch_screen_start := Vector2.ZERO
 var touch_world_start := Vector2.ZERO
+var touch_screen_current := Vector2.ZERO
 
 var pending_order := "move"
 var game_over := false
@@ -346,6 +347,7 @@ func _unhandled_input(event: InputEvent) -> void:
             touch_active = true
             touch_moved = false
             touch_screen_start = event.position
+            touch_screen_current = event.position
             touch_world_start = _screen_to_world(event.position)
             touch_selecting = _friendly_unit_near(touch_world_start, 46.0)
         elif touch_active:
@@ -360,6 +362,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
     elif event is InputEventScreenDrag:
         if touch_active:
+            touch_screen_current = event.position
             if event.position.distance_to(touch_screen_start) > 10.0:
                 touch_moved = true
             if touch_selecting:
@@ -622,7 +625,7 @@ func _draw() -> void:
             draw_arc(unit["pos"], 20.0, 0.0, TAU, 24, Color.YELLOW, 2.0)
 
     if touch_active and touch_selecting and touch_moved:
-        var touch_finish := _screen_to_world(get_global_mouse_position())
+        var touch_finish := _screen_to_world(touch_screen_current)
         var touch_rect := Rect2(touch_world_start, touch_finish - touch_world_start).abs()
         draw_rect(touch_rect, Color(0.9, 0.9, 0.3, 0.12), true)
         draw_rect(touch_rect, Color(1.0, 0.9, 0.25, 0.9), false, 2.0)
