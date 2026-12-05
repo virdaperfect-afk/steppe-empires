@@ -16,52 +16,33 @@ concurrency:
 jobs:
   export:
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install matching Godot export templates
+      - name: Install Godot 4.3 and export templates
+        shell: bash
         run: |
+          set -euo pipefail
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          sudo install -m 0755 /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/godot-templates.tpz
           mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.3.stable"
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          rm -rf /tmp/godot-templates /tmp/godot-templates.tpz
-      - name: Prepare build directory and Android debug key
-        run: |
-          mkdir -p build
-          keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-      - name: Install Android SDK, NDK and configure Godot
+          rm -rf /tmp/godot.zip /tmp/godot-bin /tmp/godot-templates /tmp/godot-templates.tpz
+          godot --version
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android export components
         shell: bash
         run: |
           set -euo pipefail
-          JAVA_BIN="$(readlink -f "$(command -v java)")"
-          JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
-          ANDROID_HOME=/usr/lib/android-sdk
-          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | head -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager was not found in the runner image"
-            exit 1
-          fi
-          chmod +x "$SDKMANAGER"
-          # The Godot CI container includes optional SDK payloads we do not need.
-          # Remove them before unpacking the 2.5+ GB NDK to avoid exhausting overlay storage.
-          rm -rf "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images" "$ANDROID_HOME/sources" "$ANDROID_HOME/docs" "$ANDROID_HOME/ndk-bundle" "$HOME/.cache" /var/cache/apt/archives/*
-          echo "Disk space before Android SDK install:"
-          df -h
-          du -sh "$ANDROID_HOME"/* 2>/dev/null || true
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
-          echo "Disk space after Android SDK install:"
-          df -h
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/23.2.8568313" >> "$GITHUB_ENV"
-          test -d "$ANDROID_HOME/platforms/android-34"
-          test -d "$ANDROID_HOME/build-tools/34.0.0"
-          test -d "$ANDROID_HOME/ndk/23.2.8568313"
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
@@ -69,8 +50,10 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-          echo "Installed Android SDK components:"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list_installed
+      - name: Prepare build directory and Android debug key
+        run: |
+          mkdir -p build
+          keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Export Windows build
