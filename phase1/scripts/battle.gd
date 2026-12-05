@@ -293,7 +293,9 @@ func _economy_tick() -> void:
             continue
         if u.order == "return_resource":
             if u.pos.distance_to(_get_building_pos(player_ail_id)) <= 55:
-                var resource_key := str(u.get("carry_kind", u.gather_kind))
+                var resource_key := str(u.get("carry_kind", ""))
+                if resource_key.is_empty():
+                    resource_key = str(u.gather_kind)
                 player_resources[resource_key] = int(player_resources[resource_key]) + int(u.carry)
                 u.carry = 0
                 u.carry_kind = ""
@@ -921,11 +923,14 @@ func _assign_gather_order(node_index: int) -> void:
     var assigned := 0
     for idx in selected:
         if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
-            units[idx].gather_kind = str(node.kind)
             if float(units[idx].carry) > 0.0:
+                if str(units[idx].get("carry_kind", "")).is_empty():
+                    units[idx].carry_kind = str(units[idx].gather_kind)
+                units[idx].gather_kind = str(node.kind)
                 units[idx].order = "return_resource"
                 _set_unit_path(units[idx], _get_building_pos(player_ail_id))
             else:
+                units[idx].gather_kind = str(node.kind)
                 units[idx].order = "gather"
                 _set_unit_path(units[idx], node.pos)
             assigned += 1
