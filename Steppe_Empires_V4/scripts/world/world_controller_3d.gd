@@ -544,7 +544,7 @@ func _remove_combat_unit(target: Node3D) -> void:
     units.erase(target)
     selected_units.erase(target)
     for unit in units:
-        if is_instance_valid(unit) and unit.get_meta("attack_target") == target:
+        if is_instance_valid(unit) and unit.get_meta("attack_target", false) == target:
             unit.set_meta("attack_target", false)
     if not headless_test_mode:
         target.queue_free()
