@@ -6,6 +6,10 @@ on:
     paths: ["phase1/**", ".github/workflows/phase3-check.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: phase3-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
