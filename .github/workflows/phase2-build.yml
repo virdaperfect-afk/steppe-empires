@@ -76,10 +76,24 @@ jobs:
           keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
+      - name: Diagnose Android export environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          sdkmanager --list_installed
+          test -f "$ANDROID_NDK_ROOT/source.properties"
+          grep -E "Pkg.Revision" "$ANDROID_NDK_ROOT/source.properties"
+          ls -l "$HOME/.local/share/godot/export_templates/4.3.stable/" | head -30
+          test -f phase1/debug.keystore
       - name: Export Windows build
         run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires.exe"
       - name: Export Android APK
-        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires.apk"
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --verbose --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires.apk" 2>&1 | tee /tmp/android-export.log
       - name: Upload Windows and Android builds
         uses: actions/upload-artifact@v4
         with:
