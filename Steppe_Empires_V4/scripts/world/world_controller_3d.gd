@@ -1,0 +1,291 @@
+extends Node3D
+
+const WORLD_HALF_SIZE := Vector2(60.0, 40.0)
+const CAMERA_HEIGHT := 38.0
+const CAMERA_DISTANCE := 34.0
+const UNIT_PICK_RADIUS := 42.0
+
+var camera: Camera3D
+var camera_focus := Vector3.ZERO
+var units: Array[Node3D] = []
+var selected_units: Array[Node3D] = []
+var pointer_down := false
+var pointer_moved := false
+var pointer_start := Vector2.ZERO
+var pointer_current := Vector2.ZERO
+var hud_label: Label
+
+
+func _ready() -> void:
+    _build_world()
+    _build_camera()
+    _build_hud()
+    _spawn_test_armies()
+    _refresh_selection_label()
+
+
+func _build_world() -> void:
+    var environment_node := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_SKY
+    environment.sky = Sky.new()
+    environment.sky.sky_material = ProceduralSkyMaterial.new()
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color(0.72, 0.76, 0.78)
+    environment.ambient_light_energy = 0.55
+    environment_node.environment = environment
+    add_child(environment_node)
+
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+    sun.light_energy = 1.25
+    sun.shadow_enabled = true
+    add_child(sun)
+
+    var ground := MeshInstance3D.new()
+    var ground_mesh := PlaneMesh.new()
+    ground_mesh.size = Vector2(WORLD_HALF_SIZE.x * 2.0, WORLD_HALF_SIZE.y * 2.0)
+    ground.mesh = ground_mesh
+    var ground_material := StandardMaterial3D.new()
+    ground_material.albedo_color = Color("#71834f")
+    ground_material.roughness = 1.0
+    ground.material_override = ground_material
+    add_child(ground)
+
+    var border := MeshInstance3D.new()
+    var border_mesh := BoxMesh.new()
+    border_mesh.size = Vector3(WORLD_HALF_SIZE.x * 2.0, 0.25, WORLD_HALF_SIZE.y * 2.0)
+    border.mesh = border_mesh
+    border.position.y = -0.18
+    var border_material := StandardMaterial3D.new()
+    border_material.albedo_color = Color("#514b38")
+    border.material_override = border_material
+    add_child(border)
+    move_child(border, 0)
+
+
+func _build_camera() -> void:
+    camera = Camera3D.new()
+    camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+    camera.size = 58.0
+    add_child(camera)
+    _update_camera_transform()
+    camera.current = true
+
+
+func _update_camera_transform() -> void:
+    if not is_instance_valid(camera):
+        return
+    camera.global_position = camera_focus + Vector3(0.0, CAMERA_HEIGHT, CAMERA_DISTANCE)
+    camera.look_at(camera_focus, Vector3.UP)
+
+
+func _build_hud() -> void:
+    var canvas := CanvasLayer.new()
+    add_child(canvas)
+    var panel := PanelContainer.new()
+    panel.position = Vector2(14.0, 14.0)
+    panel.custom_minimum_size = Vector2(440.0, 58.0)
+    canvas.add_child(panel)
+    hud_label = Label.new()
+    hud_label.text = "3D-полигон | ЛКМ/касание — выбрать, ПКМ/касание по земле — приказ, перетаскивание — камера"
+    hud_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    hud_label.add_theme_font_size_override("font_size", 15)
+    panel.add_child(hud_label)
+
+
+func _spawn_test_armies() -> void:
+    for i in range(6):
+        var friendly_position := Vector3(-24.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
+        _spawn_unit("spear", friendly_position, false)
+        var enemy_position := Vector3(18.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
+        _spawn_unit("spear", enemy_position, true)
+
+
+func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
+    var unit := Node3D.new()
+    unit.name = ("Enemy_" if is_enemy else "Player_") + kind + "_" + str(units.size() + 1)
+    unit.set_meta("kind", kind)
+    unit.set_meta("enemy", is_enemy)
+    unit.set_meta("moving", false)
+    unit.set_meta("move_target", position)
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color("#a94d43") if is_enemy else Color("#397fa9")
+    material.roughness = 0.78
+
+    var body := MeshInstance3D.new()
+    var body_mesh := CapsuleMesh.new()
+    body_mesh.radius = 0.48
+    body_mesh.height = 1.65
+    body.mesh = body_mesh
+    body.position.y = 1.0
+    body.material_override = material
+    unit.add_child(body)
+
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.3
+    head_mesh.height = 0.6
+    head.mesh = head_mesh
+    head.position.y = 2.0
+    head.material_override = material
+    unit.add_child(head)
+
+    var selection_ring := MeshInstance3D.new()
+    var ring_mesh := CylinderMesh.new()
+    ring_mesh.top_radius = 0.82
+    ring_mesh.bottom_radius = 0.82
+    ring_mesh.height = 0.045
+    selection_ring.mesh = ring_mesh
+    selection_ring.position.y = 0.05
+    var ring_material := StandardMaterial3D.new()
+    ring_material.albedo_color = Color("#f1d45c")
+    ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    selection_ring.material_override = ring_material
+    selection_ring.visible = false
+    selection_ring.name = "SelectionRing"
+    unit.add_child(selection_ring)
+
+    unit.position = _clamp_world(position)
+    add_child(unit)
+    units.append(unit)
+    return unit
+
+
+func _process(delta: float) -> void:
+    for unit in units:
+        if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
+            continue
+        var destination: Vector3 = unit.get_meta("move_target")
+        var current := unit.position
+        var flat_destination := Vector3(destination.x, current.y, destination.z)
+        unit.position = current.move_toward(flat_destination, 7.0 * delta)
+        if Vector2(unit.position.x - destination.x, unit.position.z - destination.z).length() < 0.18:
+            unit.position = flat_destination
+            unit.set_meta("moving", false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventMouseButton:
+        if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+            pointer_down = true
+            pointer_moved = false
+            pointer_start = event.position
+            pointer_current = event.position
+        elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and pointer_down:
+            if not pointer_moved:
+                _handle_tap(event.position)
+            pointer_down = false
+        elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+            _issue_move(_world_from_screen(event.position))
+        elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+            camera.size = maxf(28.0, camera.size - 4.0)
+        elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+            camera.size = minf(82.0, camera.size + 4.0)
+    elif event is InputEventScreenTouch:
+        if event.pressed:
+            pointer_down = true
+            pointer_moved = false
+            pointer_start = event.position
+            pointer_current = event.position
+        elif pointer_down:
+            if not pointer_moved:
+                _handle_tap(event.position)
+            pointer_down = false
+    elif event is InputEventMouseMotion and pointer_down:
+        _update_pointer_drag(event.position, event.relative)
+    elif event is InputEventScreenDrag and pointer_down:
+        _update_pointer_drag(event.position, event.relative)
+
+
+func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
+    pointer_current = position
+    if position.distance_to(pointer_start) > 9.0:
+        pointer_moved = true
+        var world_per_pixel := camera.size / maxf(1.0, get_viewport_rect().size.y)
+        var right := camera.global_basis.x
+        right.y = 0.0
+        right = right.normalized()
+        var forward := -camera.global_basis.z
+        forward.y = 0.0
+        forward = forward.normalized()
+        camera_focus -= right * relative.x * world_per_pixel
+        camera_focus += forward * relative.y * world_per_pixel
+        camera_focus.x = clampf(camera_focus.x, -WORLD_HALF_SIZE.x, WORLD_HALF_SIZE.x)
+        camera_focus.z = clampf(camera_focus.z, -WORLD_HALF_SIZE.y, WORLD_HALF_SIZE.y)
+        _update_camera_transform()
+
+
+func _handle_tap(screen_position: Vector2) -> void:
+    var nearest: Node3D
+    var nearest_distance := UNIT_PICK_RADIUS
+    for unit in units:
+        if bool(unit.get_meta("enemy", false)):
+            continue
+        var projected := camera.unproject_position(unit.global_position + Vector3.UP)
+        var distance := projected.distance_to(screen_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest = unit
+    if is_instance_valid(nearest):
+        _set_selection([nearest])
+    elif not selected_units.is_empty():
+        _issue_move(_world_from_screen(screen_position))
+
+
+func _issue_move(destination: Vector3) -> void:
+    if selected_units.is_empty():
+        return
+    var columns := mini(3, selected_units.size())
+    var rows := ceili(float(selected_units.size()) / float(columns))
+    for i in range(selected_units.size()):
+        var unit := selected_units[i]
+        if not is_instance_valid(unit):
+            continue
+        var row := floori(float(i) / float(columns))
+        var column := i % columns
+        var row_width := mini(columns, selected_units.size() - row * columns)
+        var offset_x := (float(column) - float(row_width - 1) * 0.5) * 2.2
+        var offset_z := (float(row) - float(rows - 1) * 0.5) * 2.2
+        var target := _clamp_world(destination + Vector3(offset_x, 0.0, offset_z))
+        unit.set_meta("move_target", target)
+        unit.set_meta("moving", true)
+    _refresh_selection_label("Приказ на перемещение отдан.")
+
+
+func _set_selection(new_selection: Array[Node3D]) -> void:
+    selected_units = new_selection
+    for unit in units:
+        var ring := unit.get_node_or_null("SelectionRing") as MeshInstance3D
+        if is_instance_valid(ring):
+            ring.visible = selected_units.has(unit)
+    _refresh_selection_label()
+
+
+func _refresh_selection_label(message: String = "") -> void:
+    if not is_instance_valid(hud_label):
+        return
+    if message.is_empty():
+        hud_label.text = "3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % selected_units.size()
+    else:
+        hud_label.text = message
+
+
+func _world_from_screen(screen_position: Vector2) -> Vector3:
+    var ray_origin := camera.project_ray_origin(screen_position)
+    var ray_direction := camera.project_ray_normal(screen_position)
+    if absf(ray_direction.y) < 0.0001:
+        return camera_focus
+    var distance := -ray_origin.y / ray_direction.y
+    if distance < 0.0:
+        return camera_focus
+    return _clamp_world(ray_origin + ray_direction * distance)
+
+
+func _clamp_world(position: Vector3) -> Vector3:
+    return Vector3(
+        clampf(position.x, -WORLD_HALF_SIZE.x, WORLD_HALF_SIZE.x),
+        0.0,
+        clampf(position.z, -WORLD_HALF_SIZE.y, WORLD_HALF_SIZE.y)
+    )
