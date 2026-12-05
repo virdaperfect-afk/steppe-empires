@@ -1,0 +1,286 @@
+extends Node
+## Phase 2 systems: siege engines, capitulation, city loyalty, governors and revolts.
+## The battle scene remains the source of truth for units, buildings and resources.
+
+const CITY_TICK := 1.0
+const CITY_CENTER := Vector2(640, 2048)
+const SIEGE_COST := {
+    "ram": {"wood": 180, "gold": 40},
+    "light_cannon": {"wood": 120, "gold": 180},
+    "heavy_cannon": {"wood": 220, "gold": 320}
+}
+const GOVERNORS := ["Родственник", "Местный знатный", "Военный батыр", "Жёсткий", "Справедливый"]
+const GOVERNOR_BONUS := [0.015, 0.03, 0.01, 0.005, 0.028]
+
+var battle: Node
+var city_loyalty := 100.0
+var city_food := 900.0
+var tax_level := 1
+var governor_index := 1
+var governor_fidelity := 55.0
+var fear := 0.0
+var respect := 0.0
+var rebellion_active := false
+var rebellion_wave := 0
+var rebellion_timer := 0.0
+var city_tick := 0.0
+var siege_cooldowns: Dictionary = {}
+var city_captured := false
+var status_label: Label
+var governor_label: Label
+var tax_label: Label
+
+func _ready() -> void:
+    battle = get_parent()
+    _build_controls()
+    _ensure_gate()
+    _refresh()
+
+func _process(delta: float) -> void:
+    if battle == null or str(battle.get("game_state")) != "playing":
+        return
+    city_tick += delta
+    _update_siege(delta)
+    if city_tick >= CITY_TICK:
+        city_tick = 0.0
+        _update_city()
+        _refresh()
+
+func _build_controls() -> void:
+    var hud = battle.get("hud") as CanvasLayer
+    if hud == null:
+        return
+    var panel := PanelContainer.new()
+    panel.name = "Phase2CityPanel"
+    panel.position = Vector2(8, 155)
+    panel.custom_minimum_size = Vector2(300, 180)
+    var col := VBoxContainer.new()
+    panel.add_child(col)
+    status_label = Label.new()
+    status_label.text = "Осада и управление городом"
+    col.add_child(status_label)
+    governor_label = Label.new()
+    col.add_child(governor_label)
+    tax_label = Label.new()
+    col.add_child(tax_label)
+    _add_button(col, "Таран (180 дерева, 40 золота)", func(): _recruit_siege("ram"))
+    _add_button(col, "Лёгкая пушка (120 дерева, 180 золота)", func(): _recruit_siege("light_cannon"))
+    _add_button(col, "Тяжёлая пушка (220 дерева, 320 золота)", func(): _recruit_siege("heavy_cannon"))
+    _add_button(col, "Сменить наместника", _cycle_governor)
+    _add_button(col, "Изменить налог", _cycle_tax)
+    _add_button(col, "Предложить капитуляцию", _offer_surrender)
+    _add_button(col, "Принять почётную сдачу", _accept_honorable)
+    _add_button(col, "Принять безоговорочную сдачу", _accept_unconditional)
+    hud.add_child(panel)
+
+func _add_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(280, 34)
+    button.pressed.connect(action)
+    parent.add_child(button)
+
+func _ensure_gate() -> void:
+    var buildings: Array = battle.get("buildings")
+    for building in buildings:
+        if str(building.kind) == "gate":
+            return
+    battle.call("_add_building", "gate", CITY_CENTER + Vector2(134, -6), true, 500.0, 1.0)
+
+func _recruit_siege(kind: String) -> void:
+    if not SIEGE_COST.has(kind):
+        return
+    var resources: Dictionary = battle.get("player_resources")
+    var cost: Dictionary = SIEGE_COST[kind]
+    for key in cost:
+        if int(resources.get(key, 0)) < int(cost[key]):
+            battle.call("_say", "Недостаточно ресурсов для осадной машины.")
+            return
+    for key in cost:
+        resources[key] = int(resources.get(key, 0)) - int(cost[key])
+    battle.set("player_resources", resources)
+    var base: Vector2 = battle.call("_get_building_pos", int(battle.get("player_ail_id")))
+    battle.call("_spawn_unit", kind, base + Vector2(0, 90), false)
+    battle.call("_log", "Подготовлена осадная машина: " + _siege_name(kind))
+
+func _siege_name(kind: String) -> String:
+    match kind:
+        "ram": return "Таран"
+        "light_cannon": return "Лёгкая пушка"
+        "heavy_cannon": return "Тяжёлая пушка"
+    return kind
+
+func _update_siege(delta: float) -> void:
+    var units: Array = battle.get("units")
+    var buildings: Array = battle.get("buildings")
+    for unit in units:
+        if bool(unit.enemy) or str(unit.kind) not in ["ram", "light_cannon", "heavy_cannon"]:
+            continue
+        var target_index := -1
+        var best := INF
+        for i in range(buildings.size()):
+            var target: Dictionary = buildings[i]
+            if not bool(target.enemy):
+                continue
+            var distance: float = unit.pos.distance_to(target.pos)
+            if distance < best:
+                best = distance
+                target_index = i
+        if target_index < 0:
+            continue
+        var reach := 52.0 if unit.kind == "ram" else 320.0
+        if best > reach:
+            if str(unit.order) != "attack_move":
+                unit.order = "attack_move"
+                unit.target = buildings[target_index].pos
+                battle.call("_set_unit_path", unit, unit.target)
+            continue
+        var cd := float(siege_cooldowns.get(int(unit.id), 0.0))
+        cd -= delta
+        if cd <= 0.0:
+            var damage := 40.0 if unit.kind == "ram" else (20.0 if unit.kind == "light_cannon" else 55.0)
+            if str(unit.kind) == "ram" and best > 60.0:
+                continue
+            buildings[target_index].hp = maxf(0.0, float(buildings[target_index].hp) - damage)
+            cd = 1.0 if unit.kind == "ram" else (3.0 if unit.kind == "light_cannon" else 5.0)
+            if float(buildings[target_index].hp) <= 0.0:
+                battle.call("_log", "Осадная машина разрушила: " + str(battle.call("_building_name", str(buildings[target_index].kind))))
+        siege_cooldowns[int(unit.id)] = cd
+    battle.set("units", units)
+    battle.set("buildings", buildings)
+
+func _update_city() -> void:
+    if city_captured:
+        return
+    var food_delta := 0.008 if city_food > 0 else -0.05
+    city_food = maxf(0.0, city_food - 0.2)
+    var tax_delta := -0.015 if tax_level == 2 else (-0.005 if tax_level == 1 else 0.0)
+    var governor_delta := GOVERNOR_BONUS[governor_index]
+    if governor_index == 1:
+        governor_delta += 0.0
+    var palace_hp := _palace_hp()
+    var wall_ratio := _wall_integrity_ratio()
+    var wall_delta := -0.01 if wall_ratio < 0.7 else 0.0
+    var culture_delta := -0.012 if governor_index != 1 and city_loyalty < 60 else 0.0
+    var garrison_delta := 0.02 if _enemy_garrison_count() >= 8 else (-0.01 if _enemy_garrison_count() < 4 else 0.0)
+    city_loyalty = clampf(city_loyalty + food_delta + tax_delta + governor_delta + wall_delta + culture_delta + garrison_delta, 0.0, 100.0)
+    if city_loyalty < 30.0:
+        rebellion_timer += 1.0
+        if rebellion_timer >= 30.0:
+            rebellion_timer = 0.0
+            var chance := 0.4 if city_loyalty < 15 else (0.15 if city_loyalty < 30 else 0.02)
+            if randf() < chance:
+                _start_rebellion()
+    else:
+        rebellion_timer = 0.0
+    if palace_hp <= 0.0 and _enemy_garrison_count() == 0:
+        _capture_city()
+
+func _enemy_garrison_count() -> int:
+    var units: Array = battle.get("units")
+    var count := 0
+    for unit in units:
+        if bool(unit.enemy) and str(unit.kind) not in ["peasant"]:
+            count += 1
+    return count
+
+func _palace_hp() -> float:
+    var buildings: Array = battle.get("buildings")
+    for building in buildings:
+        if str(building.kind) == "palace" and bool(building.enemy):
+            return float(building.hp)
+    return 0.0
+
+func _wall_integrity_ratio() -> float:
+    var buildings: Array = battle.get("buildings")
+    var current := 0.0
+    var maximum := 0.0
+    for building in buildings:
+        if bool(building.enemy) and str(building.kind) in ["wall", "gate"]:
+            current += maxf(0.0, float(building.hp))
+            maximum += float(building.max_hp)
+    return current / maximum if maximum > 0 else 0.0
+
+func _start_rebellion() -> void:
+    if rebellion_active:
+        return
+    rebellion_active = true
+    rebellion_wave = 0
+    rebellion_timer = 0.0
+    battle.call("_log", "В Бухаре вспыхнуло восстание!")
+
+func _spawn_rebellion_wave() -> void:
+    if rebellion_wave >= 3:
+        rebellion_active = false
+        return
+    rebellion_wave += 1
+    var count := 6 if rebellion_wave == 1 else 4
+    for i in range(count):
+        battle.call("_spawn_unit", "spearman", CITY_CENTER + Vector2(randf_range(-100, 100), randf_range(-100, 100)), true)
+    battle.call("_log", "Повстанцы выступили к дворцу. Волна " + str(rebellion_wave))
+
+func _offer_surrender() -> void:
+    var garrison := _enemy_garrison_count()
+    var conditions := city_loyalty < 30.0 or _wall_integrity_ratio() < 0.4 or city_food <= 0.0 or garrison < 4
+    if conditions:
+        battle.call("_say", "Бухара готова обсуждать капитуляцию. Выбери условия сдачи.")
+    else:
+        battle.call("_say", "Бухара отвергает предложение. Ослабь гарнизон, стены или мораль.")
+
+func _accept_honorable() -> void:
+    if not _surrender_available():
+        battle.call("_say", "Условия капитуляции ещё не выполнены.")
+        return
+    var units: Array = battle.get("units")
+    for i in range(units.size() - 1, -1, -1):
+        if bool(units[i].enemy) and str(units[i].kind) != "peasant":
+            units.remove_at(i)
+    battle.set("units", units)
+    city_loyalty = 65.0
+    fear = maxf(0.0, fear - 5.0)
+    _capture_city()
+    battle.call("_log", "Бухара приняла почётную сдачу. Гарнизон сложил оружие.")
+
+func _accept_unconditional() -> void:
+    if not _surrender_available():
+        battle.call("_say", "Условия капитуляции ещё не выполнены.")
+        return
+    var units: Array = battle.get("units")
+    for i in range(units.size() - 1, -1, -1):
+        if bool(units[i].enemy):
+            units.remove_at(i)
+    battle.set("units", units)
+    city_loyalty = 20.0
+    fear = minf(100.0, fear + 15.0)
+    _capture_city()
+    battle.call("_log", "Бухара капитулировала безоговорочно. Гарнизон разоружён.")
+
+func _surrender_available() -> bool:
+    return city_loyalty < 30.0 or _wall_integrity_ratio() < 0.4 or city_food <= 0.0 or _enemy_garrison_count() < 4
+
+func _capture_city() -> void:
+    if city_captured:
+        return
+    city_captured = true
+    battle.call("_log", "Бухара перешла под контроль игрока. Назначь наместника и удерживай лояльность.")
+    var state := str(battle.get("game_state"))
+    if state == "playing":
+        battle.set("game_state", "victory")
+
+func _cycle_governor() -> void:
+    governor_index = (governor_index + 1) % GOVERNORS.size()
+    governor_fidelity = 70.0 if governor_index == 0 else (55.0 if governor_index == 1 else 60.0)
+    city_loyalty = maxf(0.0, city_loyalty - 10.0)
+    battle.call("_say", "Новый наместник: " + GOVERNORS[governor_index])
+
+func _cycle_tax() -> void:
+    tax_level = (tax_level + 1) % 3
+    battle.call("_say", "Налог изменён: " + ["низкий", "обычный", "высокий"][tax_level])
+
+func _refresh() -> void:
+    if is_instance_valid(status_label):
+        status_label.text = "Бухара • Лояльность: %d/100 • Еда: %d" % [roundi(city_loyalty), roundi(city_food)]
+    if is_instance_valid(governor_label):
+        governor_label.text = "Наместник: " + GOVERNORS[governor_index] + " • Верность: %d" % roundi(governor_fidelity)
+    if is_instance_valid(tax_label):
+        tax_label.text = "Налог: " + ["низкий", "обычный", "высокий"][tax_level] + " • Страх %d / Уважение %d" % [roundi(fear), roundi(respect)]
