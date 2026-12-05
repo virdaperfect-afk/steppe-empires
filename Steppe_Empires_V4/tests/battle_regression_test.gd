@@ -180,6 +180,10 @@ func _run_tests() -> void:
     if enemy_spear_indices.size() < 2:
         _fail("Could not prepare two enemy frontline units for reserve test.")
         return
+    for i in range(reserve_fixture.size()):
+        if bool(reserve_fixture[i]["enemy"]) and str(reserve_fixture[i]["kind"]) == "spear" and not enemy_spear_indices.has(i):
+            reserve_fixture[i]["kind"] = "archer"
+    battle.set("units", reserve_fixture)
     battle.call("_spawn", "archer", Vector2(1770, 760), true)
     reserve_fixture = (battle.get("units") as Array).duplicate(true)
     var reserve_index := reserve_fixture.size() - 1
