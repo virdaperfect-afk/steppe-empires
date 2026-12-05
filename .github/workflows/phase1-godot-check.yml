@@ -37,3 +37,10 @@ jobs:
           set -o pipefail
           godot --headless --path phase1 res://scenes/Battle.tscn --quit-after 10 2>&1 | tee /tmp/battle.log
           ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/battle.log
+      - name: Run Phase 1 gameplay smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path phase1 --script res://tests/phase1_smoke.gd 2>&1 | tee /tmp/smoke.log
+          grep -q "PHASE1_SMOKE_OK" /tmp/smoke.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/smoke.log
