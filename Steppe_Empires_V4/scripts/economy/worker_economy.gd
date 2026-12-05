@@ -72,8 +72,11 @@ func advance_simulation(delta: float) -> void:
                     if float(node["amount"]) <= 0.0:
                         worker["state"] = "return_to_stockpile" if float(worker["cargo"]) > 0.0 else "idle"
                     else:
-                        worker["position"] = (worker["position"] as Vector2).move_toward(node["position"], float(worker["move_speed"]) * delta)
-                        if (worker["position"] as Vector2).distance_to(node["position"]) <= ARRIVAL_DISTANCE:
+                        var worker_position: Vector2 = worker["position"]
+                        var node_position: Vector2 = node["position"]
+                        worker_position = worker_position.move_toward(node_position, float(worker["move_speed"]) * delta)
+                        worker["position"] = worker_position
+                        if worker_position.distance_to(node_position) <= ARRIVAL_DISTANCE:
                             worker["state"] = "gathering"
             "gathering":
                 if not resource_nodes.has(node_id):
@@ -91,8 +94,10 @@ func advance_simulation(delta: float) -> void:
                     if float(worker["cargo"]) >= float(worker["capacity"]) - 0.0001 or float(node["amount"]) <= 0.0001:
                         worker["state"] = "return_to_stockpile" if float(worker["cargo"]) > 0.0 else "idle"
             "return_to_stockpile":
-                worker["position"] = (worker["position"] as Vector2).move_toward(STOCKPILE_POSITION, float(worker["move_speed"]) * delta)
-                if (worker["position"] as Vector2).distance_to(STOCKPILE_POSITION) <= ARRIVAL_DISTANCE:
+                var return_position: Vector2 = worker["position"]
+                return_position = return_position.move_toward(STOCKPILE_POSITION, float(worker["move_speed"]) * delta)
+                worker["position"] = return_position
+                if return_position.distance_to(STOCKPILE_POSITION) <= ARRIVAL_DISTANCE:
                     var cargo_type := String(worker["cargo_type"])
                     var cargo_amount := float(worker["cargo"])
                     if stockpile.has(cargo_type) and cargo_amount > 0.0:
