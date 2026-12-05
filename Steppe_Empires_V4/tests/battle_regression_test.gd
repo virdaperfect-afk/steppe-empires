@@ -65,6 +65,20 @@ func _run_tests() -> void:
                 _fail("Movement formation assigned overlapping destinations.")
                 return
 
+    formation_units = battle.get("units")
+    formation_units[0]["pos"] = Vector2(1300, 1200)
+    formation_units[1]["pos"] = Vector2(1300, 1200)
+    battle.set("units", formation_units)
+    battle.call("_resolve_unit_collisions")
+    formation_units = battle.get("units")
+    var collision_gap: float = formation_units[0]["pos"].distance_to(formation_units[1]["pos"])
+    if collision_gap < 25.9:
+        _fail("Unit collision resolution left two units overlapping.")
+        return
+    formation_units[0]["pos"] = Vector2(620, 760)
+    formation_units[1]["pos"] = Vector2(680, 820)
+    battle.set("units", formation_units)
+
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
