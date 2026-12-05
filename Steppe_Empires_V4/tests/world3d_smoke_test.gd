@@ -13,7 +13,6 @@ func _run_tests() -> void:
 
     var world: Node = packed.instantiate()
     root.add_child(world)
-    await process_frame
 
     var units: Array = world.get("units")
     if units.size() != 12:
