@@ -176,11 +176,11 @@ func _build_economy() -> void:
     economy = economy_script.new()
     economy.name = "WorkerEconomy"
     add_child(economy)
-    economy.register_resource_node("wood_west", "wood", 250.0, Vector2(-10.0, -8.0))
-    economy.register_resource_node("food_south", "food", 250.0, Vector2(18.0, 20.0))
-    economy.register_resource_node("stone_east", "stone", 250.0, Vector2(28.0, -20.0))
-    economy.add_worker("settler_1", Vector2(-24.0, -8.0), 12.0, 1.5, 3.5)
-    economy.assign_worker("settler_1", "wood_west")
+    economy.call("register_resource_node", "wood_west", "wood", 250.0, Vector2(-10.0, -8.0))
+    economy.call("register_resource_node", "food_south", "food", 250.0, Vector2(18.0, 20.0))
+    economy.call("register_resource_node", "stone_east", "stone", 250.0, Vector2(28.0, -20.0))
+    economy.call("add_worker", "settler_1", Vector2(-24.0, -8.0), 12.0, 1.5, 3.5)
+    economy.call("assign_worker", "settler_1", "wood_west")
 
 
 func _build_camera() -> void:
@@ -321,7 +321,7 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
 
 func _process(delta: float) -> void:
     if is_instance_valid(economy):
-        economy.advance_simulation(delta)
+        economy.call("advance_simulation", delta)
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
@@ -751,7 +751,7 @@ func _set_selection(new_selection: Array[Node3D]) -> void:
 func _refresh_selection_label(message: String = "") -> void:
     if not is_instance_valid(hud_label):
         return
-    var economy_summary := economy.get_stockpile_summary() if is_instance_valid(economy) else ""
+    var economy_summary := economy.call("get_stockpile_summary") if is_instance_valid(economy) else ""
     if message.is_empty():
         hud_label.text = "%s\n3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % [economy_summary, selected_units.size()]
     else:
