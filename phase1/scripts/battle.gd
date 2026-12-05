@@ -31,6 +31,9 @@ var economy_clock := 0.0
 var touch_points: Dictionary = {}
 var pinch_start_distance := 0.0
 var pinch_start_zoom := 0.85
+var touch_start_screen := Vector2.ZERO
+var touch_drag_moved := false
+var pending_order := ""
 var drag_selecting := false
 var drag_start := Vector2.ZERO
 var drag_end := Vector2.ZERO
@@ -518,12 +521,17 @@ func _follow_path(u: Dictionary, delta: float) -> void:
                 u.order = "idle"
 
 func _issue_order(order: String) -> void:
-    for idx in selected:
-        if idx < units.size():
-            units[idx].order = order
-            units[idx].target = units[idx].pos
-            units[idx].path = PackedVector2Array()
-    _say("Приказ: " + order)
+    if order == "stop":
+        for idx in selected:
+            if idx < units.size():
+                units[idx].order = "idle"
+                units[idx].path = PackedVector2Array()
+                units[idx].target = units[idx].pos
+        pending_order = ""
+        _say("Отряд остановлен.")
+    else:
+        pending_order = order
+        _say("Приказ выбран: коснись карты, чтобы указать цель.")
 
 func _select_army() -> void:
     selected.clear()
@@ -679,7 +687,10 @@ func _unhandled_input(event: InputEvent) -> void:
             drag_selecting = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             var dest := _screen_to_world(event.position)
-            if Time.get_ticks_msec() / 1000.0 - last_click_time < 0.35 and dest.distance_to(last_click_world) < 100:
+            var resource_index := _resource_at(dest)
+            if resource_index >= 0:
+                _assign_gather_order(resource_index)
+            elif Time.get_ticks_msec() / 1000.0 - last_click_time < 0.35 and dest.distance_to(last_click_world) < 100:
                 _give_selected_order("attack_move",dest)
             else:
                 _give_selected_order("move",dest)
@@ -693,25 +704,29 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.pressed:
             touch_points[event.index] = event.position
             if touch_points.size() == 2:
+                touch_drag_moved = true
+                drag_selecting = false
                 var points: Array = touch_points.values()
                 pinch_start_distance = points[0].distance_to(points[1])
                 pinch_start_zoom = camera_zoom
             elif touch_points.size() == 1:
-                drag_start = _screen_to_world(event.position)
-                drag_selecting = true
+                touch_start_screen = event.position
+                touch_drag_moved = false
         else:
             touch_points.erase(event.index)
-            if touch_points.is_empty() and drag_selecting:
-                drag_end = _screen_to_world(event.position)
+            if touch_points.is_empty() and not touch_drag_moved:
+                var tap_world := _screen_to_world(event.position)
                 if not build_mode.is_empty():
-                    _place_building(drag_end)
+                    _place_building(tap_world)
+                elif not pending_order.is_empty():
+                    _give_selected_order(pending_order,tap_world)
+                    pending_order = ""
                 else:
-                    var node_index := _resource_at(drag_end)
+                    var node_index := _resource_at(tap_world)
                     if node_index >= 0:
                         _assign_gather_order(node_index)
                     else:
-                        _select_rect(drag_start,drag_end,false)
-                drag_selecting = false
+                        _select_rect(tap_world,tap_world,false)
     elif event is InputEventScreenDrag:
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
@@ -722,6 +737,7 @@ func _unhandled_input(event: InputEvent) -> void:
             if pinch_start_distance > 0:
                 camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
         else:
+            touch_drag_moved = true
             camera_pos -= event.relative / camera_zoom
     elif event is InputEventKey and event.pressed:
         if event.keycode == KEY_W: camera_pos.y -= 100
