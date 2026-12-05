@@ -26,6 +26,9 @@ var rebellion_timer := 0.0
 var city_tick := 0.0
 var siege_cooldowns: Dictionary = {}
 var city_captured := false
+var authority := 0.0
+var enemy_start_count := 12
+var neutral_timers: Dictionary = {}
 var status_label: Label
 var governor_label: Label
 var tax_label: Label
@@ -41,6 +44,7 @@ func _process(delta: float) -> void:
         return
     city_tick += delta
     _update_siege(delta)
+    _update_neutral_retreats(delta)
     if city_tick >= CITY_TICK:
         city_tick = 0.0
         _update_city()
@@ -71,6 +75,7 @@ func _build_controls() -> void:
     _add_button(col, "Предложить капитуляцию", _offer_surrender)
     _add_button(col, "Принять почётную сдачу", _accept_honorable)
     _add_button(col, "Принять безоговорочную сдачу", _accept_unconditional)
+    _add_button(col, "Разграбить захваченный город", _plunder_city)
     hud.add_child(panel)
 
 func _add_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
@@ -151,7 +156,7 @@ func _update_siege(delta: float) -> void:
     battle.set("buildings", buildings)
 
 func _update_city() -> void:
-    var food_delta := 0.008 if city_food > 0 else -0.05
+    var food_delta := (0.008 if city_food > 0 else -0.05) + 0.01 + authority / 5000.0
     city_food = maxf(0.0, city_food - 0.2)
     var tax_delta := -0.015 if tax_level == 2 else (-0.005 if tax_level == 1 else 0.0)
     var governor_delta := GOVERNOR_BONUS[governor_index]
@@ -160,8 +165,8 @@ func _update_city() -> void:
     var palace_hp := _palace_hp()
     var wall_ratio := _wall_integrity_ratio()
     var wall_delta := -0.01 if wall_ratio < 0.7 else 0.0
-    var culture_delta := -0.012 if governor_index != 1 and city_loyalty < 60 else 0.0
-    var garrison_delta := 0.02 if _enemy_garrison_count() >= 8 else (-0.01 if _enemy_garrison_count() < 4 else 0.0)
+    var culture_delta := -0.006 if governor_index == 1 else (-0.012 if city_loyalty < 60 else 0.0)
+    var garrison_delta := 0.02 if _enemy_garrison_count() >= 150 else (-0.01 if _enemy_garrison_count() < 60 else 0.0)
     city_loyalty = clampf(city_loyalty + food_delta + tax_delta + governor_delta + wall_delta + culture_delta + garrison_delta, 0.0, 100.0)
     if rebellion_active:
         rebellion_timer += 1.0
@@ -225,7 +230,7 @@ func _spawn_rebellion_wave() -> void:
 
 func _offer_surrender() -> void:
     var garrison := _enemy_garrison_count()
-    var conditions := city_loyalty < 30.0 or _wall_integrity_ratio() < 0.4 or city_food <= 0.0 or garrison < 4
+    var conditions := _surrender_available()
     if conditions:
         battle.call("_say", "Бухара готова обсуждать капитуляцию. Выбери условия сдачи.")
     else:
@@ -236,12 +241,23 @@ func _accept_honorable() -> void:
         battle.call("_say", "Условия капитуляции ещё не выполнены.")
         return
     var units: Array = battle.get("units")
+    var survivors := 0
     for i in range(units.size() - 1, -1, -1):
         if bool(units[i].enemy) and str(units[i].kind) != "peasant":
-            units.remove_at(i)
+            if survivors % 2 == 0:
+                units[i].enemy = false
+                units[i].neutral = true
+                units[i].order = "move"
+                units[i].target = Vector2(-100.0, units[i].pos.y)
+                battle.call("_set_unit_path", units[i], units[i].target)
+                neutral_timers[int(units[i].id)] = 20.0
+            else:
+                units.remove_at(i)
+            survivors += 1
     battle.set("units", units)
+    battle.set("selected", [])
     city_loyalty = 65.0
-    fear = maxf(0.0, fear - 5.0)
+    respect = minf(100.0, respect + 10.0)
     _capture_city()
     battle.call("_log", "Бухара приняла почётную сдачу. Гарнизон сложил оружие.")
 
@@ -255,12 +271,67 @@ func _accept_unconditional() -> void:
             units.remove_at(i)
     battle.set("units", units)
     city_loyalty = 20.0
+    authority -= 15.0
     fear = minf(100.0, fear + 15.0)
     _capture_city()
     battle.call("_log", "Бухара капитулировала безоговорочно. Гарнизон разоружён.")
 
 func _surrender_available() -> bool:
-    return city_loyalty < 30.0 or _wall_integrity_ratio() < 0.4 or city_food <= 0.0 or _enemy_garrison_count() < 4
+    var garrison := _enemy_garrison_count()
+    var weakened := garrison < float(enemy_start_count) * 0.25
+    var morale_low := _average_enemy_morale() < 30.0
+    var force_ratio := _attacker_strength() >= maxf(1.0, _defender_strength()) * 4.0
+    return morale_low or _wall_integrity_ratio() < 0.4 or city_food <= 0.0 or weakened or force_ratio
+
+func _average_enemy_morale() -> float:
+    var units: Array = battle.get("units")
+    var total := 0.0
+    var count := 0
+    for unit in units:
+        if bool(unit.enemy) and str(unit.kind) != "peasant":
+            total += float(unit.morale)
+            count += 1
+    return total / count if count > 0 else 0.0
+
+func _attacker_strength() -> float:
+    var units: Array = battle.get("units")
+    var strength := 0.0
+    for unit in units:
+        if not bool(unit.enemy) and not bool(unit.get("neutral", false)) and unit.pos.distance_to(CITY_CENTER) <= 500.0:
+            strength += float(unit.hp) + float(unit.attack) * 5.0
+    return strength
+
+func _defender_strength() -> float:
+    var units: Array = battle.get("units")
+    var strength := 0.0
+    for unit in units:
+        if bool(unit.enemy):
+            strength += float(unit.hp) + float(unit.attack) * 5.0
+    return strength
+
+func _update_neutral_retreats(delta: float) -> void:
+    var units: Array = battle.get("units")
+    for id in neutral_timers.keys():
+        neutral_timers[id] = float(neutral_timers[id]) - delta
+        if float(neutral_timers[id]) <= 0.0:
+            for i in range(units.size() - 1, -1, -1):
+                if int(units[i].id) == int(id):
+                    units.remove_at(i)
+                    break
+            neutral_timers.erase(id)
+    battle.set("units", units)
+
+func _plunder_city() -> void:
+    if not city_captured:
+        battle.call("_say", "Сначала захвати город.")
+        return
+    var resources: Dictionary = battle.get("player_resources")
+    resources.gold = int(resources.get("gold", 0)) + 300
+    battle.set("player_resources", resources)
+    city_loyalty = 10.0
+    authority -= 25.0
+    fear = minf(100.0, fear + 10.0)
+    battle.call("_log", "Город разграблен: +300 золота, авторитет −25. Лояльность упала до 10.")
 
 func _capture_city() -> void:
     if city_captured:
