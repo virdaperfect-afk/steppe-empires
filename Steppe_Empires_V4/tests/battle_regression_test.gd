@@ -485,7 +485,33 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, archer projectile flight, impact and retreat, spearman archer protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    # Projectile targets must survive unit-array compaction after a casualty.
+    battle.call("_spawn", "archer", Vector2(300, 300), false)
+    battle.call("_spawn", "spear", Vector2(400, 300), true)
+    units = battle.get("units")
+    var projectile_target_id := int(units[units.size() - 1]["id"])
+    var projectile_target_hp := float(units[units.size() - 1]["hp"])
+    units[0]["hp"] = 0.0
+    battle.set("units", units)
+    battle.call("_remove_dead_units")
+    var projectile_target_index: int = int(battle.call("_unit_index_by_id", projectile_target_id))
+    if projectile_target_index < 0:
+        _fail("Stable unit ID lookup lost a surviving projectile target after array compaction.")
+        return
+    battle.set("projectiles", [{
+        "pos": Vector2(350, 300),
+        "target_id": projectile_target_id,
+        "damage": 20.0,
+        "speed": 460.0
+    }])
+    battle.call("_update_projectiles", 0.2)
+    units = battle.get("units")
+    projectile_target_index = int(battle.call("_unit_index_by_id", projectile_target_id))
+    if projectile_target_index < 0 or float(units[projectile_target_index]["hp"]) >= projectile_target_hp:
+        _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
+        return
+
+    print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
