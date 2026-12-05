@@ -27,6 +27,7 @@ jobs:
           mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.3.stable"
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          rm -rf /tmp/godot-templates /tmp/godot-templates.tpz
       - name: Prepare build directory and Android debug key
         run: |
           mkdir -p build
@@ -44,8 +45,16 @@ jobs:
             exit 1
           fi
           chmod +x "$SDKMANAGER"
+          # The Godot CI container includes optional SDK payloads we do not need.
+          # Remove them before unpacking the 2.5+ GB NDK to avoid exhausting overlay storage.
+          rm -rf "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images" "$ANDROID_HOME/sources" "$ANDROID_HOME/docs" "$ANDROID_HOME/ndk-bundle" "$HOME/.cache" /var/cache/apt/archives/*
+          echo "Disk space before Android SDK install:"
+          df -h
+          du -sh "$ANDROID_HOME"/* 2>/dev/null || true
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
+          echo "Disk space after Android SDK install:"
+          df -h
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
