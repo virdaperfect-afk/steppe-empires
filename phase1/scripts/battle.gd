@@ -697,7 +697,9 @@ func _unhandled_input(event: InputEvent) -> void:
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
             var points: Array = touch_points.values()
-            var distance: float = (points[0] as Vector2).distance_to(points[1] as Vector2)
+            var first_touch: Vector2 = points[0]
+            var second_touch: Vector2 = points[1]
+            var distance: float = first_touch.distance_to(second_touch)
             if pinch_start_distance > 0:
                 camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
         else:
