@@ -55,6 +55,16 @@ func _run_tests() -> void:
         _fail("Android touch-drag did not select a group of nearby friendly units.")
         return
 
+    battle.set("selected", [0, 1, 2, 3, 4])
+    battle.call("_issue_order_at", Vector2(1100, 1100))
+    var formation_units: Array = battle.get("units")
+    for first in range(5):
+        for second in range(first + 1, 5):
+            var separation: float = formation_units[first]["target"].distance_to(formation_units[second]["target"])
+            if separation < 41.9:
+                _fail("Movement formation assigned overlapping destinations.")
+                return
+
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
