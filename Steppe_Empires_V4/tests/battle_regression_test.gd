@@ -33,6 +33,28 @@ func _run_tests() -> void:
         _fail("Idle peasant incorrectly charged an enemy instead of staying at its post.")
         return
 
+    worker_units[7]["pos"] = Vector2(1500, 1000)
+    battle.set("units", worker_units)
+    battle.call("_spawn", "archer", Vector2(1400, 1000), false)
+    var archer_units: Array = battle.get("units")
+    var archer_index := archer_units.size() - 1
+    archer_units[archer_index]["cooldown"] = 0.0
+    var target_hp_before: float = float(archer_units[7]["hp"])
+    battle.set("units", archer_units)
+    battle.call("_process", 0.01)
+    if battle.get("projectiles").size() != 1:
+        _fail("Archer did not launch a projectile when an enemy was in range.")
+        return
+    archer_units = battle.get("units")
+    if float(archer_units[7]["hp"]) != target_hp_before:
+        _fail("Archer projectile dealt damage before reaching its target.")
+        return
+    battle.call("_process", 0.5)
+    archer_units = battle.get("units")
+    if float(archer_units[7]["hp"]) >= target_hp_before:
+        _fail("Archer projectile failed to damage its target on impact.")
+        return
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
@@ -164,7 +186,7 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    print("PASS: battle scene, archer projectile flight and impact, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
