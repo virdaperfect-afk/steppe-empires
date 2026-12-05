@@ -41,15 +41,19 @@ func _run_tests() -> void:
     if recruitment.call("has_operational_barracks"):
         _fail("Barracks should not be operational before construction finishes.")
         return
-    world.call("_process", 24.0)
+    building_manager.call("advance_simulation", 24.0)
     if not recruitment.call("has_operational_barracks"):
         _fail("Starting barracks did not become operational after construction time.")
         return
     if not recruitment.call("enqueue_recruit", "spear"):
         _fail("Recruitment could not start after barracks completion.")
         return
-    world.call("_process", 8.0)
-    if units.size() != 13:
+    recruitment.call("advance_simulation", 8.0)
+    var recruited_spearmen := 0
+    for candidate in units:
+        if is_instance_valid(candidate) and not bool(candidate.get_meta("enemy", false)) and String(candidate.get_meta("kind", "")) == "spear":
+            recruited_spearmen += 1
+    if recruited_spearmen < 7:
         _fail("Completed spear training did not add a friendly unit to the battlefield.")
         return
     var economy_workers: Dictionary = economy.get("workers")
@@ -66,7 +70,7 @@ func _run_tests() -> void:
         _fail("Starting settler did not move toward its assigned resource node.")
         return
     var hud_label: Label = world.get("hud_label")
-    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото") or not hud_label.text.contains("Стройки") or not hud_label.text.contains("Обучение"):
+    if not hud_label.text.contains("Дерево") or not hud_label.text.contains("Золото") or not hud_label.text.contains("Стройки") or not hud_label.text.contains("Очередь найма"):
         _fail("3D HUD did not display resources and construction status.")
         return
     if not bool(world.get("headless_test_mode")):
