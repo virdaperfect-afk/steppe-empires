@@ -457,7 +457,7 @@ func _process_combat(delta: float) -> void:
             continue
         var timer := maxf(0.0, float(unit.get_meta("attack_timer", 0.0)) - delta)
         unit.set_meta("attack_timer", timer)
-        var target = unit.get_meta("attack_target")
+        var target = unit.get_meta("attack_target", false)
         if not is_instance_valid(target) or bool(target.get_meta("enemy", false)) == bool(unit.get_meta("enemy", false)):
             target = _find_combat_target(unit)
             unit.set_meta("attack_target", target)
