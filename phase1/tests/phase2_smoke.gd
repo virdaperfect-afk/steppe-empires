@@ -66,10 +66,21 @@ func _run() -> void:
         return
     battle.set("population", population_before_cap_test)
 
+    var original_governor: int = int(manager.get("governor_index"))
+    var original_tax: int = int(manager.get("tax_level"))
+    var loyalty_before_occupation: float = float(manager.get("city_loyalty"))
+    manager.call("_cycle_governor")
+    manager.call("_cycle_tax")
+    if int(manager.get("governor_index")) != original_governor or int(manager.get("tax_level")) != original_tax or float(manager.get("city_loyalty")) != loyalty_before_occupation:
+        push_error("Phase 2 smoke: city governance was available before capture")
+        quit(1)
+        return
+
+    manager.set("city_captured", true)
     var before_loyalty := float(manager.get("city_loyalty"))
     manager.call("_cycle_governor")
     if float(manager.get("city_loyalty")) >= before_loyalty:
-        push_error("Phase 2 smoke: governor replacement must reduce loyalty")
+        push_error("Phase 2 smoke: governor replacement must reduce loyalty after capture")
         quit(1)
         return
 
