@@ -170,6 +170,37 @@ func _run_tests() -> void:
         _fail("Recovered enemy unit did not return through its assigned formation lane.")
         return
 
+    var reserve_fixture: Array = (battle.get("units") as Array).duplicate(true)
+    var enemy_spear_indices: Array[int] = []
+    for i in range(reserve_fixture.size()):
+        if bool(reserve_fixture[i]["enemy"]) and enemy_spear_indices.size() < 2:
+            reserve_fixture[i]["kind"] = "spear"
+            enemy_spear_indices.append(i)
+    if enemy_spear_indices.size() < 2:
+        _fail("Could not prepare two enemy frontline units for reserve test.")
+        return
+    battle.call("_spawn", "archer", Vector2(1770, 760), true)
+    reserve_fixture = (battle.get("units") as Array).duplicate(true)
+    var reserve_index := reserve_fixture.size() - 1
+    reserve_fixture[reserve_index]["reserve"] = true
+    battle.set("units", reserve_fixture)
+    if int(battle.call("_enemy_frontline_count")) < 2:
+        _fail("Enemy frontline count did not include its active spearmen.")
+        return
+    battle.call("_ai_tick")
+    reserve_fixture = battle.get("units")
+    if not bool(reserve_fixture[reserve_index].get("reserve", false)):
+        _fail("Enemy reserve deployed before the frontline was weakened.")
+        return
+    reserve_fixture[enemy_spear_indices[0]]["hp"] = 0.0
+    battle.set("units", reserve_fixture)
+    battle.call("_ai_tick")
+    reserve_fixture = battle.get("units")
+    if bool(reserve_fixture[reserve_index].get("reserve", false)) or str(reserve_fixture[reserve_index]["order"]) != "attack_move":
+        _fail("Enemy reserve did not deploy after the frontline fell below two spearmen.")
+        return
+    battle.set("units", units_before_recruitment)
+
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
     var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
