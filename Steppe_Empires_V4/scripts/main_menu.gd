@@ -1,70 +1,142 @@
 extends Control
 
+const GOLD := Color("#d8b46c")
+const IVORY := Color("#f0e2c2")
+const MUTED := Color("#b8b39f")
+const DARK := Color("#17221d")
+const PANEL := Color("#202d26")
+
 func _ready() -> void:
     _build_menu()
 
+func _style_panel(panel: PanelContainer, fill: Color, border: Color, radius: int = 18) -> void:
+    var style := StyleBoxFlat.new()
+    style.bg_color = fill
+    style.border_color = border
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(radius)
+    style.content_margin_left = 28
+    style.content_margin_right = 28
+    style.content_margin_top = 24
+    style.content_margin_bottom = 24
+    style.shadow_color = Color(0, 0, 0, 0.38)
+    style.shadow_size = 16
+    style.shadow_offset = Vector2(0, 7)
+    panel.add_theme_stylebox_override("panel", style)
+
+func _make_button(caption: String, primary: bool) -> Button:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(300, 58)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.add_theme_font_size_override("font_size", 19 if primary else 16)
+    button.add_theme_color_override("font_color", Color("#241d12") if primary else IVORY)
+    button.add_theme_color_override("font_hover_color", Color("#17130d") if primary else GOLD)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = GOLD if primary else Color("#29372f")
+    normal.border_color = Color("#f0d99d") if primary else Color("#7d704f")
+    normal.set_border_width_all(2)
+    normal.set_corner_radius_all(10)
+    normal.content_margin_top = 14
+    normal.content_margin_bottom = 14
+    var hover := normal.duplicate() as StyleBoxFlat
+    hover.bg_color = Color("#f0d99d") if primary else Color("#35483c")
+    var pressed := normal.duplicate() as StyleBoxFlat
+    pressed.bg_color = Color("#aa8247") if primary else Color("#1b2821")
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", hover)
+    button.add_theme_stylebox_override("pressed", pressed)
+    button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+    return button
+
 func _build_menu() -> void:
     var background := ColorRect.new()
-    background.color = Color("#17251f")
+    background.color = DARK
     background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(background)
 
-    var accent := ColorRect.new()
-    accent.color = Color("#a9874f")
-    accent.anchor_left = 0.18
-    accent.anchor_right = 0.82
-    accent.anchor_top = 0.205
-    accent.anchor_bottom = 0.212
-    add_child(accent)
+    var top_glow := ColorRect.new()
+    top_glow.color = Color("#263b30")
+    top_glow.anchor_right = 1.0
+    top_glow.anchor_bottom = 0.32
+    top_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(top_glow)
+
+    var frame := PanelContainer.new()
+    frame.anchor_left = 0.5
+    frame.anchor_top = 0.5
+    frame.anchor_right = 0.5
+    frame.anchor_bottom = 0.5
+    frame.offset_left = -230
+    frame.offset_right = 230
+    frame.offset_top = -315
+    frame.offset_bottom = 315
+    frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    _style_panel(frame, PANEL, Color("#9b7945"), 22)
+    add_child(frame)
+
+    var content := VBoxContainer.new()
+    content.alignment = BoxContainer.ALIGNMENT_CENTER
+    content.add_theme_constant_override("separation", 13)
+    frame.add_child(content)
+
+    var emblem := TextureRect.new()
+    emblem.texture = load("res://assets/steppe_empires_icon.svg")
+    emblem.custom_minimum_size = Vector2(112, 112)
+    emblem.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+    emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    emblem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    content.add_child(emblem)
+
+    var eyebrow := Label.new()
+    eyebrow.text = "ЛЕТОПИСЬ ВЕЛИКИХ ХАНСТВ"
+    eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    eyebrow.add_theme_font_size_override("font_size", 12)
+    eyebrow.add_theme_color_override("font_color", GOLD)
+    content.add_child(eyebrow)
 
     var title := Label.new()
     title.text = "СТЕПНЫЕ ИМПЕРИИ"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 44)
-    title.add_theme_color_override("font_color", Color("#f0dfb5"))
-    title.anchor_left = 0.06
-    title.anchor_right = 0.94
-    title.anchor_top = 0.23
-    title.anchor_bottom = 0.37
-    add_child(title)
+    title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    title.add_theme_font_size_override("font_size", 31)
+    title.add_theme_color_override("font_color", IVORY)
+    content.add_child(title)
 
     var subtitle := Label.new()
-    subtitle.text = "Народы и ханства Центральной Азии"
+    subtitle.text = "Судьба народов — в твоих руках"
     subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    subtitle.add_theme_font_size_override("font_size", 21)
-    subtitle.add_theme_color_override("font_color", Color("#c7c0a8"))
-    subtitle.anchor_left = 0.08
-    subtitle.anchor_right = 0.92
-    subtitle.anchor_top = 0.39
-    subtitle.anchor_bottom = 0.48
-    add_child(subtitle)
+    subtitle.add_theme_font_size_override("font_size", 15)
+    subtitle.add_theme_color_override("font_color", MUTED)
+    content.add_child(subtitle)
 
-    var play := Button.new()
-    play.text = "НАЧАТЬ КАМПАНИЮ"
-    play.custom_minimum_size = Vector2(280, 68)
-    play.add_theme_font_size_override("font_size", 22)
-    play.anchor_left = 0.5
-    play.anchor_right = 0.5
-    play.anchor_top = 0.58
-    play.anchor_bottom = 0.58
-    play.offset_left = -140
-    play.offset_right = 140
-    play.offset_top = 0
-    play.offset_bottom = 68
-    play.pressed.connect(func() -> void:
+    var divider := HSeparator.new()
+    divider.add_theme_color_override("separator_color", Color("#80633b"))
+    content.add_child(divider)
+
+    var campaign := _make_button("⚔  НАЧАТЬ КАМПАНИЮ", true)
+    campaign.pressed.connect(func() -> void:
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
     )
-    add_child(play)
+    content.add_child(campaign)
 
-    var help := Label.new()
-    help.text = "ПК: ЛКМ — выбор, ПКМ — приказ, WASD — камера.\nAndroid: касание — выбор и приказы, перетаскивание — обзор карты."
-    help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    help.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    help.add_theme_font_size_override("font_size", 16)
-    help.add_theme_color_override("font_color", Color("#d2d0c2"))
-    help.anchor_left = 0.06
-    help.anchor_right = 0.94
-    help.anchor_top = 0.76
-    help.anchor_bottom = 0.93
-    add_child(help)
+    var arena := _make_button("◇  3D-ПОЛЕ БИТВЫ", false)
+    arena.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    )
+    content.add_child(arena)
+
+    var controls := Label.new()
+    controls.text = "УПРАВЛЕНИЕ\nПК: ЛКМ — выбор · ПКМ — приказ\nAndroid: касание — выбор и команды"
+    controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    controls.add_theme_font_size_override("font_size", 12)
+    controls.add_theme_color_override("font_color", MUTED)
+    controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    content.add_child(controls)
+
+    var footer := Label.new()
+    footer.text = "✦  ВЕРСИЯ РАЗРАБОТКИ  ·  0.5  ✦"
+    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    footer.add_theme_font_size_override("font_size", 10)
+    footer.add_theme_color_override("font_color", GOLD)
+    content.add_child(footer)
