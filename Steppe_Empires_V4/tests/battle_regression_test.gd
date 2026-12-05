@@ -154,6 +154,22 @@ func _run_tests() -> void:
         _fail("Tactical withdrawal rally points were assigned to the wrong side.")
         return
 
+    var recovering_unit := {
+        "hp": 30.0, "max_hp": 100.0, "retreated": true,
+        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(1770, 760)
+    }
+    var rejoined_early: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
+    if rejoined_early or not is_equal_approx(float(recovering_unit["hp"]), 45.0):
+        _fail("Withdrawn unit did not recover health gradually before rejoining.")
+        return
+    var rejoined: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
+    if not rejoined or bool(recovering_unit["retreated"]) or recovering_unit["order"] != "attack_move":
+        _fail("Recovered unit did not rejoin the battle at the configured health threshold.")
+        return
+    if Vector2(recovering_unit["target"]).distance_to(battle.call("_enemy_formation_target", "spear", 3)) > 1.0:
+        _fail("Recovered enemy unit did not return through its assigned formation lane.")
+        return
+
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
     var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
