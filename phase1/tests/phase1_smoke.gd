@@ -31,7 +31,8 @@ func _run_smoke() -> void:
         quit(1)
         return
 
-    battle.set("selected", [2])
+    selected.clear()
+    selected.append(2)
     battle.call("_assign_gather_order", 0)
     if units[2].order != "gather":
         push_error("Smoke test: peasant resource order failed")
