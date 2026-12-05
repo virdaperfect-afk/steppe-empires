@@ -985,10 +985,12 @@ func _refresh_selection_label(message: String = "") -> void:
     if not is_instance_valid(hud_label):
         return
     var economy_summary := economy.call("get_stockpile_summary") if is_instance_valid(economy) else ""
+    var building_summary := building_manager.call("get_construction_summary") if is_instance_valid(building_manager) else ""
+    var training_summary := recruitment_manager.call("get_training_summary") if is_instance_valid(recruitment_manager) else ""
     if message.is_empty():
-        hud_label.text = "%s\n3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % [economy_summary, selected_units.size()]
+        hud_label.text = "%s\\n%s · %s\\nВыбрано: %d | Перетаскивание — камера, колесо/масштаб — приближение" % [economy_summary, building_summary, training_summary, selected_units.size()]
     else:
-        hud_label.text = "%s\n%s" % [economy_summary, message]
+        hud_label.text = "%s\\n%s · %s\\n%s" % [economy_summary, building_summary, training_summary, message]
 
 
 func _world_from_screen(screen_position: Vector2) -> Vector3:
