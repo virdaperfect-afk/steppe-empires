@@ -20,8 +20,8 @@ func _run_tests() -> void:
         _fail("Building manager rejected a valid economy.")
         return
 
-    var initial_wood := float(economy.get("stockpile")["wood"])
     var initial_stockpile: Dictionary = economy.get("stockpile")
+    var initial_wood := float(initial_stockpile["wood"])
     initial_stockpile["wood"] = 0.0
     economy.set("stockpile", initial_stockpile)
     if manager.call("start_construction", "house_unaffordable", "house", Vector2(8.0, 4.0)):
