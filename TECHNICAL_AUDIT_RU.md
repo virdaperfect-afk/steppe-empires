@@ -5,7 +5,9 @@
 
 ## Результаты автоматической проверки
 
-Последний успешный прогон проверки Godot: `47548931972`, commit `5aa4521a92ac819a9b5f3bab874bd6c646b6bdff`.
+Последний успешный прогон проверки Godot: `47549044386`, commit `328c8321705ab9c5e9bf9ae062156ffdd343fac2`.
+Последняя успешная сборка Windows/Android: `47549079468`, commit `a3c02606985adb0716c9338ee9219f272cf7414f`.
+Артефакт: `15943774683`; APK `versionCode=83`, пакет `org.virdaperfect.steppeempires`, ABI `arm64-v8a`.
 
 - Импорт проекта Godot 4.3: успешно.
 - Phase 1 regression smoke: успешно.
@@ -63,4 +65,4 @@
 
 ## Текущая сборка
 
-Последняя автоматическая валидация прошла. Экспорт свежих Windows/Android артефактов выполняется отдельным workflow; статус и файлы доступны в [GitHub Actions](https://github.com/virdaperfect-afk/steppe-empires/actions).
+Последняя автоматическая валидация и экспорт завершились успешно. APK и Windows EXE опубликованы в [артефактах GitHub Actions](https://github.com/virdaperfect-afk/steppe-empires/actions/runs/47549079468). APK дополнительно прошёл проверку подписи v1/v2/v3, package metadata и наличия ARM64 runtime. Архив артефакта содержит два файла: `Steppe_Empires.apk` и `Steppe_Empires.exe`.
