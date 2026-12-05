@@ -3,14 +3,14 @@ name: Phase 2 Godot validation
 on:
   push:
     branches:
-      - phase-1-playable
+      - phase-2-playable
     paths:
       - "phase1/**"
       - ".github/workflows/phase2-godot-check.yml"
   workflow_dispatch:
 
 concurrency:
-  group: phase1-validation
+  group: phase2-validation
   cancel-in-progress: true
 
 jobs:
@@ -39,10 +39,12 @@ jobs:
           set -o pipefail
           godot --headless --path phase1 res://scenes/Battle_Phase2.tscn --quit-after 10 2>&1 | tee /tmp/battle.log
           ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/battle.log
-      - name: Run Phase 2 gameplay smoke tests
+      - name: Run Phase 1 and Phase 2 gameplay smoke tests
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path phase1 --script res://tests/phase1_smoke.gd 2>&1 | tee /tmp/smoke.log
-          grep -q "PHASE1_SMOKE_OK" /tmp/smoke.log
-          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/smoke.log
+          godot --headless --path phase1 --script res://tests/phase1_smoke.gd 2>&1 | tee /tmp/smoke1.log
+          grep -q "PHASE1_SMOKE_OK" /tmp/smoke1.log
+          godot --headless --path phase1 --script res://tests/phase2_smoke.gd 2>&1 | tee /tmp/smoke2.log
+          grep -q "PHASE2_SMOKE_OK" /tmp/smoke2.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/smoke1.log /tmp/smoke2.log
