@@ -287,7 +287,8 @@ func _accept_honorable() -> void:
                 units.remove_at(i)
             survivors += 1
     battle.set("units", units)
-    battle.set("selected", [])
+    var empty_selection: Array[int] = []
+    battle.set("selected", empty_selection)
     city_loyalty = 65.0
     respect = minf(100.0, respect + 10.0)
     _capture_city()
@@ -305,6 +306,8 @@ func _accept_unconditional() -> void:
         if bool(units[i].enemy):
             units.remove_at(i)
     battle.set("units", units)
+    var empty_selection: Array[int] = []
+    battle.set("selected", empty_selection)
     city_loyalty = 20.0
     authority -= 15.0
     fear = minf(100.0, fear + 15.0)
@@ -381,12 +384,18 @@ func _capture_city() -> void:
     battle.call("_log", "Бухара перешла под контроль игрока. Назначь наместника и удерживай лояльность.")
 
 func _cycle_governor() -> void:
+    if not city_captured:
+        battle.call("_say", "Сначала захвати Бухару, чтобы назначить наместника.")
+        return
     governor_index = (governor_index + 1) % GOVERNORS.size()
     governor_fidelity = 70.0 if governor_index == 0 else (55.0 if governor_index == 1 else 60.0)
     city_loyalty = maxf(0.0, city_loyalty - 10.0)
     battle.call("_say", "Новый наместник: " + GOVERNORS[governor_index])
 
 func _cycle_tax() -> void:
+    if not city_captured:
+        battle.call("_say", "Налоги можно менять только после захвата Бухары.")
+        return
     tax_level = (tax_level + 1) % 3
     battle.call("_say", "Налог изменён: " + ["низкий", "обычный", "высокий"][tax_level])
 
