@@ -358,7 +358,7 @@ func _update_buildings(delta: float) -> void:
                 var replacement_distance := 160.0
                 for candidate_index in range(units.size()):
                     var candidate: Dictionary = units[candidate_index]
-                    if candidate.enemy or candidate.kind != "peasant" or candidate.order != "idle":
+                    if candidate.enemy or bool(candidate.get("neutral", false)) or candidate.kind != "peasant" or candidate.order != "idle":
                         continue
                     var candidate_distance: float = candidate.pos.distance_to(b.pos)
                     if candidate_distance < replacement_distance:
