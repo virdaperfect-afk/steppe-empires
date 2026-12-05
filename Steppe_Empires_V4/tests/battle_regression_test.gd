@@ -247,6 +247,25 @@ func _run_tests() -> void:
     battle.set("units", units)
     battle.call("_remove_dead_units")
 
+    var recruitment_fixture: Array = (battle.get("units") as Array).duplicate(true)
+    for i in range(2, 7):
+        recruitment_fixture[i]["kind"] = "spear"
+    battle.set("units", recruitment_fixture)
+    var adaptive_archer: String = str(battle.call("_choose_enemy_recruit"))
+    if adaptive_archer != "archer":
+        _fail("Enemy AI did not choose archers to counter a spear-heavy player army.")
+        return
+
+    recruitment_fixture = (battle.get("units") as Array).duplicate(true)
+    for i in range(2, 7):
+        recruitment_fixture[i]["kind"] = "archer"
+    battle.set("units", recruitment_fixture)
+    var adaptive_cavalry: String = str(battle.call("_choose_enemy_recruit"))
+    if adaptive_cavalry != "jigit":
+        _fail("Enemy AI did not choose cavalry to counter a ranged-heavy player army.")
+        return
+    battle.set("units", units)
+
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     battle.call("_ai_tick")
     if int(battle.get("resources")["food"]) != player_food_before_ai:
