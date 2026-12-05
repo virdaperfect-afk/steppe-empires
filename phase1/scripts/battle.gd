@@ -1093,7 +1093,7 @@ func _draw() -> void:
     # Юниты.
     for i in range(units.size()):
         var u: Dictionary = units[i]
-        var color := Color("#a63e35") if u.enemy else Color("#286d9c")
+        var color := Color("#858585") if bool(u.get("neutral", false)) else (Color("#a63e35") if u.enemy else Color("#286d9c"))
         var radius := 13.0 if u.kind!="peasant" else 10.0
         draw_circle(u.pos,radius,color)
         draw_circle(u.pos,4,Color("#ead9b8"))
