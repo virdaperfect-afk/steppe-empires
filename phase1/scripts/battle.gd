@@ -35,6 +35,8 @@ var economy_clock := 0.0
 var touch_points: Dictionary = {}
 var pinch_start_distance := 0.0
 var pinch_start_zoom := 0.85
+var pinch_start_midpoint := Vector2.ZERO
+var pinch_world_anchor := Vector2.ZERO
 var touch_start_screen := Vector2.ZERO
 var touch_drag_moved := false
 var touch_selection_mode := false
@@ -904,12 +906,26 @@ func _edge_scroll(delta: float) -> void:
     elif mouse.y > view.y-edge: camera_pos.y += speed * delta
 
 func _clamp_camera() -> void:
+    # Keep the camera inside the world even on unusually wide/tall screens.
     var half := get_viewport_rect().size * 0.5 / camera_zoom
-    camera_pos.x = clampf(camera_pos.x,half.x,WORLD_SIZE.x-half.x)
-    camera_pos.y = clampf(camera_pos.y,half.y,WORLD_SIZE.y-half.y)
+    if half.x * 2.0 >= WORLD_SIZE.x:
+        camera_pos.x = WORLD_SIZE.x * 0.5
+    else:
+        camera_pos.x = clampf(camera_pos.x, half.x, WORLD_SIZE.x - half.x)
+    if half.y * 2.0 >= WORLD_SIZE.y:
+        camera_pos.y = WORLD_SIZE.y * 0.5
+    else:
+        camera_pos.y = clampf(camera_pos.y, half.y, WORLD_SIZE.y - half.y)
 
 func _screen_to_world(p: Vector2) -> Vector2:
     return (p - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
+
+func _set_zoom_at_screen_point(next_zoom: float, screen_point: Vector2) -> void:
+    # Preserve the exact world point under the cursor/finger while zooming.
+    var anchor_world := _screen_to_world(screen_point)
+    camera_zoom = clampf(next_zoom, 0.6, 1.6)
+    camera_pos = anchor_world - (screen_point - get_viewport_rect().size * 0.5) / camera_zoom
+    _clamp_camera()
 
 func _unhandled_input(event: InputEvent) -> void:
     if game_state != "playing":
@@ -947,9 +963,9 @@ func _unhandled_input(event: InputEvent) -> void:
             last_click_time = Time.get_ticks_msec() / 1000.0
             last_click_world = dest
         elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-            camera_zoom = minf(1.6,camera_zoom+0.1)
+            _set_zoom_at_screen_point(camera_zoom + 0.1, event.position)
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-            camera_zoom = maxf(0.6,camera_zoom-0.1)
+            _set_zoom_at_screen_point(camera_zoom - 0.1, event.position)
     elif event is InputEventScreenTouch:
         if event.pressed:
             touch_points[event.index] = event.position
@@ -959,6 +975,8 @@ func _unhandled_input(event: InputEvent) -> void:
                 var points: Array = touch_points.values()
                 pinch_start_distance = points[0].distance_to(points[1])
                 pinch_start_zoom = camera_zoom
+                pinch_start_midpoint = (points[0] + points[1]) * 0.5
+                pinch_world_anchor = _screen_to_world(pinch_start_midpoint)
             elif touch_points.size() == 1:
                 touch_start_screen = event.position
                 touch_drag_moved = false
@@ -984,6 +1002,7 @@ func _unhandled_input(event: InputEvent) -> void:
                         else:
                             _select_rect(tap_world,tap_world,false)
                 pinch_start_distance = 0.0
+                pinch_start_midpoint = Vector2.ZERO
     elif event is InputEventScreenDrag:
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
@@ -991,8 +1010,11 @@ func _unhandled_input(event: InputEvent) -> void:
             var first_touch: Vector2 = points[0]
             var second_touch: Vector2 = points[1]
             var distance: float = first_touch.distance_to(second_touch)
+            var midpoint := (first_touch + second_touch) * 0.5
             if pinch_start_distance > 0:
-                camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
+                camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance, 0.6, 1.6)
+                camera_pos = pinch_world_anchor - (midpoint - get_viewport_rect().size * 0.5) / camera_zoom
+                _clamp_camera()
         elif touch_selection_mode:
             touch_drag_moved = true
             if not drag_selecting:
