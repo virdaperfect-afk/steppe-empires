@@ -45,12 +45,12 @@ func _ready() -> void:
     spacer.custom_minimum_size = Vector2(0, 20)
     content.add_child(spacer)
 
-    _add_menu_button(content, "НАЧАТЬ ИГРУ", func(): get_tree().change_scene_to_file("res://scenes/Battle.tscn"))
+    _add_menu_button(content, "НАЧАТЬ ИГРУ", func(): get_tree().change_scene_to_file("res://scenes/Battle_Phase2.tscn"))
     _add_menu_button(content, "КАК УПРАВЛЯТЬ", _show_help)
     _add_menu_button(content, "ВЫХОД", func(): get_tree().quit())
 
     var footer := Label.new()
-    footer.text = "Одиночная стратегия • Фаза 1 • Windows / Android"
+    footer.text = "Одиночная стратегия • Фаза 2: осады и города • Windows / Android"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 13)
     content.add_child(footer)
