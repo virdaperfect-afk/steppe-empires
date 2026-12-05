@@ -54,6 +54,9 @@ func _run_tests() -> void:
     if float(archer_units[7]["hp"]) >= target_hp_before:
         _fail("Archer projectile failed to damage its target on impact.")
         return
+    archer_units[archer_index]["hp"] = 0.0
+    battle.set("units", archer_units)
+    battle.call("_remove_dead_units")
 
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
