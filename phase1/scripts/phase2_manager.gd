@@ -4,6 +4,7 @@ extends Node
 
 const CITY_TICK := 1.0
 const CITY_CENTER := Vector2(640, 2048)
+const INITIAL_WALL_HP := 9700.0
 const SIEGE_COST := {
     "ram": {"wood": 180, "gold": 40},
     "light_cannon": {"wood": 120, "gold": 180},
@@ -98,6 +99,9 @@ func _ensure_gate() -> void:
 
 func _recruit_siege(kind: String) -> void:
     if not SIEGE_COST.has(kind):
+        return
+    if int(battle.get("population")) >= int(battle.get("population_limit")):
+        battle.call("_say", "Лимит населения достигнут. Построй дом.")
         return
     var resources: Dictionary = battle.get("player_resources")
     var cost: Dictionary = SIEGE_COST[kind]
@@ -226,12 +230,11 @@ func _palace_hp() -> float:
 func _wall_integrity_ratio() -> float:
     var buildings: Array = battle.get("buildings")
     var current := 0.0
-    var maximum := 0.0
     for building in buildings:
         if bool(building.enemy) and str(building.kind) in ["wall", "gate"]:
             current += maxf(0.0, float(building.hp))
-            maximum += float(building.max_hp)
-    return current / maximum if maximum > 0 else 0.0
+    # Destroyed walls are removed from the live building list, so the denominator must remain fixed.
+    return clampf(current / INITIAL_WALL_HP, 0.0, 1.0)
 
 func _start_rebellion() -> void:
     if rebellion_active:
