@@ -1,7 +1,114 @@
 {
-  "peasant": {"name":"Крестьянин","hp":40,"attack":3,"speed":90,"armor":0,"range":36,"cost":[50,0,0],"build_time":8},
-  "spearman": {"name":"Копейщик","hp":90,"attack":10,"speed":80,"armor":2,"range":36,"cost":[60,20,0],"build_time":12},
-  "archer": {"name":"Лучник","hp":55,"attack":4,"speed":85,"armor":0,"range":180,"cost":[50,30,0],"build_time":12},
-  "jigit": {"name":"Кыргызский джигит","hp":90,"attack":12,"speed":150,"armor":1,"range":36,"cost":[70,0,35],"build_time":14},
-  "batyr": {"name":"Тянь-шаньский батыр","hp":130,"attack":22,"speed":120,"armor":3,"range":36,"cost":[100,10,55],"build_time":18}
+  "peasant": {
+    "name": "Крестьянин",
+    "hp": 40,
+    "attack": 3,
+    "speed": 90,
+    "armor": 0,
+    "range": 36,
+    "cost": [
+      50,
+      0,
+      0
+    ],
+    "build_time": 8
+  },
+  "spearman": {
+    "name": "Копейщик",
+    "hp": 90,
+    "attack": 10,
+    "speed": 80,
+    "armor": 2,
+    "range": 36,
+    "cost": [
+      60,
+      20,
+      0
+    ],
+    "build_time": 12
+  },
+  "archer": {
+    "name": "Лучник",
+    "hp": 55,
+    "attack": 4,
+    "speed": 85,
+    "armor": 0,
+    "range": 180,
+    "cost": [
+      50,
+      30,
+      0
+    ],
+    "build_time": 12
+  },
+  "jigit": {
+    "name": "Кыргызский джигит",
+    "hp": 90,
+    "attack": 12,
+    "speed": 150,
+    "armor": 1,
+    "range": 36,
+    "cost": [
+      70,
+      0,
+      35
+    ],
+    "build_time": 14
+  },
+  "batyr": {
+    "name": "Тянь-шаньский батыр",
+    "hp": 130,
+    "attack": 22,
+    "speed": 120,
+    "armor": 3,
+    "range": 36,
+    "cost": [
+      100,
+      10,
+      55
+    ],
+    "build_time": 18
+  },
+  "ram": {
+    "name": "Таран",
+    "hp": 200,
+    "attack": 1,
+    "speed": 40,
+    "armor": 2,
+    "range": 36,
+    "cost": [
+      0,
+      180,
+      40
+    ],
+    "build_time": 35
+  },
+  "light_cannon": {
+    "name": "Лёгкая пушка",
+    "hp": 150,
+    "attack": 30,
+    "speed": 40,
+    "armor": 1,
+    "range": 320,
+    "cost": [
+      0,
+      120,
+      180
+    ],
+    "build_time": 45
+  },
+  "heavy_cannon": {
+    "name": "Тяжёлая пушка",
+    "hp": 220,
+    "attack": 25,
+    "speed": 30,
+    "armor": 2,
+    "range": 300,
+    "cost": [
+      0,
+      220,
+      320
+    ],
+    "build_time": 60
+  }
 }
