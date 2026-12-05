@@ -653,8 +653,8 @@ func _ai_tick() -> void:
     for unit in units:
         if unit["enemy"] and float(unit["hp"]) > 0.0:
             enemy_army += 1
-            if unit["order"] == "idle" and unit["pos"].distance_to(START_POSITION) > 60.0:
-                unit["target"] = START_POSITION
+            if unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), units.find(unit))
                 unit["order"] = "attack_move"
 
     if enemy_army < 8:
@@ -666,6 +666,19 @@ func _ai_tick() -> void:
             enemy_resources["wood"] -= cost[1]
             enemy_resources["gold"] -= cost[2]
             _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+
+
+func _enemy_formation_target(kind: String, unit_index: int) -> Vector2:
+    if _is_cavalry(kind):
+        var flank_side: float = -1.0 if unit_index % 2 == 0 else 1.0
+        return _world_clamp(START_POSITION + Vector2(150.0, flank_side * 230.0))
+    if kind == "archer":
+        var archer_lane: float = float((unit_index % 3) - 1) * 65.0
+        return _world_clamp(START_POSITION + Vector2(250.0, archer_lane))
+    if kind == "spear":
+        var spear_lane: float = (float(unit_index % 4) - 1.5) * 55.0
+        return _world_clamp(START_POSITION + Vector2(55.0, spear_lane))
+    return _world_clamp(START_POSITION + Vector2(135.0, 0.0))
 
 
 func _choose_enemy_recruit() -> String:
