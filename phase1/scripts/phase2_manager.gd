@@ -115,32 +115,42 @@ func _siege_name(kind: String) -> String:
         "heavy_cannon": return "Тяжёлая пушка"
     return kind
 
+func _nearest_live_enemy_building(unit: Dictionary, buildings: Array) -> int:
+    var target_index := -1
+    var best := INF
+    for i in range(buildings.size()):
+        var target: Dictionary = buildings[i]
+        if not bool(target.enemy) or float(target.hp) <= 0.0:
+            continue
+        var distance: float = unit.pos.distance_to(target.pos)
+        if distance < best:
+            best = distance
+            target_index = i
+    return target_index
+
 func _update_siege(delta: float) -> void:
     var units: Array = battle.get("units")
     var buildings: Array = battle.get("buildings")
     for unit in units:
         if bool(unit.enemy) or str(unit.kind) not in ["ram", "light_cannon", "heavy_cannon"]:
             continue
-        var target_index := -1
+        var target_index := _nearest_live_enemy_building(unit, buildings)
         var best := INF
-        for i in range(buildings.size()):
-            var target: Dictionary = buildings[i]
-            if not bool(target.enemy):
-                continue
-            var distance: float = unit.pos.distance_to(target.pos)
-            if distance < best:
-                best = distance
-                target_index = i
+        if target_index >= 0:
+            best = unit.pos.distance_to(buildings[target_index].pos)
         if target_index < 0:
             continue
         var reach := 80.0 if unit.kind == "ram" else 320.0
         if best > reach:
-            if str(unit.order) != "attack_move":
+            var target_id := int(buildings[target_index].id)
+            if str(unit.order) != "attack_move" or int(unit.get("siege_target_id", -1)) != target_id:
                 unit.order = "attack_move"
+                unit.siege_target_id = target_id
                 var approach: Vector2 = buildings[target_index].pos + (unit.pos - buildings[target_index].pos).normalized() * 80.0
                 unit.target = approach
                 battle.call("_set_unit_path", unit, approach)
             continue
+        unit.siege_target_id = int(buildings[target_index].id)
         var cd := float(siege_cooldowns.get(int(unit.id), 0.0))
         cd -= delta
         if cd <= 0.0:
