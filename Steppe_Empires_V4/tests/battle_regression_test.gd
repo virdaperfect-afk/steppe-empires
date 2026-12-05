@@ -39,6 +39,19 @@ func _run_tests() -> void:
     if initial_selection.size() != 1:
         _fail("Tap selection did not select the starting jigit.")
         return
+
+    # An active move order must treat a friendly unit's position as a destination,
+    # not silently replace the current selection.
+    battle.call("_action", "move")
+    battle.call("_handle_tap", Vector2(680, 820))
+    var move_units: Array = battle.get("units")
+    if str(move_units[0]["order"]) != "move":
+        _fail("Move order on a friendly unit position was interpreted as selection.")
+        return
+    if battle.get("selected").size() != 1:
+        _fail("Move order on a friendly unit position changed the selection.")
+        return
+
     battle.call("_action", "attack_move")
     battle.call("_issue_order_at", Vector2(900, 900))
     var units: Array = battle.get("units")

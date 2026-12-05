@@ -27,6 +27,7 @@ var touch_active := false
 var touch_moved := false
 
 var pending_order := "move"
+var order_mode_active := false
 var game_over := false
 
 var hud: CanvasLayer
@@ -191,6 +192,7 @@ func _action(action: String) -> void:
         _set_status("Сначала выбери один или несколько своих отрядов.")
         return
     if action == "stop":
+        order_mode_active = false
         for index in selected:
             if index >= 0 and index < units.size():
                 units[index]["order"] = "idle"
@@ -199,6 +201,7 @@ func _action(action: String) -> void:
         _set_status("Отряды остановлены.")
     else:
         pending_order = action
+        order_mode_active = true
         if action == "attack_move":
             _set_status("Режим атаки-марша: нажми на точку карты.")
         elif action == "gather":
@@ -233,6 +236,8 @@ func _issue_order_at(world_position: Vector2) -> void:
             _set_status("Ресурсы добывают только крестьяне. Выбери крестьян.")
         else:
             _set_status("Крестьяне отправлены добывать: " + _resource_name(str(resource_nodes[node_index]["type"])))
+        if assigned > 0:
+            order_mode_active = false
         _refresh_hud()
         queue_redraw()
         return
@@ -245,12 +250,18 @@ func _issue_order_at(world_position: Vector2) -> void:
         var offset := Vector2(cos(angle), sin(angle)) * (18.0 + float(slot % 3) * 8.0)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
+    order_mode_active = false
     _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
     _refresh_hud()
     queue_redraw()
 
 
 func _handle_tap(world_position: Vector2) -> void:
+    # While an order mode is active, taps on friendly units are valid destinations too.
+    if order_mode_active and not selected.is_empty():
+        _issue_order_at(world_position)
+        return
+
     var nearest := -1
     var nearest_distance := 46.0
     for i in range(units.size()):
