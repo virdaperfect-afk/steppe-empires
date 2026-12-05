@@ -113,3 +113,5 @@ jobs:
             android-export.log
           if-no-files-found: ignore
           retention-days: 14
+
+# Public repository CI: build Android APK on GitHub-hosted runners.
