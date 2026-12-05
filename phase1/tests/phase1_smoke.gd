@@ -105,7 +105,8 @@ func _run_smoke() -> void:
         return
 
     # Exhausted reinforcement reserves must stop enemy respawns.
-    battle.set("units", [])
+    var empty_units: Array[Dictionary] = []
+    battle.set("units", empty_units)
     battle.set("enemy_reinforcements_remaining", 0)
     battle.call("_ai_tick")
     if (battle.get("units") as Array).size() != 0:
