@@ -180,7 +180,8 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "gather_node": -1,
         "gather_timer": 0.0,
         "charge_meter": 0.0,
-        "charge_cooldown": 0.0
+        "charge_cooldown": 0.0,
+        "reserve": false
     })
     if not enemy:
         population += 1
@@ -699,12 +700,20 @@ func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
 
 func _ai_tick() -> void:
     var enemy_army := 0
-    for unit in units:
-        if unit["enemy"] and float(unit["hp"]) > 0.0:
-            enemy_army += 1
-            if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
-                unit["target"] = _enemy_formation_target(str(unit["kind"]), units.find(unit))
-                unit["order"] = "attack_move"
+    var enemy_frontline := _enemy_frontline_count()
+    for unit_index in range(units.size()):
+        var unit: Dictionary = units[unit_index]
+        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+            continue
+        enemy_army += 1
+        if bool(unit.get("reserve", false)):
+            if enemy_frontline >= _enemy_reserve_deploy_threshold():
+                continue
+            unit["reserve"] = false
+        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
+            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+            unit["order"] = "attack_move"
+        units[unit_index] = unit
 
     if enemy_army < 8:
         var recruit_kind := _choose_enemy_recruit()
@@ -715,6 +724,20 @@ func _ai_tick() -> void:
             enemy_resources["wood"] -= cost[1]
             enemy_resources["gold"] -= cost[2]
             _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+            if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
+                units[units.size() - 1]["reserve"] = true
+
+
+func _enemy_frontline_count() -> int:
+    var count := 0
+    for unit in units:
+        if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
+            count += 1
+    return count
+
+
+func _enemy_reserve_deploy_threshold() -> int:
+    return 2
 
 
 func _enemy_formation_target(kind: String, unit_index: int) -> Vector2:
