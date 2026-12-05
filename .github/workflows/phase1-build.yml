@@ -9,6 +9,10 @@ on:
       - "phase1/**"
       - ".github/workflows/phase1-build.yml"
 
+concurrency:
+  group: phase1-build
+  cancel-in-progress: true
+
 jobs:
   export:
     runs-on: ubuntu-latest
