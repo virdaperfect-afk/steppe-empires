@@ -287,14 +287,18 @@ func _ai_tick() -> void:
 
 func _remove_dead_units() -> void:
     var kept: Array[Dictionary] = []
-    for unit in units:
+    var remapped_selection: Array[int] = []
+    for old_index in range(units.size()):
+        var unit: Dictionary = units[old_index]
         if unit.hp > 0.0:
+            if selected.has(old_index):
+                remapped_selection.append(kept.size())
             kept.append(unit)
     units = kept
-    selected.clear()
+    selected = remapped_selection
     population = 0
-    for i in range(units.size()):
-        if not units[i].enemy:
+    for unit in units:
+        if not unit.enemy:
             population += 1
 
 func _check_end() -> void:
