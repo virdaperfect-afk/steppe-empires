@@ -141,7 +141,7 @@ func _run_tests() -> void:
         return
     combat_world.queue_free()
 
-    print("PASS: 3D world, navigation, formations, combat, projectiles, cavalry modifiers, and headless visual guards.")
+    print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, movement, combat visuals, projectiles, cavalry modifiers, and headless visual guards.")
     quit(0)
 
 
