@@ -230,12 +230,13 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.set_meta("move_target", position)
     unit.set_meta("max_health", 100.0)
     unit.set_meta("health", 100.0)
-    unit.set_meta("armor", 3.0 if kind == "spear" else 1.0)
-    unit.set_meta("attack_damage", 12.0 if kind == "spear" else 18.0)
-    unit.set_meta("attack_cooldown", 1.0 if kind == "spear" else 1.4)
+    unit.set_meta("armor", 3.0 if kind == "spear" else (2.0 if kind == "cavalry" else 1.0))
+    unit.set_meta("attack_damage", 12.0 if kind == "spear" else (24.0 if kind == "cavalry" else 18.0))
+    unit.set_meta("attack_cooldown", 1.0 if kind == "spear" else (1.2 if kind == "cavalry" else 1.4))
     unit.set_meta("attack_timer", 0.0)
-    unit.set_meta("attack_range", MELEE_RANGE if kind == "spear" else COMBAT_DETECTION_RANGE)
+    unit.set_meta("attack_range", 2.2 if kind == "cavalry" else (MELEE_RANGE if kind == "spear" else COMBAT_DETECTION_RANGE))
     unit.set_meta("attack_target", false)
+    unit.set_meta("hit_flash_timer", 0.0)
 
     if not headless_test_mode:
         var material := StandardMaterial3D.new()
@@ -274,6 +275,7 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
         selection_ring.visible = false
         selection_ring.name = "SelectionRing"
         unit.add_child(selection_ring)
+        _build_unit_combat_visuals(unit)
 
     unit.position = _clamp_world(position)
     add_child(unit)
@@ -291,7 +293,8 @@ func _process(delta: float) -> void:
             continue
         var waypoint: Vector3 = path[path_index]
         var flat_waypoint := Vector3(waypoint.x, unit.position.y, waypoint.z)
-        unit.position = unit.position.move_toward(flat_waypoint, UNIT_MOVE_SPEED * delta)
+        var movement_speed := UNIT_MOVE_SPEED * (1.3 if String(unit.get_meta("kind", "")) == "cavalry" else 1.0)
+        unit.position = unit.position.move_toward(flat_waypoint, movement_speed * delta)
         if Vector2(unit.position.x - waypoint.x, unit.position.z - waypoint.z).length() < 0.24:
             unit.position = flat_waypoint
             path_index += 1
@@ -300,6 +303,7 @@ func _process(delta: float) -> void:
                 unit.set_meta("moving", false)
     _process_combat(delta)
     _process_projectiles(delta)
+    _update_unit_visuals(delta)
     _resolve_unit_collisions()
 
 
@@ -451,6 +455,104 @@ func _issue_move(destination: Vector3) -> void:
 
 
 
+func _build_unit_combat_visuals(unit: Node3D) -> void:
+    var bar := Node3D.new()
+    bar.name = "HealthBar"
+    bar.position = Vector3(0.0, 2.65, 0.0)
+    unit.add_child(bar)
+
+    var background := MeshInstance3D.new()
+    var background_mesh := BoxMesh.new()
+    background_mesh.size = Vector3(1.45, 0.13, 0.07)
+    background.mesh = background_mesh
+    var background_material := StandardMaterial3D.new()
+    background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    background_material.albedo_color = Color(0.12, 0.08, 0.07, 0.9)
+    background.material_override = background_material
+    bar.add_child(background)
+
+    var fill := MeshInstance3D.new()
+    fill.name = "Fill"
+    var fill_mesh := BoxMesh.new()
+    fill_mesh.size = Vector3(1.35, 0.085, 0.085)
+    fill.mesh = fill_mesh
+    var fill_material := StandardMaterial3D.new()
+    fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    fill_material.albedo_color = Color("#58c96b")
+    fill.material_override = fill_material
+    fill.position.z = -0.055
+    bar.add_child(fill)
+    _update_health_bar(unit)
+
+
+func _update_health_bar(unit: Node3D) -> void:
+    if headless_test_mode or not is_instance_valid(unit):
+        return
+    var bar := unit.get_node_or_null("HealthBar") as Node3D
+    if not is_instance_valid(bar):
+        return
+    var fill := bar.get_node_or_null("Fill") as MeshInstance3D
+    if not is_instance_valid(fill):
+        return
+    var maximum := maxf(1.0, float(unit.get_meta("max_health", 100.0)))
+    var fraction := clampf(float(unit.get_meta("health", maximum)) / maximum, 0.0, 1.0)
+    fill.scale.x = maxf(0.001, fraction)
+    fill.position.x = -0.675 + 0.675 * fraction
+    var material := fill.material_override as StandardMaterial3D
+    if fraction <= 0.3:
+        material.albedo_color = Color("#df5148")
+    elif fraction <= 0.6:
+        material.albedo_color = Color("#e6b94c")
+    else:
+        material.albedo_color = Color("#58c96b")
+
+
+func _create_arrow_visual() -> Node3D:
+    var arrow := Node3D.new()
+    arrow.name = "ArrowProjectile"
+    var shaft := MeshInstance3D.new()
+    var shaft_mesh := CylinderMesh.new()
+    shaft_mesh.top_radius = 0.035
+    shaft_mesh.bottom_radius = 0.035
+    shaft_mesh.height = 0.62
+    shaft.mesh = shaft_mesh
+    var material := StandardMaterial3D.new()
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.albedo_color = Color("#e9d39a")
+    material.emission_enabled = true
+    material.emission = Color("#8d7040")
+    shaft.material_override = material
+    arrow.add_child(shaft)
+    var tip := MeshInstance3D.new()
+    var tip_mesh := SphereMesh.new()
+    tip_mesh.radius = 0.09
+    tip_mesh.height = 0.18
+    tip.mesh = tip_mesh
+    tip.position.y = -0.34
+    tip.material_override = material
+    arrow.add_child(tip)
+    return arrow
+
+
+func _update_unit_visuals(delta: float) -> void:
+    if headless_test_mode:
+        return
+    for unit in units:
+        if not is_instance_valid(unit):
+            continue
+        var flash := maxf(0.0, float(unit.get_meta("hit_flash_timer", 0.0)) - delta)
+        unit.set_meta("hit_flash_timer", flash)
+        var body := unit.get_node_or_null("MeshInstance3D") as MeshInstance3D
+        if is_instance_valid(body):
+            var material := body.material_override as StandardMaterial3D
+            if is_instance_valid(material):
+                if flash > 0.0:
+                    material.albedo_color = Color("#fff1cf")
+                else:
+                    material.albedo_color = Color("#a94d43") if bool(unit.get_meta("enemy", false)) else Color("#397fa9")
+        _update_health_bar(unit)
+
+
 func _process_combat(delta: float) -> void:
     for unit in units:
         if not is_instance_valid(unit):
@@ -504,6 +606,8 @@ func _apply_damage(target: Node3D, raw_damage: float) -> void:
     var damage := maxf(1.0, raw_damage - armor)
     var health := maxf(0.0, float(target.get_meta("health", 0.0)) - damage)
     target.set_meta("health", health)
+    target.set_meta("hit_flash_timer", 0.16)
+    _update_health_bar(target)
     if health <= 0.0:
         _remove_combat_unit(target)
 
@@ -511,12 +615,18 @@ func _apply_damage(target: Node3D, raw_damage: float) -> void:
 func _fire_projectile(attacker: Node3D, target: Node3D) -> void:
     if not is_instance_valid(target):
         return
+    var projectile_visual: Node3D
+    if not headless_test_mode:
+        projectile_visual = _create_arrow_visual()
+        add_child(projectile_visual)
+        projectile_visual.global_position = attacker.global_position + Vector3.UP * 1.5
     projectiles.append({
         "id": next_projectile_id,
         "position": attacker.position + Vector3.UP * 1.5,
         "target": target,
         "damage": float(attacker.get_meta("attack_damage", 18.0)),
-        "speed": PROJECTILE_SPEED
+        "speed": PROJECTILE_SPEED,
+        "visual": projectile_visual
     })
     next_projectile_id += 1
 
@@ -525,13 +635,23 @@ func _process_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
     for projectile in projectiles:
         var target = projectile.get("target", null)
+        var visual = projectile.get("visual", null)
         if not is_instance_valid(target):
+            if is_instance_valid(visual):
+                visual.queue_free()
             continue
         var projectile_position: Vector3 = projectile.get("position", Vector3.ZERO)
         var destination: Vector3 = target.position + Vector3.UP * 1.0
         var next_position := projectile_position.move_toward(destination, float(projectile.get("speed", PROJECTILE_SPEED)) * delta)
+        if is_instance_valid(visual):
+            visual.global_position = next_position
+            var travel_direction := destination - next_position
+            if travel_direction.length_squared() > 0.001:
+                visual.quaternion = Quaternion(Vector3.UP, travel_direction.normalized())
         if next_position.distance_to(destination) <= 0.35:
             _apply_damage(target, float(projectile.get("damage", 18.0)))
+            if is_instance_valid(visual):
+                visual.queue_free()
         else:
             projectile["position"] = next_position
             remaining.append(projectile)
