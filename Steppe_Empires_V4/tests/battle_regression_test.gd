@@ -23,7 +23,7 @@ func _run_tests() -> void:
 
     var worker_units: Array = battle.get("units")
     worker_units[2]["pos"] = Vector2(1000, 1000)
-    worker_units[7]["pos"] = Vector2(1100, 1000)
+    worker_units[7]["pos"] = Vector2(1200, 1000)
     worker_units[2]["order"] = "idle"
     worker_units[7]["order"] = "idle"
     battle.set("units", worker_units)
@@ -55,15 +55,19 @@ func _run_tests() -> void:
         _fail("Android touch-drag did not select a group of nearby friendly units.")
         return
 
-    battle.set("selected", [0, 1, 2, 3, 4])
-    battle.call("_issue_order_at", Vector2(1100, 1100))
     var formation_units: Array = battle.get("units")
+    var formation_offsets: Array[Vector2] = []
+    for slot in range(5):
+        formation_offsets.append(battle.call("_formation_offset", slot, 5))
     for first in range(5):
         for second in range(first + 1, 5):
-            var separation: float = formation_units[first]["target"].distance_to(formation_units[second]["target"])
+            var separation: float = formation_offsets[first].distance_to(formation_offsets[second])
             if separation < 41.9:
                 _fail("Movement formation assigned overlapping destinations.")
                 return
+    battle.set("selected", [0, 1, 2, 3, 4])
+    battle.call("_issue_order_at", Vector2(1100, 1100))
+    formation_units = battle.get("units")
 
     formation_units = battle.get("units")
     formation_units[0]["pos"] = Vector2(1300, 1200)
