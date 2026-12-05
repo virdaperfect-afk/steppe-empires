@@ -28,6 +28,22 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # AI must preserve route progress when its strategic destination is unchanged.
+    var original_player_position: Vector2 = units[0].pos
+    units[0].pos = Vector2(640, 2048)
+    battle.call("_ai_tick")
+    if units[8].path.size() < 2:
+        push_error("Smoke test: enemy AI failed to create an approach path")
+        quit(1)
+        return
+    units[8].path_index = 1
+    battle.call("_ai_tick")
+    if int(units[8].path_index) != 1:
+        push_error("Smoke test: enemy AI reset path progress without a target change")
+        quit(1)
+        return
+    units[0].pos = original_player_position
+
     battle.call("_select_army")
     var selected: Array = battle.get("selected")
     if selected.size() != 2:
