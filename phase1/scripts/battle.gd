@@ -594,7 +594,6 @@ func _place_building(position: Vector2) -> void:
         if b.pos.distance_to(position) < 90:
             _say("Место занято.")
             return
-    _pay(cost)
     var builder_index := -1
     for idx in selected:
         if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
@@ -612,6 +611,7 @@ func _place_building(position: Vector2) -> void:
     if builder_index < 0:
         _say("Для строительства нужен крестьянин.")
         return
+    _pay(cost)
     var hp := _building_hp(build_mode)
     var building_id := _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
     units[builder_index].order = "build"
