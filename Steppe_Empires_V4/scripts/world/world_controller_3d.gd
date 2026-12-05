@@ -14,6 +14,7 @@ const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0,
 
 var camera: Camera3D
 var economy: Node
+var building_manager: Node
 var worker_visual: Node3D
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
@@ -39,6 +40,7 @@ func _ready() -> void:
     _build_navigation_grid()
     _build_camera()
     _build_economy()
+    _build_construction()
     _build_economy_visuals()
     _build_hud()
     economy.connect("stockpile_changed", func(_stockpile: Dictionary) -> void: _refresh_selection_label())
@@ -183,6 +185,56 @@ func _build_economy() -> void:
     economy.call("register_resource_node", "stone_east", "stone", 250.0, Vector2(28.0, -20.0))
     economy.call("add_worker", "settler_1", Vector2(-24.0, -8.0), 12.0, 1.5, 3.5)
     economy.call("assign_worker", "settler_1", "wood_west")
+
+
+func _build_construction() -> void:
+    var manager_script: Script = load("res://scripts/buildings/building_manager.gd")
+    building_manager = manager_script.new()
+    building_manager.name = "BuildingManager"
+    add_child(building_manager)
+    building_manager.call("configure", economy)
+    building_manager.call("start_construction", "starting_house", "house", Vector2(-18.0, 5.0))
+    building_manager.connect("construction_changed", func(_building_id: String, _status: String) -> void: _refresh_selection_label())
+    _build_house_construction_visual()
+
+
+func _build_house_construction_visual() -> void:
+    if headless_test_mode:
+        return
+    var site := Node3D.new()
+    site.name = "HouseConstructionSite"
+    site.position = Vector3(-18.0, 0.0, 5.0)
+    add_child(site)
+
+    var wood_material := StandardMaterial3D.new()
+    wood_material.albedo_color = Color("#80502f")
+    wood_material.roughness = 0.9
+    for corner in [Vector3(-1.8, 0.8, -1.4), Vector3(1.8, 0.8, -1.4), Vector3(-1.8, 0.8, 1.4), Vector3(1.8, 0.8, 1.4)]:
+        var post := MeshInstance3D.new()
+        var post_mesh := BoxMesh.new()
+        post_mesh.size = Vector3(0.18, 1.6, 0.18)
+        post.mesh = post_mesh
+        post.position = corner
+        post.material_override = wood_material
+        site.add_child(post)
+
+    var beam := MeshInstance3D.new()
+    var beam_mesh := BoxMesh.new()
+    beam_mesh.size = Vector3(3.8, 0.16, 0.16)
+    beam.mesh = beam_mesh
+    beam.position = Vector3(0.0, 1.55, -1.4)
+    beam.material_override = wood_material
+    site.add_child(beam)
+
+    var foundation := MeshInstance3D.new()
+    var foundation_mesh := BoxMesh.new()
+    foundation_mesh.size = Vector3(4.0, 0.22, 3.2)
+    foundation.mesh = foundation_mesh
+    foundation.position.y = 0.11
+    var stone_material := StandardMaterial3D.new()
+    stone_material.albedo_color = Color("#85877e")
+    foundation.material_override = stone_material
+    site.add_child(foundation)
 
 
 func _build_economy_visuals() -> void:
@@ -416,6 +468,8 @@ func _process(delta: float) -> void:
     if is_instance_valid(economy):
         economy.call("advance_simulation", delta)
     _update_economy_visuals()
+    if is_instance_valid(building_manager):
+        building_manager.call("advance_simulation", delta)
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
