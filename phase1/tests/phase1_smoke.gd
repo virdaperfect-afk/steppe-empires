@@ -137,6 +137,18 @@ func _run_smoke() -> void:
         quit(1)
         return
 
+    # Surrendered neutral troops must not consume the player's population cap.
+    var neutral_test_units: Array[Dictionary] = [
+        {"id": 920, "enemy": false, "neutral": false, "hp": 100.0, "pos": Vector2.ZERO, "morale": 100.0},
+        {"id": 921, "enemy": false, "neutral": true, "hp": 100.0, "pos": Vector2(10, 0), "morale": 100.0}
+    ]
+    battle.set("units", neutral_test_units)
+    battle.call("_remove_dead_units")
+    if int(battle.get("population")) != 1:
+        push_error("Smoke test: neutral surrendered troops counted against player population")
+        quit(1)
+        return
+
     # Research cannot be started in an unfinished forge.
     var resources_before: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
     battle.call("_add_building", "forge", Vector2(3600, 2400), false, 550.0, 0.2)
