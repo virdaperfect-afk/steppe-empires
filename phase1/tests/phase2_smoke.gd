@@ -39,6 +39,15 @@ func _run() -> void:
         push_error("Phase 2 smoke: Bukhara should not capitulate at full strength")
         quit(1)
         return
+    var fake_siege: Dictionary = {"pos": Vector2.ZERO}
+    var fake_buildings: Array = [
+        {"id": 1, "enemy": true, "hp": 0.0, "pos": Vector2(10, 0)},
+        {"id": 2, "enemy": true, "hp": 100.0, "pos": Vector2(20, 0)}
+    ]
+    if int(manager.call("_nearest_live_enemy_building", fake_siege, fake_buildings)) != 1:
+        push_error("Phase 2 smoke: siege did not skip destroyed building")
+        quit(1)
+        return
     var initial_units: int = (battle.get("units") as Array).size()
     manager.call("_recruit_siege", "ram")
     if (battle.get("units") as Array).size() != initial_units + 1:
