@@ -181,5 +181,41 @@ func _run() -> void:
         quit(1)
         return
 
-    print("PHASE2_SMOKE_OK: siege, surrender, capture, one-time plunder, finite reinforcements and consolidation victory")
+    # Destroying the palace by siege must also neutralize and evacuate remaining civilians.
+    var siege_battle = packed.instantiate()
+    root.add_child(siege_battle)
+    await process_frame
+    var siege_manager = siege_battle.get_node_or_null("Phase2Manager")
+    if siege_manager == null:
+        push_error("Phase 2 smoke: second siege manager missing")
+        quit(1)
+        return
+    siege_battle.call("_spawn_unit", "peasant", Vector2(640, 2048), true)
+    var siege_units: Array = siege_battle.get("units")
+    var civilian_id := -1
+    for unit in siege_units:
+        if bool(unit.enemy) and str(unit.kind) == "peasant":
+            civilian_id = int(unit.id)
+        elif bool(unit.enemy):
+            unit.hp = 0.0
+    siege_battle.call("_remove_dead_units")
+    var siege_buildings: Array = siege_battle.get("buildings")
+    for building in siege_buildings:
+        if bool(building.enemy) and str(building.kind) == "palace":
+            building.hp = 0.0
+    siege_manager.call("_update_city")
+    if not bool(siege_manager.get("city_captured")):
+        push_error("Phase 2 smoke: destroyed palace with no garrison did not capture city")
+        quit(1)
+        return
+    var civilians_neutralized := false
+    for unit in siege_battle.get("units"):
+        if int(unit.id) == civilian_id:
+            civilians_neutralized = not bool(unit.enemy) and bool(unit.get("neutral", false))
+    if not civilians_neutralized:
+        push_error("Phase 2 smoke: siege capture left hostile civilians in the city")
+        quit(1)
+        return
+
+    print("PHASE2_SMOKE_OK: siege, surrender, capture, civilian evacuation, one-time plunder, finite reinforcements and consolidation victory")
     quit(0)
