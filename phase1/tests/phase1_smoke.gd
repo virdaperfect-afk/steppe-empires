@@ -167,6 +167,13 @@ func _run_smoke() -> void:
         push_error("Smoke test: neutral surrendered troops counted against player population")
         quit(1)
         return
+    var groups: Dictionary = battle.get("control_groups")
+    groups[1] = [920, 921]
+    battle.call("_select_group", 1)
+    if (battle.get("selected") as Array).size() != 1:
+        push_error("Smoke test: control group selected a neutral surrendered unit")
+        quit(1)
+        return
 
     # Research cannot be started in an unfinished forge.
     var resources_before: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
