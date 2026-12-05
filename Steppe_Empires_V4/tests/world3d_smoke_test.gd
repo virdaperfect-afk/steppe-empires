@@ -105,6 +105,12 @@ func _run_tests() -> void:
     if is_equal_approx(before_health - damaged_health, 12.0):
         _fail("Armor did not reduce incoming melee damage.")
         return
+    melee_attacker.set_meta("moving", true)
+    melee_attacker.set_meta("move_path", [Vector3(0.0, 0.0, 0.0)])
+    combat_world.call("_process_combat", 0.1)
+    if bool(melee_attacker.get_meta("moving", false)) or not (melee_attacker.get_meta("move_path", []) as Array).is_empty():
+        _fail("Melee unit did not stop its approach order after reaching attack range.")
+        return
     var archer: Node3D = combat_world.call("_spawn_unit", "archer", Vector3(0.0, 0.0, 12.0), false)
     var arrow_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(0.0, 0.0, 17.0), true)
     var arrow_health := float(arrow_target.get_meta("health"))
