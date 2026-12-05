@@ -7,6 +7,7 @@ on:
     branches: [main, "automation/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
+      - "Steppe_Empires_V4/**"
       - ".github/workflows/godot-cloud-validation.yml"
 
 permissions:
@@ -41,9 +42,13 @@ jobs:
             echo "ERROR: expected project archive not found: $ARCHIVE"
             exit 2
           fi
-          unzip -q "$ARCHIVE" -d extracted
-          find extracted -maxdepth 7 -type f | sort > logs/file-list.txt
-          PROJECT="$(find extracted -name project.godot -print -quit)"
+          if [ -f "Steppe_Empires_V4/project.godot" ]; then
+            PROJECT="Steppe_Empires_V4/project.godot"
+          else
+            unzip -q "$ARCHIVE" -d extracted
+            PROJECT="$(find extracted -name project.godot -print -quit)"
+          fi
+          find "$(dirname "$PROJECT")" -maxdepth 7 -type f | sort > logs/file-list.txt
           if [ -z "$PROJECT" ]; then
             echo "ERROR: project.godot not found in archive"
             exit 2
