@@ -102,7 +102,27 @@ func _run() -> void:
         quit(1)
         return
 
-    manager.set("city_captured", true)
+    # Trigger an actual honorable surrender and verify that city civilians are neutralized too.
+    battle.call("_spawn_unit", "peasant", Vector2(640, 2048), true)
+    var surrender_peasant_id := -1
+    for unit in battle.get("units"):
+        if bool(unit.enemy) and str(unit.kind) == "peasant":
+            surrender_peasant_id = int(unit.id)
+    manager.set("city_food", 0.0)
+    manager.call("_accept_honorable")
+    if not bool(manager.get("city_captured")) or int(manager.call("_enemy_garrison_count")) != 0:
+        push_error("Phase 2 smoke: honorable surrender did not capture the city and disarm the garrison")
+        quit(1)
+        return
+    var neutral_peasant_found := false
+    for unit in battle.get("units"):
+        if int(unit.id) == surrender_peasant_id:
+            neutral_peasant_found = not bool(unit.enemy) and bool(unit.get("neutral", false))
+    if not neutral_peasant_found:
+        push_error("Phase 2 smoke: surrendered city peasants remained hostile")
+        quit(1)
+        return
+
     var before_loyalty := float(manager.get("city_loyalty"))
     manager.call("_cycle_governor")
     if float(manager.get("city_loyalty")) >= before_loyalty:
@@ -111,7 +131,6 @@ func _run() -> void:
         return
 
     # Surrender actions must not be repeatable after the city is captured.
-    manager.set("city_captured", true)
     var units_before_actions: int = (battle.get("units") as Array).size()
     manager.call("_accept_unconditional")
     if (battle.get("units") as Array).size() != units_before_actions:
