@@ -419,11 +419,6 @@ func _process(delta: float) -> void:
         ai_timer = 0.0
         _ai_tick()
 
-    for projectile in projectiles:
-        var arrow_position: Vector2 = projectile["pos"]
-        draw_line(arrow_position - Vector2(5, 0), arrow_position + Vector2(5, 0), Color("#4b2d19"), 2.5)
-        draw_circle(arrow_position + Vector2(5, 0), 2.0, Color("#d8c49b"))
-
     for i in range(units.size()):
         var unit: Dictionary = units[i]
         if unit["hp"] <= 0:
@@ -671,6 +666,11 @@ func _draw() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(1740, 540), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
     draw_rect(Rect2(Vector2(1785, 675), Vector2(110, 90)), Color("#d6b36a"), true)
     draw_string(ThemeDB.fallback_font, Vector2(1790, 720), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
+
+    for projectile in projectiles:
+        var arrow_position: Vector2 = projectile["pos"]
+        draw_line(arrow_position - Vector2(5, 0), arrow_position + Vector2(5, 0), Color("#4b2d19"), 2.5)
+        draw_circle(arrow_position + Vector2(5, 0), 2.0, Color("#d8c49b"))
 
     for node in resource_nodes:
         var node_color: Color = Color("#d9c34d") if node["type"] == "gold" else (Color("#5c9b4e") if node["type"] == "wood" else Color("#d69b45"))
