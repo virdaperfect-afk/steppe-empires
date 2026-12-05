@@ -238,6 +238,36 @@ func _run_tests() -> void:
     if Vector2(flank_fixture[7]["target"]).distance_to(Vector2(1510, 1010)) > 1.0 or str(flank_fixture[7]["order"]) != "attack_move":
         _fail("Enemy cavalry did not receive an interception order against the flank breach.")
         return
+    var flank_fixture: Array = reserve_original_units.duplicate(true)
+    flank_fixture[0]["kind"] = "jigit"
+    flank_fixture[0]["pos"] = Vector2(1510, 1010)
+    flank_fixture[7]["kind"] = "jigit"
+    flank_fixture[7]["pos"] = Vector2(1660, 1000)
+    flank_fixture[9]["kind"] = "spear"
+    flank_fixture[9]["pos"] = Vector2(1660, 1040)
+    flank_fixture[14]["kind"] = "archer"
+    flank_fixture[14]["pos"] = Vector2(1770, 850)
+    flank_fixture[14]["reserve"] = true
+    battle.set("units", flank_fixture)
+    var detected_flanker: int = int(battle.call("_enemy_flank_threat_index", 7, 420.0))
+    if detected_flanker != 0:
+        _fail("Enemy cavalry failed to detect a player unit breaking through the flank.")
+        return
+    var expected_guard: Vector2 = battle.call("_enemy_flank_guard_position", 9, 0)
+    if expected_guard.distance_to(Vector2(1510, 1010)) >= Vector2(1660, 1040).distance_to(Vector2(1510, 1010)):
+        _fail("Spearman did not choose a defensive position between the enemy line and the flank threat.")
+        return
+    battle.call("_ai_tick")
+    flank_fixture = battle.get("units")
+    if Vector2(flank_fixture[7]["target"]).distance_to(Vector2(1510, 1010)) > 1.0 or str(flank_fixture[7]["order"]) != "attack_move":
+        _fail("Enemy cavalry did not receive an interception order against the flank breach.")
+        return
+    if Vector2(flank_fixture[9]["target"]).distance_to(expected_guard) > 1.0:
+        _fail("Enemy spearmen did not reposition to block the threatened flank.")
+        return
+    if bool(flank_fixture[14].get("reserve", false)) or Vector2(flank_fixture[14]["target"]).distance_to(Vector2(1510, 1010)) > 1.0:
+        _fail("Enemy reserve did not deploy to reinforce an active flank breach.")
+        return
     battle.set("units", reserve_original_units)
 
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
