@@ -99,6 +99,15 @@ func _build_hud() -> void:
     hud_label.add_theme_font_size_override("font_size", 15)
     panel.add_child(hud_label)
 
+    var back_button := Button.new()
+    back_button.text = "В МЕНЮ"
+    back_button.position = Vector2(1100.0, 14.0)
+    back_button.custom_minimum_size = Vector2(150.0, 58.0)
+    back_button.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+    )
+    canvas.add_child(back_button)
+
 
 func _spawn_test_armies() -> void:
     for i in range(6):
