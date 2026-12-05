@@ -193,7 +193,8 @@ func _perform_succession() -> void:
     _refresh_campaign_hud("Власть перешла наследнику." if ok else "Наследование не выполнено.")
 
 func _create_coalition() -> void:
-    var ok: bool = simulation.call("create_coalition", "Союз степных племён", ["steppe_union", "nomad_horde"])
+    var members: Array[String] = ["steppe_union", "nomad_horde"]
+    var ok: bool = simulation.call("create_coalition", "Союз степных племён", members)
     _refresh_campaign_hud("Союз степных племён создан." if ok else "Не удалось создать союз.")
 
 func _refresh_campaign_hud(message: String = "") -> void:
