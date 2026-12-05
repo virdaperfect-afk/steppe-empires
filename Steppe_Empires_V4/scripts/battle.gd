@@ -12,7 +12,7 @@ var terrain_details: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
-var enemy_resources := {"food": 360, "wood": 120}
+var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var population := 0
 var population_limit := 40
 
@@ -416,6 +416,7 @@ func _process(delta: float) -> void:
         enemy_income_timer = 0.0
         enemy_resources["food"] = mini(9999, enemy_resources["food"] + 24)
         enemy_resources["wood"] = mini(9999, enemy_resources["wood"] + 12)
+        enemy_resources["gold"] = mini(9999, enemy_resources["gold"] + 10)
 
     if ai_timer >= 0.5:
         ai_timer = 0.0
@@ -656,10 +657,50 @@ func _ai_tick() -> void:
                 unit["target"] = START_POSITION
                 unit["order"] = "attack_move"
 
-    if enemy_army < 8 and enemy_resources["food"] >= 60 and enemy_resources["wood"] >= 20:
-        enemy_resources["food"] -= 60
-        enemy_resources["wood"] -= 20
-        _spawn("spear", Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+    if enemy_army < 8:
+        var recruit_kind := _choose_enemy_recruit()
+        var recruit_data: Dictionary = defs[recruit_kind]
+        var cost: Array = recruit_data.get("cost", [0, 0, 0])
+        if enemy_resources["food"] >= cost[0] and enemy_resources["wood"] >= cost[1] and enemy_resources["gold"] >= cost[2]:
+            enemy_resources["food"] -= cost[0]
+            enemy_resources["wood"] -= cost[1]
+            enemy_resources["gold"] -= cost[2]
+            _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+
+
+func _choose_enemy_recruit() -> String:
+    var player_cavalry := 0
+    var player_spears := 0
+    var player_archers := 0
+    var enemy_spears := 0
+    var enemy_archers := 0
+    var enemy_cavalry := 0
+    for unit in units:
+        if float(unit["hp"]) <= 0.0:
+            continue
+        var kind := str(unit["kind"])
+        if bool(unit["enemy"]):
+            if kind == "spear":
+                enemy_spears += 1
+            elif kind == "archer":
+                enemy_archers += 1
+            elif _is_cavalry(kind):
+                enemy_cavalry += 1
+        else:
+            if _is_cavalry(kind):
+                player_cavalry += 1
+            elif kind == "spear":
+                player_spears += 1
+            elif kind == "archer":
+                player_archers += 1
+
+    if player_cavalry > enemy_spears:
+        return "spear"
+    if player_spears > enemy_archers:
+        return "archer"
+    if player_archers > enemy_cavalry:
+        return "jigit"
+    return "spear"
 
 
 func _check_end() -> void:
