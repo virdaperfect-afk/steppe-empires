@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -50,6 +50,7 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
           sudo ln -sf /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          test -x /usr/local/bin/godot
           godot --version
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
@@ -63,13 +64,17 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --editor --path Steppe_Empires_V4 --quit 2>&1 | tee godot-import.log
+          grep -E "Godot Engine v4\\.3" godot-import.log || true
 
       - name: Configure Godot Android editor paths
         shell: bash
         run: |
           set -euo pipefail
           SETTINGS="$HOME/.config/godot/editor_settings-4.3.tres"
-          test -s "$SETTINGS"
+          mkdir -p "$(dirname "$SETTINGS")"
+          if [ ! -s "$SETTINGS" ]; then
+            printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\n' > "$SETTINGS"
+          fi
           sed -i '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
           sed -i '/^export\/android\/android_sdk_path = /d' "$SETTINGS"
           printf '\nexport/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
@@ -82,6 +87,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           godot --headless --verbose --path Steppe_Empires_V4 --export-debug "Android" dist/Steppe_Empires.apk 2>&1 | tee android-export.log
+          test -s dist/Steppe_Empires.apk
 
       - name: Verify APK package
         run: |
