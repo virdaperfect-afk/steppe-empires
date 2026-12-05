@@ -170,7 +170,8 @@ func _run_tests() -> void:
         _fail("Recovered enemy unit did not return through its assigned formation lane.")
         return
 
-    var reserve_fixture: Array = (battle.get("units") as Array).duplicate(true)
+    var reserve_original_units: Array = (battle.get("units") as Array).duplicate(true)
+    var reserve_fixture: Array = reserve_original_units.duplicate(true)
     var enemy_spear_indices: Array[int] = []
     for i in range(reserve_fixture.size()):
         if bool(reserve_fixture[i]["enemy"]) and enemy_spear_indices.size() < 2:
@@ -199,7 +200,7 @@ func _run_tests() -> void:
     if bool(reserve_fixture[reserve_index].get("reserve", false)) or str(reserve_fixture[reserve_index]["order"]) != "attack_move":
         _fail("Enemy reserve did not deploy after the frontline fell below two spearmen.")
         return
-    battle.set("units", units_before_recruitment)
+    battle.set("units", reserve_original_units)
 
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
