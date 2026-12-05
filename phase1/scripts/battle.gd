@@ -571,7 +571,7 @@ func _issue_order(order: String) -> void:
 func _select_army() -> void:
     selected.clear()
     for i in range(units.size()):
-        if not units[i].enemy and units[i].kind != "peasant":
+        if not units[i].enemy and not bool(units[i].get("neutral", false)) and units[i].kind != "peasant":
             selected.append(i)
     _refresh_ui()
 
@@ -866,13 +866,13 @@ func _select_rect(a: Vector2,b: Vector2,add: bool) -> void:
     if not add: selected.clear()
     var rect := Rect2(a,b-a).abs()
     for i in range(units.size()):
-        if not units[i].enemy and rect.has_point(units[i].pos) and not selected.has(i):
+        if not units[i].enemy and not bool(units[i].get("neutral", false)) and rect.has_point(units[i].pos) and not selected.has(i):
             selected.append(i)
     if selected.is_empty() and not add:
         var best := -1
         var best_d := 60.0
         for i in range(units.size()):
-            if units[i].enemy: continue
+            if units[i].enemy or bool(units[i].get("neutral", false)): continue
             var d: float = units[i].pos.distance_to(b)
             if d < best_d:
                 best_d = d
