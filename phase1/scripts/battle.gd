@@ -867,7 +867,10 @@ func _refresh_ui() -> void:
         int(game_clock/60),int(game_clock)%60
     ]
     selection_label.text = "Выбрано: %d   Строй: %s   %s" % [selected.size(),formation,game_state]
-    event_label.text = "События: " + "\n".join(event_log.slice(0,4))
+    var recent_events := PackedStringArray()
+    for entry in event_log.slice(0,4):
+        recent_events.append(str(entry))
+    event_label.text = "События:\n" + "\n".join(recent_events)
     if is_instance_valid(minimap): minimap.queue_redraw()
     if game_state == "victory":
         message_label.text = "ПОБЕДА! Бухара покорена. Нажми «Заново»."
