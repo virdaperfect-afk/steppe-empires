@@ -25,6 +25,7 @@ func _ready() -> void:
 
 func _create_environment() -> void:
     var world_environment := WorldEnvironment.new()
+    world_environment.name = "WorldEnvironment"
     var environment := Environment.new()
     # Use an explicit background color; BG_SKY without an assigned Sky resource can render black.
     environment.background_mode = Environment.BG_COLOR
@@ -65,6 +66,7 @@ func _create_terrain() -> void:
 
 func _create_camera() -> void:
     var camera := Camera3D.new()
+    camera.name = "Camera3D"
     camera.position = Vector3(0.0, 58.0, 68.0)
     camera.rotation_degrees = Vector3(-38.0, 0.0, 0.0)
     camera.current = true
