@@ -1,0 +1,21 @@
+{
+  "name": "Steppe Empires Godot 4.3",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {}
+  },
+  "postCreateCommand": "bash .devcontainer/setup-godot.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "geequlim.godot-tools"
+      ],
+      "settings": {
+        "godot_tools.editor_path": "/usr/local/bin/godot",
+        "files.eol": "\n"
+      }
+    }
+  },
+  "forwardPorts": [],
+  "remoteUser": "vscode"
+}
