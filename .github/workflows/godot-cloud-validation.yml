@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -29,9 +29,8 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
           mkdir -p logs
-          sudo ln -sf /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
-          test -x /usr/local/bin/godot
-          godot --version | tee logs/godot-version.txt
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+          /tmp/godot/Godot_v4.3-stable_linux.x86_64 --version | tee logs/godot-version.txt
 
       - name: Extract project and locate project.godot
         shell: bash
@@ -39,14 +38,15 @@ jobs:
           set -euo pipefail
           mkdir -p extracted logs
           ARCHIVE="Steppe_Empires_V4_Godot_Project(2).zip"
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "ERROR: expected project archive not found: $ARCHIVE"
+            exit 2
+          fi
           if [ -f "Steppe_Empires_V4/project.godot" ]; then
             PROJECT="Steppe_Empires_V4/project.godot"
-          elif [ -f "$ARCHIVE" ]; then
+          else
             unzip -q "$ARCHIVE" -d extracted
             PROJECT="$(find extracted -name project.godot -print -quit)"
-          else
-            echo "ERROR: neither Steppe_Empires_V4/project.godot nor $ARCHIVE exists"
-            exit 2
           fi
           find "$(dirname "$PROJECT")" -maxdepth 7 -type f | sort > logs/file-list.txt
           if [ -z "$PROJECT" ]; then
@@ -79,19 +79,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --editor --path "$PROJECT_DIR" --quit 2>&1 | tee logs/editor-check.log
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "$PROJECT_DIR" --quit 2>&1 | tee logs/editor-check.log
 
       - name: Headless runtime smoke test
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee logs/runtime-check.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee logs/runtime-check.log
 
       - name: Battle scene runtime smoke test
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path "$PROJECT_DIR" res://scenes/Battle.tscn --quit-after 30 2>&1 | tee logs/battle-runtime-check.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" res://scenes/Battle.tscn --quit-after 30 2>&1 | tee logs/battle-runtime-check.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" logs/battle-runtime-check.log; then
             echo "Battle scene reported runtime errors."
             exit 1
@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path "$PROJECT_DIR" --script res://tests/battle_regression_test.gd 2>&1 | tee logs/regression-tests.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/battle_regression_test.gd 2>&1 | tee logs/regression-tests.log
           if grep -E "REGRESSION TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/regression-tests.log; then
             echo "Gameplay regression test reported errors."
             exit 1
@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path "$PROJECT_DIR" --quit-after 120 --script res://tests/world3d_smoke_test.gd 2>&1 | tee logs/world3d-smoke-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit-after 120 --script res://tests/world3d_smoke_test.gd 2>&1 | tee logs/world3d-smoke-test.log
           if grep -E "3D WORLD SMOKE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-smoke-test.log; then
             echo "3D RTS world smoke test reported errors."
             exit 1
