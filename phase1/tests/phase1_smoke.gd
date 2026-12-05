@@ -58,5 +58,60 @@ func _run_smoke() -> void:
         quit(1)
         return
 
-    print("PHASE1_SMOKE_OK: scene, starting armies, selection, gathering, construction, A* ford route")
+    # Exhausted resource nodes must not destroy resources already carried by a worker.
+    var resource_nodes: Array = battle.get("resources_nodes")
+    resource_nodes[2].amount = 0
+    units = battle.get("units")
+    units[2].gather_kind = "wood"
+    units[2].carry = 10.0
+    units[2].order = "to_resource"
+    battle.call("_economy_tick")
+    if str(units[2].order) != "return_resource":
+        push_error("Smoke test: worker lost carried resources when a node was exhausted")
+        quit(1)
+        return
+
+    # A* must not silently send units through an impassable wall.
+    var grid: AStarGrid2D = battle.get("astar")
+    for y in range(64):
+        grid.set_point_solid(Vector2i(20, y), true)
+    var blocked_unit: Dictionary = {"pos": Vector2(640, 640), "target": Vector2(1920, 640), "order": "move", "path": PackedVector2Array(), "path_index": 0}
+    battle.call("_set_unit_path", blocked_unit, Vector2(1920, 640))
+    if not blocked_unit.path.is_empty() or str(blocked_unit.order) != "idle":
+        push_error("Smoke test: unreachable A* destination bypassed blocked terrain")
+        quit(1)
+        return
+
+    # Flanking bonus must be based on the attacker's allies, not the target's allies.
+    var flank_units: Array[Dictionary] = [
+        {"id": 900, "enemy": false, "hp": 100.0, "pos": Vector2(100, 100)},
+        {"id": 901, "enemy": true, "hp": 100.0, "pos": Vector2(150, 100)},
+        {"id": 902, "enemy": false, "hp": 100.0, "pos": Vector2(200, 100)}
+    ]
+    battle.set("units", flank_units)
+    if not bool(battle.call("_has_flank", 0, 1)):
+        push_error("Smoke test: allied flanking unit was not recognized")
+        quit(1)
+        return
+
+    # Research cannot be started in an unfinished forge.
+    battle.set("units", units)
+    var resources_before: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
+    battle.call("_add_building", "forge", Vector2(3600, 2400), false, 550.0, 0.2)
+    battle.call("_research_steel_arrows")
+    if bool(battle.get("steel_arrowheads")) or battle.get("player_resources") != resources_before:
+        push_error("Smoke test: research was allowed before the forge was complete")
+        quit(1)
+        return
+
+    # Exhausted reinforcement reserves must stop enemy respawns.
+    battle.set("units", [])
+    battle.set("enemy_reinforcements_remaining", 0)
+    battle.call("_ai_tick")
+    if (battle.get("units") as Array).size() != 0:
+        push_error("Smoke test: enemy AI spawned unlimited reinforcements")
+        quit(1)
+        return
+
+    print("PHASE1_SMOKE_OK: scene, army, selection, economy, construction, pathfinding, combat and finite AI reinforcements")
     quit(0)
