@@ -662,13 +662,13 @@ func _place_building(position: Vector2) -> void:
             return
     var builder_index := -1
     for idx in selected:
-        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
+        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy and not bool(units[idx].get("neutral", false)):
             builder_index = idx
             break
     if builder_index < 0:
         var nearest_distance := 700.0
         for i in range(units.size()):
-            if units[i].enemy or units[i].kind != "peasant":
+            if units[i].enemy or bool(units[i].get("neutral", false)) or units[i].kind != "peasant":
                 continue
             var candidate_distance: float = units[i].pos.distance_to(placement)
             if candidate_distance < nearest_distance:
@@ -922,7 +922,7 @@ func _assign_gather_order(node_index: int) -> void:
     var node: Dictionary = resources_nodes[node_index]
     var assigned := 0
     for idx in selected:
-        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy:
+        if idx < units.size() and units[idx].kind == "peasant" and not units[idx].enemy and not bool(units[idx].get("neutral", false)):
             if float(units[idx].carry) > 0.0:
                 if str(units[idx].get("carry_kind", "")).is_empty():
                     units[idx].carry_kind = str(units[idx].gather_kind)
