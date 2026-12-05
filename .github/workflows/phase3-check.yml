@@ -29,5 +29,5 @@ jobs:
         run: timeout 120s godot --headless --path phase1 --script res://tests/phase1_smoke.gd
       - name: Phase 2 regression test
         run: timeout 120s godot --headless --path phase1 --script res://tests/phase2_smoke.gd
-      - name: Phase 3 campaign systems and 3D scene test
+      - name: Phase 3 campaign systems, save/load and 3D scene test
         run: timeout 120s godot --headless --path phase1 --script res://tests/phase3_smoke.gd
