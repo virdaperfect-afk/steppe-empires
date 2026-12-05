@@ -722,6 +722,11 @@ func _ai_tick() -> void:
             if guard_target != Vector2.ZERO:
                 unit["target"] = guard_target
                 unit["order"] = "attack_move"
+        elif _is_cavalry(str(unit["kind"])) and not bool(unit.get("retreated", false)):
+            var flank_threat := _enemy_flank_threat_index(unit_index, 420.0)
+            if flank_threat >= 0:
+                unit["target"] = units[flank_threat]["pos"]
+                unit["order"] = "attack_move"
         units[unit_index] = unit
 
     if enemy_army < 8:
@@ -735,6 +740,24 @@ func _ai_tick() -> void:
             _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
             if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
                 units[units.size() - 1]["reserve"] = true
+
+
+func _enemy_flank_threat_index(cavalry_index: int, radius: float) -> int:
+    var cavalry_position: Vector2 = units[cavalry_index]["pos"]
+    var best_index := -1
+    var best_distance := radius
+    for i in range(units.size()):
+        var threat: Dictionary = units[i]
+        if bool(threat.get("enemy", false)) or float(threat.get("hp", 0.0)) <= 0.0:
+            continue
+        var threat_position: Vector2 = threat["pos"]
+        if threat_position.x < START_POSITION.x + 450.0 or absf(threat_position.y - START_POSITION.y) < 120.0:
+            continue
+        var distance := cavalry_position.distance_to(threat_position)
+        if distance < best_distance:
+            best_distance = distance
+            best_index = i
+    return best_index
 
 
 func _enemy_archer_guard_position(guard_index: int) -> Vector2:
