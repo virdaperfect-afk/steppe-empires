@@ -514,7 +514,7 @@ func _nearest_enemy_unit(from: Vector2, radius: float, own_side_is_enemy: bool) 
     var best := -1
     var best_distance := radius
     for i in range(units.size()):
-        if units[i].enemy == own_side_is_enemy or bool(units[i].get("neutral", false)):
+        if units[i].enemy == own_side_is_enemy or bool(units[i].get("neutral", false)) or float(units[i].hp) <= 0.0:
             continue
         var d: float = from.distance_to(units[i].pos)
         if d < best_distance:
