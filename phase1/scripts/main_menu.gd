@@ -6,62 +6,66 @@ func _ready() -> void:
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(bg)
 
+    var art := Control.new()
+    art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    bg.add_child(art)
+    art.draw.connect(func():
+        for i in range(18):
+            var x := float(i) * 90.0
+            art.draw_line(Vector2(x, 0), Vector2(x + 420, 720), Color(0.7,0.61,0.4,0.06), 2.0)
+    )
+
+    var content := VBoxContainer.new()
+    content.set_anchors_preset(Control.PRESET_CENTER)
+    content.anchor_left = 0.5
+    content.anchor_right = 0.5
+    content.anchor_top = 0.5
+    content.anchor_bottom = 0.5
+    content.offset_left = -260
+    content.offset_right = 260
+    content.offset_top = -230
+    content.offset_bottom = 230
+    content.add_theme_constant_override("separation", 18)
+    add_child(content)
+
     var title := Label.new()
     title.text = "СТЕПНЫЕ ИМПЕРИИ"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 44)
-    title.anchor_left = 0.08
-    title.anchor_right = 0.92
-    title.anchor_top = 0.20
-    title.anchor_bottom = 0.34
-    add_child(title)
+    title.add_theme_font_size_override("font_size", 42)
+    title.add_theme_color_override("font_color", Color("#e8d3a0"))
+    content.add_child(title)
 
     var subtitle := Label.new()
     subtitle.text = "Средняя Азия • конец XIV — начало XVI века"
     subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    subtitle.add_theme_font_size_override("font_size", 20)
-    subtitle.anchor_left = 0.08
-    subtitle.anchor_right = 0.92
-    subtitle.anchor_top = 0.35
-    subtitle.anchor_bottom = 0.43
-    add_child(subtitle)
+    subtitle.add_theme_font_size_override("font_size", 17)
+    content.add_child(subtitle)
 
-    var play := Button.new()
-    play.text = "НАЧАТЬ ИГРУ"
-    play.custom_minimum_size = Vector2(280, 64)
-    play.anchor_left = 0.5
-    play.anchor_right = 0.5
-    play.anchor_top = 0.55
-    play.offset_left = -140
-    play.offset_right = 140
-    play.offset_bottom = 64
-    play.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Battle.tscn"))
-    add_child(play)
+    var spacer := Control.new()
+    spacer.custom_minimum_size = Vector2(0, 20)
+    content.add_child(spacer)
 
-    var help := Button.new()
-    help.text = "КАК УПРАВЛЯТЬ"
-    help.custom_minimum_size = Vector2(280, 56)
-    help.anchor_left = 0.5
-    help.anchor_right = 0.5
-    help.anchor_top = 0.66
-    help.offset_left = -140
-    help.offset_right = 140
-    help.offset_bottom = 56
-    help.pressed.connect(_show_help)
-    add_child(help)
+    _add_menu_button(content, "НАЧАТЬ ИГРУ", func(): get_tree().change_scene_to_file("res://scenes/Battle.tscn"))
+    _add_menu_button(content, "КАК УПРАВЛЯТЬ", _show_help)
+    _add_menu_button(content, "ВЫХОД", func(): get_tree().quit())
 
     var footer := Label.new()
-    footer.text = "Фаза 1 • Играбельное ядро • Windows и Android"
+    footer.text = "Одиночная стратегия • Фаза 1 • Windows / Android"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    footer.anchor_left = 0.05
-    footer.anchor_right = 0.95
-    footer.anchor_top = 0.88
-    footer.anchor_bottom = 0.96
-    add_child(footer)
+    footer.add_theme_font_size_override("font_size", 13)
+    content.add_child(footer)
+
+func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(280, 56)
+    button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    button.pressed.connect(action)
+    parent.add_child(button)
 
 func _show_help() -> void:
     var dialog := AcceptDialog.new()
-    dialog.title = "Управление"
-    dialog.dialog_text = "ПК: ЛКМ — выбрать, рамка — выделить отряд, Shift — добавить, ПКМ — приказ, WASD — камера, колесо — масштаб.\nAndroid: касание — выбор, перетаскивание двумя пальцами — камера, кнопки приказов — внизу экрана."
+    dialog.title = "Как управлять"
+    dialog.dialog_text = "ПК: ЛКМ — выбрать, рамка — выделить отряд, Shift — добавить, ПКМ — идти, двойной ПКМ — атака-марш, WASD — камера, колесо — масштаб, Ctrl+1…9 — сохранить группу.\n\nAndroid: касание — выбор, перетаскивание — камера, щипок — масштаб. Нижняя панель содержит приказы, стройку и найм.\n\nДля добычи выбери крестьян и нажми на поле, рощу или рудник. Для строительства выбери здание на панели и коснись свободного места рядом с аилом."
     add_child(dialog)
-    dialog.popup_centered(Vector2i(560, 260))
+    dialog.popup_centered(Vector2i(640, 380))
