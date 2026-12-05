@@ -119,5 +119,11 @@ func _run() -> void:
         push_error("Phase 3: diplomatic target selection did not update")
         quit(1)
         return
+    world.call("_create_coalition")
+    var world_simulation: Node = world.get("simulation")
+    if not world_simulation.coalitions.has("Союз степных племён"):
+        push_error("Phase 3: campaign coalition button failed to create a coalition")
+        quit(1)
+        return
     print("PHASE3_FOUNDATION_OK: scene, camera, environment, seven factions, seasons, diplomacy, trade, dynasty, religion, espionage and coalitions")
     quit(0)
