@@ -578,20 +578,37 @@ func _ai_tick() -> void:
                 enemy_reinforcement_clock = 0.0
     elif not reinforcement_needed:
         enemy_reinforcement_clock = 0.0
-    var player_near_palace := false
-    for u in units:
-        if not u.enemy and not bool(u.get("neutral", false)) and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
-            player_near_palace = true
+
+    # Enemy forces defend Bukhara until the player actually threatens the city.
+    # The previous default target sent the entire garrison across the map to
+    # destroy the player's aul, causing an unattended early defeat.
+    var player_threats: Array[int] = []
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if not unit.enemy and not bool(unit.get("neutral", false)) and unit.kind != "peasant" and unit.pos.distance_to(ENEMY_CITY) < 500.0:
+            player_threats.append(i)
+
     for i in range(units.size()):
         if not units[i].enemy:
             continue
-        var desired_target := ENEMY_CITY + Vector2(120, 0) if player_near_palace else PLAYER_BASE
-        if not player_near_palace and units[i].pos.distance_to(PLAYER_BASE) <= 250.0:
+        if player_threats.is_empty():
+            # Keep the garrison in its defensive area; nearby enemies are still
+            # engaged by the normal combat scan in _update_units().
+            if str(units[i].order) == "attack_move" and units[i].target.distance_to(PLAYER_BASE) < 900.0:
+                units[i].order = "idle"
+                units[i].path = PackedVector2Array()
+                units[i].target = units[i].pos
             continue
-        # Rebuild an AI route only when its order or destination changes.
-        # Recomputing every AI tick resets path_index and can keep units stuck
-        # on the first path cell forever.
-        if str(units[i].order) != "attack_move" or units[i].target.distance_to(desired_target) > 8.0:
+
+        var nearest_player := player_threats[0]
+        var nearest_distance := INF
+        for player_index in player_threats:
+            var distance: float = units[i].pos.distance_to(units[player_index].pos)
+            if distance < nearest_distance:
+                nearest_distance = distance
+                nearest_player = player_index
+        var desired_target: Vector2 = units[nearest_player].pos
+        if str(units[i].order) != "attack_move" or units[i].target.distance_to(desired_target) > 80.0:
             units[i].order = "attack_move"
             units[i].target = desired_target
             _set_unit_path(units[i], desired_target)
