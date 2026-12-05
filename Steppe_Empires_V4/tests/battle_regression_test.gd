@@ -265,6 +265,18 @@ func _run_tests() -> void:
     if adaptive_cavalry != "jigit":
         _fail("Enemy AI did not choose cavalry to counter a ranged-heavy player army.")
         return
+
+    var cavalry_flank_a: Vector2 = battle.call("_enemy_formation_target", "jigit", 2)
+    var cavalry_flank_b: Vector2 = battle.call("_enemy_formation_target", "batyr", 3)
+    if cavalry_flank_a.y >= 760.0 or cavalry_flank_b.y <= 760.0:
+        _fail("Enemy cavalry did not receive opposing flank approach lanes.")
+        return
+    var archer_position: Vector2 = battle.call("_enemy_formation_target", "archer", 2)
+    var spear_position: Vector2 = battle.call("_enemy_formation_target", "spear", 2)
+    if archer_position.x <= spear_position.x:
+        _fail("Enemy archers were not positioned behind the spear screen.")
+        return
+
     battle.set("units", units_before_recruitment)
 
     var player_food_before_ai: int = int(battle.get("resources")["food"])
