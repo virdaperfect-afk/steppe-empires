@@ -1,5 +1,6 @@
 {
   "phase1": true,
+  "resource_gathering": true,
   "walls": false,
   "citadel": false,
   "surrender": false,
