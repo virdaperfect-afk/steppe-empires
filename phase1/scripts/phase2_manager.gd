@@ -166,7 +166,7 @@ func _update_city() -> void:
     var wall_ratio := _wall_integrity_ratio()
     var wall_delta := -0.01 if wall_ratio < 0.7 else 0.0
     var culture_delta := -0.006 if governor_index == 1 else (-0.012 if city_loyalty < 60 else 0.0)
-    var garrison_delta := 0.02 if _enemy_garrison_count() >= 150 else (-0.01 if _enemy_garrison_count() < 60 else 0.0)
+    var garrison_delta := 0.02 if _defender_strength() >= 150.0 else (-0.01 if _defender_strength() < 60.0 else 0.0)
     city_loyalty = clampf(city_loyalty + food_delta + tax_delta + governor_delta + wall_delta + culture_delta + garrison_delta, 0.0, 100.0)
     if rebellion_active:
         rebellion_timer += 1.0
