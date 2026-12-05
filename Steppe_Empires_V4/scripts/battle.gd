@@ -178,7 +178,9 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "order": "idle",
         "target": Vector2.ZERO,
         "gather_node": -1,
-        "gather_timer": 0.0
+        "gather_timer": 0.0,
+        "charge_meter": 0.0,
+        "charge_cooldown": 0.0
     })
     if not enemy:
         population += 1
@@ -425,6 +427,7 @@ func _process(delta: float) -> void:
             continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
+        unit["charge_cooldown"] = maxf(0.0, float(unit.get("charge_cooldown", 0.0)) - delta)
         var order: String = unit["order"]
         var target_index := -1
 
@@ -474,10 +477,13 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.35
                     else:
-                        target["hp"] = float(target["hp"]) - maxf(1.0, float(unit["attack"]) - float(target["armor"]))
+                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
+                var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
+                if _is_cavalry(str(unit["kind"])):
+                    unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
         elif order in ["move", "attack_move"]:
             unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
@@ -607,6 +613,15 @@ func _nearest_enemy(index: int, radius: float) -> int:
 
 func _is_cavalry(kind: String) -> bool:
     return kind == "jigit" or kind == "batyr"
+
+
+func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary) -> float:
+    var base_damage: float = maxf(1.0, float(attacker["attack"]) - float(defender["armor"]))
+    if _is_cavalry(str(attacker["kind"])) and float(attacker.get("charge_meter", 0.0)) >= 90.0 and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
+        attacker["charge_meter"] = 0.0
+        attacker["charge_cooldown"] = 4.0
+        return maxf(1.0, float(attacker["attack"]) * 1.75 - float(defender["armor"]))
+    return base_damage
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
