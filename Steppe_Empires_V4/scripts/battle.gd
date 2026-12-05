@@ -717,6 +717,11 @@ func _ai_tick() -> void:
         if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
             unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
             unit["order"] = "attack_move"
+        if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
+            var guard_target := _enemy_archer_guard_position(unit_index)
+            if guard_target != Vector2.ZERO:
+                unit["target"] = guard_target
+                unit["order"] = "attack_move"
         units[unit_index] = unit
 
     if enemy_army < 8:
@@ -730,6 +735,27 @@ func _ai_tick() -> void:
             _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
             if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
                 units[units.size() - 1]["reserve"] = true
+
+
+func _enemy_archer_guard_position(guard_index: int) -> Vector2:
+    var archer_index := -1
+    var nearest_distance := INF
+    for i in range(units.size()):
+        var ally: Dictionary = units[i]
+        if not bool(ally.get("enemy", false)) or float(ally.get("hp", 0.0)) <= 0.0 or str(ally.get("kind", "")) != "archer":
+            continue
+        var distance: float = Vector2(units[guard_index]["pos"]).distance_to(Vector2(ally["pos"]))
+        if distance < nearest_distance:
+            nearest_distance = distance
+            archer_index = i
+    if archer_index < 0:
+        return Vector2.ZERO
+    var archer_position: Vector2 = units[archer_index]["pos"]
+    var screen_direction := (START_POSITION - archer_position).normalized()
+    if screen_direction.length_squared() < 0.001:
+        screen_direction = Vector2.LEFT
+    var side_offset := -1.0 if guard_index % 2 == 0 else 1.0
+    return _world_clamp(archer_position + screen_direction * 95.0 + Vector2(0.0, side_offset * 28.0))
 
 
 func _enemy_frontline_count() -> int:
