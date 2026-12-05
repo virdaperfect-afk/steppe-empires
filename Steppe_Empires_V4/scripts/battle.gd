@@ -10,6 +10,7 @@ var selected: Array[int] = []
 var resource_nodes: Array[Dictionary] = []
 var terrain_details: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
+var next_unit_id := 1
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -163,7 +164,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         push_warning("Неизвестный тип юнита: " + kind)
         return
     var data: Dictionary = defs[kind]
+    var unit_id := next_unit_id
+    next_unit_id += 1
     units.append({
+        "id": unit_id,
         "kind": kind,
         "unit_name": str(data.get("name", kind)),
         "pos": _world_clamp(position),
@@ -484,7 +488,7 @@ func _process(delta: float) -> void:
                     if str(unit["kind"]) == "archer":
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
-                            "target_index": target_index,
+                            "target_id": int(target.get("id", -1)),
                             "damage": float(unit["attack"]),
                             "speed": 460.0
                         })
@@ -549,18 +553,28 @@ func _archer_retreat_distance() -> float:
     return 90.0
 
 
+func _unit_index_by_id(unit_id: int) -> int:
+    if unit_id < 0:
+        return -1
+    for i in range(units.size()):
+        if int(units[i].get("id", -1)) == unit_id and float(units[i].get("hp", 0.0)) > 0.0:
+            return i
+    return -1
+
+
 func _update_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
     for projectile in projectiles:
-        var target_index := int(projectile["target_index"])
-        if target_index < 0 or target_index >= units.size() or float(units[target_index]["hp"]) <= 0.0:
+        var target_id := int(projectile.get("target_id", -1))
+        var target_index := _unit_index_by_id(target_id)
+        if target_index < 0:
             continue
-        var target_position: Vector2 = units[target_index]["pos"]
+        var target: Dictionary = units[target_index]
+        var target_position: Vector2 = target["pos"]
         var projectile_position: Vector2 = projectile["pos"]
         var distance := projectile_position.distance_to(target_position)
         var travel := float(projectile["speed"]) * delta
         if distance <= travel + 8.0:
-            var target: Dictionary = units[target_index]
             target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - float(target["armor"]))
             units[target_index] = target
         else:
