@@ -1,0 +1,38 @@
+name: Build Windows and Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase-1-playable
+    paths:
+      - "phase1/**"
+      - ".github/workflows/phase1-build.yml"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare build directory and Android debug key
+        run: |
+          mkdir -p build
+          keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+      - name: Import project
+        run: godot --headless --editor --path phase1 --quit
+      - name: Export Windows build
+        run: godot --headless --path phase1 --export-release "Windows Desktop" ../build/Steppe_Empires.exe
+      - name: Export Android APK
+        run: godot --headless --path phase1 --export-debug "Android" ../build/Steppe_Empires.apk
+      - name: Upload Windows and Android builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: Steppe-Empires-Phase1-Windows-Android
+          path: |
+            build/Steppe_Empires.exe
+            build/Steppe_Empires.apk
+          if-no-files-found: error
+          retention-days: 30
