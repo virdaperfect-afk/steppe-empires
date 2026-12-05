@@ -117,7 +117,7 @@ func _build_hud() -> void:
     top.offset_left = 8
     top.offset_right = -8
     top.offset_top = 8
-    top.offset_bottom = 58
+    top.offset_bottom = 72
     top.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(top)
     var top_box := HBoxContainer.new()
@@ -140,8 +140,8 @@ func _build_hud() -> void:
     bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
     bottom.offset_left = 8
     bottom.offset_right = -8
-    bottom.offset_top = -92
-    bottom.offset_bottom = -8
+    bottom.offset_top = -112
+    bottom.offset_bottom = -12
     bottom.add_theme_stylebox_override("panel", _panel_style())
     hud.add_child(bottom)
     var scroll := ScrollContainer.new()
@@ -195,7 +195,7 @@ func _panel_style() -> StyleBoxFlat:
 func _button(parent: HBoxContainer, caption: String, action: Callable) -> void:
     var b := Button.new()
     b.text = caption
-    b.custom_minimum_size = Vector2(88, 58)
+    b.custom_minimum_size = Vector2(112, 76)
     b.pressed.connect(action)
     parent.add_child(b)
 
@@ -245,6 +245,8 @@ func _process(delta: float) -> void:
         queue_redraw()
         return
     game_clock += delta
+    _edge_scroll(delta)
+    _clamp_camera()
     ai_clock += delta
     economy_clock += delta
     if ai_clock >= 0.4:
@@ -633,6 +635,23 @@ func _check_victory() -> void:
         if defenders == 0:
             game_state = "victory"
             _log("Победа! Дворец Бухары пал, гарнизон разбит.")
+
+func _edge_scroll(delta: float) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var mouse := get_viewport().get_mouse_position()
+    var view := get_viewport_rect().size
+    var edge := 12.0
+    var speed := 720.0 / camera_zoom
+    if mouse.x < edge: camera_pos.x -= speed * delta
+    elif mouse.x > view.x-edge: camera_pos.x += speed * delta
+    if mouse.y < edge: camera_pos.y -= speed * delta
+    elif mouse.y > view.y-edge: camera_pos.y += speed * delta
+
+func _clamp_camera() -> void:
+    var half := get_viewport_rect().size * 0.5 / camera_zoom
+    camera_pos.x = clampf(camera_pos.x,half.x,WORLD_SIZE.x-half.x)
+    camera_pos.y = clampf(camera_pos.y,half.y,WORLD_SIZE.y-half.y)
 
 func _screen_to_world(p: Vector2) -> Vector2:
     return (p - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
