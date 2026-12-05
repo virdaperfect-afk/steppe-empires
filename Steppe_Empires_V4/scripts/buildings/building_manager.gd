@@ -5,7 +5,7 @@ signal construction_changed(building_id: String, status: String)
 
 const BUILDING_RECIPES := {
     "house": {"cost": {"wood": 40.0, "stone": 20.0}, "duration": 12.0, "label": "Жилой дом"},
-    "barracks": {"cost": {"wood": 80.0, "stone": 60.0, "gold": 20.0}, "duration": 24.0, "label": "Казармы"},
+    "barracks": {"cost": {"wood": 50.0, "stone": 40.0, "gold": 15.0}, "duration": 24.0, "label": "Казармы"},
     "watchtower": {"cost": {"wood": 55.0, "stone": 35.0}, "duration": 18.0, "label": "Сторожевая башня"}
 }
 
