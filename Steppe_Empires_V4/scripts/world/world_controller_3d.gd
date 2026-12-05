@@ -15,6 +15,7 @@ const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0,
 var camera: Camera3D
 var economy: Node
 var building_manager: Node
+var recruitment_manager: Node
 var worker_visual: Node3D
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
@@ -41,6 +42,7 @@ func _ready() -> void:
     _build_camera()
     _build_economy()
     _build_construction()
+    _build_recruitment()
     _build_economy_visuals()
     _build_hud()
     economy.connect("stockpile_changed", func(_stockpile: Dictionary) -> void: _refresh_selection_label())
@@ -194,8 +196,58 @@ func _build_construction() -> void:
     add_child(building_manager)
     building_manager.call("configure", economy)
     building_manager.call("start_construction", "starting_house", "house", Vector2(-18.0, 5.0))
+    building_manager.call("start_construction", "starting_barracks", "barracks", Vector2(-30.0, 5.0))
     building_manager.connect("construction_changed", func(_building_id: String, _status: String) -> void: _refresh_selection_label())
     _build_house_construction_visual()
+    _build_barracks_construction_visual()
+
+
+func _build_recruitment() -> void:
+    var manager_script: Script = load("res://scripts/army/recruitment_manager.gd")
+    recruitment_manager = manager_script.new()
+    recruitment_manager.name = "RecruitmentManager"
+    add_child(recruitment_manager)
+    recruitment_manager.call("configure", economy, building_manager)
+    recruitment_manager.connect("unit_ready", func(unit_type: String, _unit_id: String) -> void:
+        var spawn_position := Vector3(-30.0 + float(units.size() % 3) * 1.8, 0.0, 10.0 + float(units.size() / 3) * 1.8)
+        _spawn_unit(unit_type, spawn_position, false)
+        _refresh_selection_label("Подготовлен новый отряд: " + unit_type)
+    )
+
+
+func _build_barracks_construction_visual() -> void:
+    if headless_test_mode:
+        return
+    var site := Node3D.new()
+    site.name = "BarracksConstructionSite"
+    site.position = Vector3(-30.0, 0.0, 5.0)
+    add_child(site)
+    var timber := StandardMaterial3D.new()
+    timber.albedo_color = Color("#80502f")
+    var stone := StandardMaterial3D.new()
+    stone.albedo_color = Color("#85877e")
+    for corner in [Vector3(-2.8, 1.0, -2.0), Vector3(2.8, 1.0, -2.0), Vector3(-2.8, 1.0, 2.0), Vector3(2.8, 1.0, 2.0)]:
+        var post := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(0.24, 2.0, 0.24)
+        post.mesh = mesh
+        post.position = corner
+        post.material_override = timber
+        site.add_child(post)
+    var foundation := MeshInstance3D.new()
+    var foundation_mesh := BoxMesh.new()
+    foundation_mesh.size = Vector3(6.0, 0.3, 4.5)
+    foundation.mesh = foundation_mesh
+    foundation.position.y = 0.15
+    foundation.material_override = stone
+    site.add_child(foundation)
+    var lintel := MeshInstance3D.new()
+    var lintel_mesh := BoxMesh.new()
+    lintel_mesh.size = Vector3(5.8, 0.22, 0.22)
+    lintel.mesh = lintel_mesh
+    lintel.position = Vector3(0.0, 1.95, -2.0)
+    lintel.material_override = timber
+    site.add_child(lintel)
 
 
 func _build_house_construction_visual() -> void:
@@ -349,7 +401,7 @@ func _build_hud() -> void:
     add_child(canvas)
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
-    panel.custom_minimum_size = Vector2(560.0, 82.0)
+    panel.custom_minimum_size = Vector2(640.0, 100.0)
     var panel_style := StyleBoxFlat.new()
     panel_style.bg_color = Color(0.08, 0.12, 0.10, 0.91)
     panel_style.border_color = Color("#b28a4c")
@@ -361,6 +413,9 @@ func _build_hud() -> void:
     panel_style.content_margin_bottom = 10
     panel.add_theme_stylebox_override("panel", panel_style)
     canvas.add_child(panel)
+    var info_layout := VBoxContainer.new()
+    info_layout.add_theme_constant_override("separation", 4)
+    panel.add_child(info_layout)
     selection_rect = ColorRect.new()
     selection_rect.color = Color(0.95, 0.82, 0.25, 0.18)
     selection_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -372,7 +427,21 @@ func _build_hud() -> void:
     hud_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     hud_label.add_theme_font_size_override("font_size", 16)
     hud_label.add_theme_color_override("font_color", Color("#f0e2c2"))
-    panel.add_child(hud_label)
+    info_layout.add_child(hud_label)
+    var recruit_row := HBoxContainer.new()
+    recruit_row.add_theme_constant_override("separation", 8)
+    recruit_row.position = Vector2(16.0, 126.0)
+    recruit_row.anchor_top = 1.0
+    recruit_row.anchor_bottom = 1.0
+    recruit_row.offset_top = -76.0
+    recruit_row.offset_bottom = -16.0
+    recruit_row.anchor_left = 0.0
+    recruit_row.anchor_right = 0.0
+    recruit_row.custom_minimum_size = Vector2(470.0, 56.0)
+    canvas.add_child(recruit_row)
+    _add_recruit_button(recruit_row, "Копейщик · 20 еды", "spear")
+    _add_recruit_button(recruit_row, "Лучник · 25 еды", "archer")
+    _add_recruit_button(recruit_row, "Конница · 35 еды", "cavalry")
 
     var back_button := Button.new()
     back_button.text = "✦  МЕНЮ"
@@ -470,6 +539,8 @@ func _process(delta: float) -> void:
     _update_economy_visuals()
     if is_instance_valid(building_manager):
         building_manager.call("advance_simulation", delta)
+    if is_instance_valid(recruitment_manager):
+        recruitment_manager.call("advance_simulation", delta)
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
