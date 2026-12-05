@@ -710,6 +710,10 @@ func _ai_tick() -> void:
             if enemy_frontline >= _enemy_reserve_deploy_threshold():
                 continue
             unit["reserve"] = false
+            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+            unit["order"] = "attack_move"
+            units[unit_index] = unit
+            continue
         if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
             unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
             unit["order"] = "attack_move"
