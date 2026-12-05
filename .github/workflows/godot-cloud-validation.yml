@@ -28,6 +28,7 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.3.3-stable_linux.x86_64
           echo "/tmp/godot" >> "$GITHUB_PATH"
+          /tmp/godot/Godot_v4.3.3-stable_linux.x86_64 --version | tee logs/godot-version.txt
 
       - name: Extract project and locate project.godot
         shell: bash
