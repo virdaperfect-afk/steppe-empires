@@ -150,8 +150,6 @@ func _update_siege(delta: float) -> void:
     battle.set("buildings", buildings)
 
 func _update_city() -> void:
-    if city_captured:
-        return
     var food_delta := 0.008 if city_food > 0 else -0.05
     city_food = maxf(0.0, city_food - 0.2)
     var tax_delta := -0.015 if tax_level == 2 else (-0.005 if tax_level == 1 else 0.0)
@@ -164,7 +162,12 @@ func _update_city() -> void:
     var culture_delta := -0.012 if governor_index != 1 and city_loyalty < 60 else 0.0
     var garrison_delta := 0.02 if _enemy_garrison_count() >= 8 else (-0.01 if _enemy_garrison_count() < 4 else 0.0)
     city_loyalty = clampf(city_loyalty + food_delta + tax_delta + governor_delta + wall_delta + culture_delta + garrison_delta, 0.0, 100.0)
-    if city_loyalty < 30.0:
+    if rebellion_active:
+        rebellion_timer += 1.0
+        if rebellion_timer >= 20.0:
+            rebellion_timer = 0.0
+            _spawn_rebellion_wave()
+    elif city_loyalty < 30.0:
         rebellion_timer += 1.0
         if rebellion_timer >= 30.0:
             rebellion_timer = 0.0
@@ -263,9 +266,6 @@ func _capture_city() -> void:
         return
     city_captured = true
     battle.call("_log", "Бухара перешла под контроль игрока. Назначь наместника и удерживай лояльность.")
-    var state := str(battle.get("game_state"))
-    if state == "playing":
-        battle.set("game_state", "victory")
 
 func _cycle_governor() -> void:
     governor_index = (governor_index + 1) % GOVERNORS.size()
