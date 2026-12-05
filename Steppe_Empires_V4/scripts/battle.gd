@@ -459,7 +459,7 @@ func _process(delta: float) -> void:
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if str(unit["kind"]) == "archer" and distance < _archer_retreat_distance():
-                var retreat_direction := (unit["pos"] - target["pos"]).normalized()
+                var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
                 if retreat_direction.length_squared() < 0.001:
                     retreat_direction = Vector2.RIGHT
                 unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * float(unit["speed"]) * delta)
