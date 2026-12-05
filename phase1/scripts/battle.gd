@@ -1082,11 +1082,13 @@ func _draw_minimap() -> void:
     minimap.draw_rect(Rect2(Vector2(1984.0 * scale.x,0),Vector2(128.0 * scale.x,map_size.y)),Color("#477f9b"),true)
     minimap.draw_rect(Rect2(Vector2(1880.0 * scale.x,1792.0 * scale.y),Vector2(336.0 * scale.x,512.0 * scale.y)),Color("#b6a276"),true)
     for b in buildings:
-        var p := b.pos * scale
+        var building_pos: Vector2 = b["pos"]
+        var p: Vector2 = building_pos * scale
         var color := Color("#d5b65d") if b.kind=="palace" else (Color("#b34b3f") if b.enemy else Color("#5d9cbd"))
         minimap.draw_circle(p,maxf(1.5,map_size.x / 104.0),color)
     for u in units:
-        var p := u.pos * scale
+        var unit_pos: Vector2 = u["pos"]
+        var p: Vector2 = unit_pos * scale
         var unit_color := Color("#858585") if bool(u.get("neutral", false)) else (Color("#df6255") if u.enemy else Color("#83c8ed"))
         minimap.draw_circle(p,maxf(1.0,map_size.x / 145.0),unit_color)
     var half := get_viewport_rect().size * 0.5 / camera_zoom
