@@ -69,6 +69,29 @@ func _run_tests() -> void:
     battle.set("units", archer_units)
     battle.call("_remove_dead_units")
 
+    var tactical_units: Array = battle.get("units")
+    var saved_kind: String = str(tactical_units[0]["kind"])
+    var saved_worker_kind: String = str(tactical_units[2]["kind"])
+    tactical_units[0]["kind"] = "spear"
+    tactical_units[0]["pos"] = Vector2(1000, 1000)
+    tactical_units[2]["kind"] = "archer"
+    tactical_units[2]["pos"] = Vector2(1300, 1000)
+    tactical_units[7]["pos"] = Vector2(1010, 1000)
+    tactical_units[8]["pos"] = Vector2(1150, 1000)
+    battle.set("units", tactical_units)
+    var protected_target: int = int(battle.call("_nearest_enemy", 0, 500.0))
+    if protected_target != 8:
+        _fail("Spearman did not prioritize an enemy threatening its allied archer.")
+        return
+    tactical_units = battle.get("units")
+    tactical_units[0]["kind"] = saved_kind
+    tactical_units[2]["kind"] = saved_worker_kind
+    tactical_units[0]["pos"] = Vector2(620, 760)
+    tactical_units[2]["pos"] = Vector2(500, 900)
+    tactical_units[7]["pos"] = Vector2(1760, 700)
+    tactical_units[8]["pos"] = Vector2(1782, 735)
+    battle.set("units", tactical_units)
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
@@ -200,7 +223,7 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, archer projectile flight, impact and retreat, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    print("PASS: battle scene, archer projectile flight, impact and retreat, spearman archer protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
