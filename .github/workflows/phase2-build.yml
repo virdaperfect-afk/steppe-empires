@@ -1,0 +1,55 @@
+name: Build Windows and Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase-2-playable
+    paths:
+      - "phase1/**"
+      - ".github/workflows/phase2-build.yml"
+
+concurrency:
+  group: phase2-build
+  cancel-in-progress: true
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install matching Godot export templates
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+          mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+      - name: Prepare build directory and Android debug key
+        run: |
+          mkdir -p build
+          keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+      - name: Configure Android SDK and Java paths
+        run: |
+          JAVA_BIN="$(readlink -f "$(command -v java)")"
+          JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=/usr/lib/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/lib/android-sdk" >> "$GITHUB_ENV"
+      - name: Import project
+        run: godot --headless --editor --path phase1 --quit
+      - name: Export Windows build
+        run: godot --headless --path phase1 --export-release "Windows Desktop" "$PWD/build/Steppe_Empires.exe"
+      - name: Export Android APK
+        run: godot --headless --path phase1 --export-debug "Android" "$PWD/build/Steppe_Empires.apk"
+      - name: Upload Windows and Android builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: Steppe-Empires-Phase1-Windows-Android
+          path: |
+            build/Steppe_Empires.exe
+            build/Steppe_Empires.apk
+          if-no-files-found: error
+          retention-days: 30
