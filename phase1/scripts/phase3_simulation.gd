@@ -70,7 +70,8 @@ func _apply_season_economy() -> void:
         "Зима": food_factor = 0.55
     for id in factions:
         var f: Dictionary = factions[id]
-        f["food"] = maxi(0, int(f["food"]) + int(float(f["population"]) * 0.08 * food_factor) - int(float(f["population"]) * 0.04))
+        # Seasonal production must cover a real food upkeep; winter can now cause shortages.
+        f["food"] = maxi(0, int(f["food"]) + int(float(f["population"]) * 0.08 * food_factor) - int(float(f["population"]) * 0.06))
         f["gold"] = maxi(0, int(f["gold"]) + int(float(f["population"]) * 0.015))
 
 func set_relation(faction_id: String, other_id: String, value: int) -> bool:
@@ -105,12 +106,14 @@ func establish_spy_network(owner_id: String, target_id: String, strength: int = 
     return true
 
 func create_coalition(name: String, members: Array[String]) -> bool:
-    if name.strip_edges().is_empty() or members.size() < 2:
+    if name.strip_edges().is_empty() or members.size() < 2 or coalitions.has(name):
         return false
+    var unique_members: Array[String] = []
     for id in members:
-        if not factions.has(id):
+        if not factions.has(id) or unique_members.has(id):
             return false
-    coalitions[name] = {"members":members.duplicate(),"created_year":year}
+        unique_members.append(id)
+    coalitions[name] = {"members":unique_members,"created_year":year}
     return true
 
 func add_to_coalition(name: String, faction_id: String) -> bool:
