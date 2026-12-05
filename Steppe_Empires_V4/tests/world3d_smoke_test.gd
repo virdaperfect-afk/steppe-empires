@@ -66,6 +66,16 @@ func _run_tests() -> void:
         _fail("3D unit separation did not resolve overlapping friendly units.")
         return
 
+    var enemy_first: Node3D = units[1]
+    var enemy_second: Node3D = units[3]
+    enemy_first.position = Vector3(20.0, 0.0, 20.0)
+    enemy_second.position = enemy_first.position
+    world.call("_resolve_unit_collisions")
+    var enemy_separation := Vector2(enemy_first.position.x - enemy_second.position.x, enemy_first.position.z - enemy_second.position.z).length()
+    if enemy_separation < 1.0:
+        _fail("3D unit separation did not resolve overlapping enemy units.")
+        return
+
     var first_unit: Node3D = units[0]
     var starting_position: Vector3 = first_unit.position
     var selection_fixture: Array[Node3D] = [first_unit]
