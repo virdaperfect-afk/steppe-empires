@@ -7,6 +7,7 @@ const START_POSITION := Vector2(620.0, 760.0)
 var defs: Dictionary = {}
 var units: Array[Dictionary] = []
 var selected: Array[int] = []
+var resource_nodes: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120}
@@ -39,6 +40,11 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/units.json")
         return
     defs = parsed
+    resource_nodes = [
+        {"type": "food", "pos": Vector2(620, 1080), "amount": 900.0, "radius": 34.0},
+        {"type": "wood", "pos": Vector2(250, 1120), "amount": 900.0, "radius": 38.0},
+        {"type": "gold", "pos": Vector2(820, 420), "amount": 700.0, "radius": 34.0}
+    ]
     _make_hud()
 
     _spawn("jigit", Vector2(620, 760), false)
@@ -104,13 +110,14 @@ func _make_hud() -> void:
     var actions := [
         ["Движение", "move"],
         ["Атака-марш", "attack_move"],
+        ["Собирать", "gather"],
         ["Стоп", "stop"],
         ["Заново", "restart"]
     ]
     for item in actions:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(112, 48)
+        button.custom_minimum_size = Vector2(100, 48)
         button.pressed.connect(_action.bind(item[1]))
         action_row.add_child(button)
 
@@ -146,7 +153,9 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "enemy": enemy,
         "cooldown": randf_range(0.0, 0.5),
         "order": "idle",
-        "target": Vector2.ZERO
+        "target": Vector2.ZERO,
+        "gather_node": -1,
+        "gather_timer": 0.0
     })
     if not enemy:
         population += 1
@@ -192,6 +201,8 @@ func _action(action: String) -> void:
         pending_order = action
         if action == "attack_move":
             _set_status("Режим атаки-марша: нажми на точку карты.")
+        elif action == "gather":
+            _set_status("Выбери крестьянина, затем нажми на месторождение.")
         else:
             _set_status("Режим движения: нажми на точку карты.")
     _refresh_hud()
@@ -202,6 +213,29 @@ func _issue_order_at(world_position: Vector2) -> void:
     if selected.is_empty():
         return
     var destination := _world_clamp(world_position)
+    if pending_order == "gather":
+        var node_index := _nearest_resource_node(destination, 100.0)
+        if node_index < 0:
+            _set_status("Рядом нет месторождения. Выбери участок с едой, деревом или золотом.")
+            return
+        var assigned := 0
+        for index in selected:
+            if index < 0 or index >= units.size():
+                continue
+            if units[index]["enemy"] or units[index]["kind"] != "peasant":
+                continue
+            units[index]["order"] = "gather"
+            units[index]["gather_node"] = node_index
+            units[index]["gather_timer"] = 0.0
+            units[index]["target"] = resource_nodes[node_index]["pos"]
+            assigned += 1
+        if assigned == 0:
+            _set_status("Ресурсы добывают только крестьяне. Выбери крестьян.")
+        else:
+            _set_status("Крестьяне отправлены добывать: " + _resource_name(str(resource_nodes[node_index]["type"])))
+        _refresh_hud()
+        queue_redraw()
+        return
     var count := selected.size()
     for slot in range(count):
         var index := selected[slot]
@@ -350,7 +384,29 @@ func _process(delta: float) -> void:
         elif order == "attack_move":
             target_index = _nearest_enemy(i, 280.0)
 
-        if target_index >= 0:
+        if order == "gather":
+            var node_index := int(unit["gather_node"])
+            if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
+                unit["order"] = "idle"
+                unit["gather_node"] = -1
+            else:
+                var node: Dictionary = resource_nodes[node_index]
+                var node_distance: float = unit["pos"].distance_to(node["pos"])
+                if node_distance > float(node["radius"]):
+                    unit["pos"] = unit["pos"].move_toward(node["pos"], float(unit["speed"]) * delta)
+                else:
+                    unit["gather_timer"] = float(unit["gather_timer"]) + delta
+                    if float(unit["gather_timer"]) >= 1.5:
+                        unit["gather_timer"] = 0.0
+                        var resource_type: String = str(node["type"])
+                        var amount := mini(10, int(node["amount"]))
+                        resources[resource_type] = mini(9999, int(resources[resource_type]) + amount)
+                        node["amount"] = float(node["amount"]) - amount
+                        resource_nodes[node_index] = node
+                        if float(node["amount"]) <= 0.0:
+                            unit["order"] = "idle"
+                            unit["gather_node"] = -1
+        elif target_index >= 0:
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if distance <= float(unit["range"]):
@@ -393,6 +449,27 @@ func _remove_dead_units() -> void:
     for unit in units:
         if not unit["enemy"]:
             population += 1
+
+
+func _nearest_resource_node(position: Vector2, radius: float) -> int:
+    var best := -1
+    var best_distance := radius
+    for i in range(resource_nodes.size()):
+        if float(resource_nodes[i]["amount"]) <= 0.0:
+            continue
+        var distance: float = position.distance_to(resource_nodes[i]["pos"])
+        if distance < best_distance:
+            best_distance = distance
+            best = i
+    return best
+
+
+func _resource_name(resource_type: String) -> String:
+    match resource_type:
+        "food": return "еду"
+        "wood": return "дерево"
+        "gold": return "золото"
+    return resource_type
 
 
 func _nearest_enemy(index: int, radius: float) -> int:
@@ -488,6 +565,14 @@ func _draw() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(1740, 540), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
     draw_rect(Rect2(Vector2(1785, 675), Vector2(110, 90)), Color("#d6b36a"), true)
     draw_string(ThemeDB.fallback_font, Vector2(1790, 720), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
+
+    for node in resource_nodes:
+        var node_color: Color = Color("#d9c34d") if node["type"] == "gold" else (Color("#5c9b4e") if node["type"] == "wood" else Color("#d69b45"))
+        draw_circle(node["pos"], 25.0, node_color)
+        draw_circle(node["pos"], 14.0, node_color.lightened(0.25))
+        draw_string(ThemeDB.fallback_font, node["pos"] + Vector2(-24, -34), _resource_name(str(node["type"])), HORIZONTAL_ALIGNMENT_LEFT, 70, 13, Color("#29251c"))
+        draw_rect(Rect2(node["pos"] + Vector2(-22, 30), Vector2(44, 4)), Color("#352d22"))
+        draw_rect(Rect2(node["pos"] + Vector2(-22, 30), Vector2(44.0 * clampf(float(node["amount"]) / 900.0, 0.0, 1.0), 4)), Color("#80bd63"))
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
