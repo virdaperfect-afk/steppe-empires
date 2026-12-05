@@ -95,7 +95,6 @@ func _run_smoke() -> void:
         return
 
     # Research cannot be started in an unfinished forge.
-    battle.set("units", units)
     var resources_before: Dictionary = (battle.get("player_resources") as Dictionary).duplicate(true)
     battle.call("_add_building", "forge", Vector2(3600, 2400), false, 550.0, 0.2)
     battle.call("_research_steel_arrows")
