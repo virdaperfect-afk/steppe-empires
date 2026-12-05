@@ -31,13 +31,25 @@ jobs:
         run: |
           mkdir -p build
           keytool -genkeypair -v -keystore phase1/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-      - name: Configure Android SDK and Java paths
+      - name: Configure Android SDK, build tools and Java in Godot editor settings
         run: |
           JAVA_BIN="$(readlink -f "$(command -v java)")"
           JAVA_HOME="$(dirname "$(dirname "$JAVA_BIN")")"
+          ANDROID_HOME=/usr/lib/android-sdk
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=/usr/lib/android-sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/usr/lib/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          fi
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
       - name: Import project
         run: godot --headless --editor --path phase1 --quit
       - name: Export Windows build
@@ -47,7 +59,7 @@ jobs:
       - name: Upload Windows and Android builds
         uses: actions/upload-artifact@v4
         with:
-          name: Steppe-Empires-Phase1-Windows-Android
+          name: Steppe-Empires-Phase2-Windows-Android
           path: |
             build/Steppe_Empires.exe
             build/Steppe_Empires.apk
