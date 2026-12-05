@@ -570,9 +570,9 @@ func _update_projectiles(delta: float) -> void:
 
 
 func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
-    # Several deterministic relaxation passes prevent dense groups from remaining
-    # overlapped after a single pairwise sweep pushes a unit into a later pair.
-    for pass_index in range(4):
+    # Repeated relaxation reduces residual overlaps in dense formations.
+    # A stable pair-specific direction breaks symmetry when units share a position.
+    for pass_index in range(16):
         var had_overlap := false
         for first in range(units.size()):
             if float(units[first]["hp"]) <= 0.0:
@@ -587,7 +587,12 @@ func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
                 if distance >= minimum_distance:
                     continue
                 had_overlap = true
-                var direction := Vector2.RIGHT if distance < 0.001 else difference / distance
+                var direction: Vector2
+                if distance < 0.001:
+                    var pair_angle: float = float(first * 37 + second * 19) * 0.37
+                    direction = Vector2.RIGHT.rotated(pair_angle)
+                else:
+                    direction = difference / distance
                 var correction := (minimum_distance - distance) * 0.5
                 first_position = _world_clamp(first_position - direction * correction)
                 second_position = _world_clamp(second_position + direction * correction)
