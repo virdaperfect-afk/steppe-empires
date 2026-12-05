@@ -569,15 +569,18 @@ func _ai_tick() -> void:
         if not u.enemy and not bool(u.get("neutral", false)) and u.kind != "peasant" and u.pos.distance_to(ENEMY_CITY) < 500:
             player_near_palace = true
     for i in range(units.size()):
-        if units[i].enemy:
-            if player_near_palace:
-                units[i].order = "attack_move"
-                units[i].target = ENEMY_CITY + Vector2(120,0)
-                _set_unit_path(units[i], units[i].target)
-            elif units[i].pos.distance_to(PLAYER_BASE) > 250:
-                units[i].order = "attack_move"
-                units[i].target = PLAYER_BASE
-                _set_unit_path(units[i], PLAYER_BASE)
+        if not units[i].enemy:
+            continue
+        var desired_target := ENEMY_CITY + Vector2(120, 0) if player_near_palace else PLAYER_BASE
+        if not player_near_palace and units[i].pos.distance_to(PLAYER_BASE) <= 250.0:
+            continue
+        # Rebuild an AI route only when its order or destination changes.
+        # Recomputing every AI tick resets path_index and can keep units stuck
+        # on the first path cell forever.
+        if str(units[i].order) != "attack_move" or units[i].target.distance_to(desired_target) > 8.0:
+            units[i].order = "attack_move"
+            units[i].target = desired_target
+            _set_unit_path(units[i], desired_target)
 
 func _set_unit_path(u: Dictionary, destination: Vector2) -> void:
     var from_cell := Vector2i(clampi(roundi(u.pos.x / TILE),0,GRID_SIZE-1),clampi(roundi(u.pos.y / TILE),0,GRID_SIZE-1))
