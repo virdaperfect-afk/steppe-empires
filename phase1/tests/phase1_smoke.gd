@@ -30,6 +30,10 @@ func _run_smoke() -> void:
 
     # AI must preserve route progress when its strategic destination is unchanged.
     var original_player_position: Vector2 = units[0].pos
+    var saved_enemy_states: Dictionary = {}
+    for enemy_unit in units:
+        if bool(enemy_unit.enemy):
+            saved_enemy_states[int(enemy_unit.id)] = enemy_unit.duplicate(true)
     units[0].pos = Vector2(640, 2048)
     battle.call("_ai_tick")
     if units[8].path.size() < 2:
@@ -43,6 +47,13 @@ func _run_smoke() -> void:
         quit(1)
         return
     units[0].pos = original_player_position
+    for enemy_index in range(units.size()):
+        if bool(units[enemy_index].enemy):
+            var saved_state: Dictionary = saved_enemy_states[int(units[enemy_index].id)]
+            units[enemy_index].order = saved_state.order
+            units[enemy_index].target = saved_state.target
+            units[enemy_index].path = saved_state.path
+            units[enemy_index].path_index = saved_state.path_index
 
     battle.call("_select_army")
     var selected: Array = battle.get("selected")
