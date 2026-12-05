@@ -630,6 +630,17 @@ func _set_build_mode(kind: String) -> void:
     _say("Выбери место для здания: " + _building_name(kind))
 
 func _place_building(position: Vector2) -> void:
+    if not building_defs.has(build_mode):
+        _say("Выбери корректный тип здания.")
+        return
+    var placement := position.snapped(Vector2(TILE, TILE))
+    var placement_cell := Vector2i(roundi(placement.x / TILE), roundi(placement.y / TILE))
+    if not astar.is_in_boundsv(placement_cell) or astar.is_point_solid(placement_cell):
+        _say("На этом участке нельзя строить: препятствие или непроходимая местность.")
+        return
+    if _resource_at(placement) >= 0:
+        _say("Нельзя перекрывать источник ресурсов.")
+        return
     var cost := _building_cost(build_mode)
     if not _can_afford(cost):
         _say("Недостаточно ресурсов.")
@@ -660,9 +671,9 @@ func _place_building(position: Vector2) -> void:
         return
     _pay(cost)
     var hp := _building_hp(build_mode)
-    var building_id := _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
+    var building_id := _add_building(build_mode, placement, false, hp, 0.0)
     units[builder_index].order = "build"
-    units[builder_index].target = position + Vector2(70,0)
+    units[builder_index].target = placement + Vector2(70,0)
     _set_unit_path(units[builder_index],units[builder_index].target)
     for b in buildings:
         if b.id == building_id:
