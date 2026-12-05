@@ -26,6 +26,10 @@ var rebellion_timer := 0.0
 var city_tick := 0.0
 var siege_cooldowns: Dictionary = {}
 var city_captured := false
+var city_plundered := false
+var consolidation_time := 0.0
+const CONSOLIDATION_REQUIRED := 60.0
+const CONSOLIDATION_LOYALTY_REQUIRED := 50.0
 var authority := 0.0
 var enemy_start_count := 12
 var neutral_timers: Dictionary = {}
@@ -194,6 +198,15 @@ func _update_city() -> void:
         rebellion_timer = 0.0
     if palace_hp <= 0.0 and _enemy_garrison_count() == 0:
         _capture_city()
+    if city_captured:
+        if city_loyalty >= CONSOLIDATION_LOYALTY_REQUIRED and not rebellion_active:
+            consolidation_time += CITY_TICK
+        else:
+            consolidation_time = 0.0
+        if consolidation_time >= CONSOLIDATION_REQUIRED and str(battle.get("game_state")) == "playing":
+            battle.set("game_state", "victory")
+            battle.call("_log", "ПОБЕДА! Бухара удержана и умиротворена.")
+            battle.call("_refresh_ui")
 
 func _enemy_garrison_count() -> int:
     var units: Array = battle.get("units")
@@ -239,6 +252,9 @@ func _spawn_rebellion_wave() -> void:
     battle.call("_log", "Повстанцы выступили к дворцу. Волна " + str(rebellion_wave))
 
 func _offer_surrender() -> void:
+    if city_captured:
+        battle.call("_say", "Бухара уже под контролем. Удерживай город.")
+        return
     var garrison := _enemy_garrison_count()
     var conditions := _surrender_available()
     if conditions:
@@ -247,6 +263,9 @@ func _offer_surrender() -> void:
         battle.call("_say", "Бухара отвергает предложение. Ослабь гарнизон, стены или мораль.")
 
 func _accept_honorable() -> void:
+    if city_captured:
+        battle.call("_say", "Бухара уже под контролем.")
+        return
     if not _surrender_available():
         battle.call("_say", "Условия капитуляции ещё не выполнены.")
         return
@@ -272,6 +291,9 @@ func _accept_honorable() -> void:
     battle.call("_log", "Бухара приняла почётную сдачу. Гарнизон сложил оружие.")
 
 func _accept_unconditional() -> void:
+    if city_captured:
+        battle.call("_say", "Бухара уже под контролем.")
+        return
     if not _surrender_available():
         battle.call("_say", "Условия капитуляции ещё не выполнены.")
         return
@@ -335,6 +357,10 @@ func _plunder_city() -> void:
     if not city_captured:
         battle.call("_say", "Сначала захвати город.")
         return
+    if city_plundered:
+        battle.call("_say", "Город уже разграблен. Повторно получить добычу нельзя.")
+        return
+    city_plundered = true
     var resources: Dictionary = battle.get("player_resources")
     resources.gold = int(resources.get("gold", 0)) + 300
     battle.set("player_resources", resources)
@@ -363,7 +389,8 @@ func _cycle_tax() -> void:
 
 func _refresh() -> void:
     if is_instance_valid(status_label):
-        status_label.text = "Бухара • Лояльность: %d/100 • Еда: %d" % [roundi(city_loyalty), roundi(city_food)]
+        var hold_status := " • Удержание: %d/%d сек." % [roundi(consolidation_time), roundi(CONSOLIDATION_REQUIRED)] if city_captured else ""
+        status_label.text = "Бухара • Лояльность: %d/100 • Еда: %d%s" % [roundi(city_loyalty), roundi(city_food), hold_status]
     if is_instance_valid(governor_label):
         governor_label.text = "Наместник: " + GOVERNORS[governor_index] + " • Верность: %d" % roundi(governor_fidelity)
     if is_instance_valid(tax_label):
