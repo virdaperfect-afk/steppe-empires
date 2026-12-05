@@ -11,6 +11,8 @@ const ENEMY_CITY := Vector2(640, 2048)
 const SAVELESS_RESTART := true
 
 var unit_defs: Dictionary = {}
+var building_defs: Dictionary = {}
+var steel_arrowheads := false
 var units: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var resources_nodes: Array[Dictionary] = []
@@ -65,6 +67,9 @@ func _load_data() -> void:
     var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/units.json"))
     if parsed is Dictionary:
         unit_defs = parsed
+    var building_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/buildings.json"))
+    if building_data is Dictionary:
+        building_defs = building_data
     astar.region = Rect2i(0, 0, GRID_SIZE, GRID_SIZE)
     astar.cell_size = Vector2(TILE, TILE)
     astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE
@@ -168,6 +173,7 @@ func _build_hud() -> void:
     _button(row, "Лучник", func(): _recruit("archer"))
     _button(row, "Джигит", func(): _recruit("jigit"))
     _button(row, "Батыр", func(): _recruit("batyr"))
+    _button(row, "Наконеч.", _research_steel_arrows)
     _button(row, "Заново", func(): get_tree().reload_current_scene())
 
     var info := PanelContainer.new()
@@ -364,6 +370,8 @@ func _update_units(delta: float) -> void:
             elif (distance <= float(u.range) if u.kind == "archer" else distance <= 36.0):
                 if u.cooldown <= 0:
                     var raw_damage: float = u.attack
+                    if u.kind == "archer" and steel_arrowheads:
+                        raw_damage *= 1.15
                     if u.kind == "batyr" and _has_flank(i,target_index):
                         raw_damage *= 1.3
                     var defense_bonus := 2.0 if _terrain_at(target.pos) == "mountain" and target.kind in ["jigit","batyr"] else 0.0
@@ -561,18 +569,33 @@ func _place_building(position: Vector2) -> void:
             _say("Место занято.")
             return
     _pay(cost)
-    var hp := 350.0 if build_mode == "house" else 650.0
+    var hp := _building_hp(build_mode)
     _add_building(build_mode, position.snapped(Vector2(TILE,TILE)), false, hp, 0.0)
     _log("Начато строительство: " + _building_name(build_mode))
     build_mode = ""
 
 func _building_cost(kind: String) -> Dictionary:
-    match kind:
-        "house": return {"wood":80}
-        "barracks": return {"wood":150}
-        "stable": return {"wood":120,"gold":80}
-        "forge": return {"wood":100,"gold":60}
-    return {}
+    var data: Dictionary = building_defs.get(kind,{})
+    return data.get("cost",{})
+
+func _building_hp(kind: String) -> float:
+    var data: Dictionary = building_defs.get(kind,{})
+    return float(data.get("hp",400))
+
+func _research_steel_arrows() -> void:
+    if steel_arrowheads:
+        _say("Стальные наконечники уже исследованы.")
+        return
+    if _find_building("forge",false) < 0:
+        _say("Сначала построй кузницу.")
+        return
+    var cost := {"wood":100,"gold":60}
+    if not _can_afford(cost):
+        _say("Для исследования нужно 100 дерева и 60 золота.")
+        return
+    _pay(cost)
+    steel_arrowheads = true
+    _log("Исследование завершено: стальные наконечники. Урон лучников +15%.")
 
 func _can_afford(cost: Dictionary) -> bool:
     for key in cost:
@@ -623,8 +646,8 @@ func _get_building_pos(id: int) -> Vector2:
     return PLAYER_BASE
 
 func _building_name(kind: String) -> String:
-    var names := {"ail":"Аил","palace":"Дворец","house":"Дом","barracks":"Казарма","stable":"Конюшня","forge":"Кузница","wall":"Стена"}
-    return str(names.get(kind,kind))
+    var data: Dictionary = building_defs.get(kind,{})
+    return str(data.get("name",kind))
 
 func _check_victory() -> void:
     var ail_hp := 0.0
