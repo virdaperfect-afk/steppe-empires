@@ -152,3 +152,5 @@ jobs:
           path: logs/
           if-no-files-found: warn
           retention-days: 14
+
+# Public repository CI: standard GitHub-hosted runners are used for validation.
