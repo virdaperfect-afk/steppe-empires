@@ -114,6 +114,23 @@ func _run_tests() -> void:
     cavalry_units[8]["pos"] = Vector2(1782, 735)
     battle.set("units", cavalry_units)
 
+    var charging_jigit := {
+        "kind": "jigit", "attack": 12.0, "armor": 1.0,
+        "charge_meter": 100.0, "charge_cooldown": 0.0
+    }
+    var armored_target := {"armor": 2.0}
+    var charge_damage: float = float(battle.call("_cavalry_attack_damage", charging_jigit, armored_target))
+    if not is_equal_approx(charge_damage, 19.0):
+        _fail("Cavalry charge did not apply its expected armor-aware damage bonus.")
+        return
+    if float(charging_jigit["charge_meter"]) != 0.0 or float(charging_jigit["charge_cooldown"]) != 4.0:
+        _fail("Cavalry charge did not consume momentum or start its recovery cooldown.")
+        return
+    var followup_damage: float = float(battle.call("_cavalry_attack_damage", charging_jigit, armored_target))
+    if not is_equal_approx(followup_damage, 10.0):
+        _fail("Cavalry received repeated charge damage without rebuilding momentum.")
+        return
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
