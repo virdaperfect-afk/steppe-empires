@@ -206,6 +206,23 @@ func _run_tests() -> void:
         return
     battle.set("units", reserve_original_units)
 
+    var guard_fixture: Array = reserve_original_units.duplicate(true)
+    guard_fixture[7]["kind"] = "spear"
+    guard_fixture[7]["pos"] = Vector2(1500, 700)
+    guard_fixture[8]["kind"] = "archer"
+    guard_fixture[8]["pos"] = Vector2(1600, 760)
+    battle.set("units", guard_fixture)
+    var expected_guard_position: Vector2 = battle.call("_enemy_archer_guard_position", 7)
+    if expected_guard_position.x >= 1600.0 or expected_guard_position.distance_to(Vector2(1600, 760)) < 80.0:
+        _fail("Spearman guard position was not placed between the enemy approach and its archer.")
+        return
+    battle.call("_ai_tick")
+    guard_fixture = battle.get("units")
+    if Vector2(guard_fixture[7]["target"]).distance_to(expected_guard_position) > 1.0:
+        _fail("Enemy spearman did not receive an archer-screen protection order.")
+        return
+    battle.set("units", reserve_original_units)
+
     var healthy_target := {"hp": 100.0, "max_hp": 100.0}
     var wounded_target := {"hp": 20.0, "max_hp": 100.0}
     var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
