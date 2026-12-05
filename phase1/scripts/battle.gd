@@ -697,7 +697,7 @@ func _unhandled_input(event: InputEvent) -> void:
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
             var points: Array = touch_points.values()
-            var distance := points[0].distance_to(points[1])
+            var distance: float = (points[0] as Vector2).distance_to(points[1] as Vector2)
             if pinch_start_distance > 0:
                 camera_zoom = clampf(pinch_start_zoom * distance / pinch_start_distance,0.6,1.6)
         else:
@@ -709,7 +709,7 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.keycode == KEY_D: camera_pos.x += 100
         elif event.keycode == KEY_ESCAPE: get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
         elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-            var group := event.keycode - KEY_1 + 1
+            var group: int = int(event.keycode - KEY_1 + 1)
             if event.ctrl_pressed:
                 control_groups[group] = _selected_unit_ids()
             else:
