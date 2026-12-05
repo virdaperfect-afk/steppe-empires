@@ -135,6 +135,14 @@ func _run_tests() -> void:
     counter_units[8]["pos"] = Vector2(1782, 735)
     battle.set("units", counter_units)
 
+    var healthy_target := {"hp": 100.0, "max_hp": 100.0}
+    var wounded_target := {"hp": 20.0, "max_hp": 100.0}
+    var healthy_focus: float = float(battle.call("_focus_fire_bonus", healthy_target))
+    var wounded_focus: float = float(battle.call("_focus_fire_bonus", wounded_target))
+    if wounded_focus <= healthy_focus or not is_equal_approx(wounded_focus, 72.0):
+        _fail("Tactical target selection did not prioritize a wounded enemy for coordinated focus fire.")
+        return
+
     var charging_jigit := {
         "kind": "jigit", "attack": 12.0, "armor": 1.0,
         "charge_meter": 100.0, "charge_cooldown": 0.0
