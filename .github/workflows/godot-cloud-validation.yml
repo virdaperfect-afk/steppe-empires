@@ -105,6 +105,22 @@ jobs:
             cat logs/source-review.txt
           fi
 
+      - name: Package tested Godot source project
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          zip -qr dist/Steppe_Empires_V5_Source.zip Steppe_Empires_V4
+
+      - name: Upload tested Godot source package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Steppe-Empires-V5-source
+          path: dist/Steppe_Empires_V5_Source.zip
+          retention-days: 30
+
       - name: Save validation logs
         if: always()
         uses: actions/upload-artifact@v4
