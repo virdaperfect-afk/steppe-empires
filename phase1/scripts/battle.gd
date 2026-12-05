@@ -614,7 +614,7 @@ func _follow_path(u: Dictionary, delta: float) -> void:
 func _issue_order(order: String) -> void:
     if order == "stop":
         for idx in selected:
-            if idx < units.size():
+            if idx < units.size() and not units[idx].enemy and not bool(units[idx].get("neutral", false)):
                 units[idx].order = "idle"
                 units[idx].path = PackedVector2Array()
                 units[idx].target = units[idx].pos
@@ -983,7 +983,8 @@ func _give_selected_order(order: String,destination: Vector2) -> void:
     var count := selected.size()
     for slot in range(count):
         var idx: int = selected[slot]
-        if idx >= units.size(): continue
+        if idx >= units.size() or units[idx].enemy or bool(units[idx].get("neutral", false)):
+            continue
         var offset := Vector2.ZERO
         if formation == "line":
             offset = Vector2(0,(slot-(count-1)*0.5)*34)
@@ -999,14 +1000,16 @@ func _give_selected_order(order: String,destination: Vector2) -> void:
 func _selected_unit_ids() -> Array[int]:
     var ids: Array[int] = []
     for idx in selected:
-        if idx < units.size(): ids.append(int(units[idx].id))
+        if idx < units.size() and not units[idx].enemy and not bool(units[idx].get("neutral", false)):
+            ids.append(int(units[idx].id))
     return ids
 
 func _select_group(group: int) -> void:
     selected.clear()
     for id in control_groups.get(group,[]):
         var idx := _unit_index_by_id(int(id))
-        if idx >= 0: selected.append(idx)
+        if idx >= 0 and not units[idx].enemy and not bool(units[idx].get("neutral", false)):
+            selected.append(idx)
     _refresh_ui()
 
 func _unit_index_by_id(id: int) -> int:
