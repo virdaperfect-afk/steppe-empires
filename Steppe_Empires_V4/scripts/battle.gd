@@ -590,7 +590,7 @@ func _on_nation_war_or_peace() -> void:
         nations[index] = result["nation"]
         player_respect = float(result["respect"])
         _set_status("Объявлена война ханству %s. Отношение −30." % str(nation.get("name", "")))
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_nation_alliance() -> void:
@@ -603,7 +603,7 @@ func _on_nation_alliance() -> void:
         return
     nations[index] = updated
     _set_status("Заключён открытый союз с ханством %s." % str(updated.get("name", "")))
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_nation_tribute() -> void:
@@ -616,7 +616,7 @@ func _on_nation_tribute() -> void:
         return
     nations[index] = updated
     _set_status("Ханство %s согласилось платить дань." % str(updated.get("name", "")))
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_nation_secret_alliance() -> void:
@@ -629,7 +629,7 @@ func _on_nation_secret_alliance() -> void:
         return
     nations[index] = updated
     _set_status("Заключён тайный союз с ханством %s. Он не отображается другим державам." % str(updated.get("name", "")))
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_nation_hostage() -> void:
@@ -643,11 +643,11 @@ func _on_nation_hostage() -> void:
         return
     hostage_nation_id = str(result["hostage_id"])
     _set_status("Заложник отпущен." if hostage_nation_id == "" else "В ханстве %s принят заложник." % str(nations[index].get("name", "")))
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_tribe_selected(_index: int) -> void:
-    _refresh_world_hud()
+    _refresh_hud()
 
 
 func _on_tribe_gift() -> void:
