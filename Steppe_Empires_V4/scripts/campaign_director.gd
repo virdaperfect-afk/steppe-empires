@@ -6,6 +6,45 @@ class_name SteppeCampaignDirector
 const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
 
+static func scenario_definition(scenario_id: String) -> Dictionary:
+	## Historical-inspired campaign briefs; rewards are granted by the caller after victory.
+	var scenarios := {
+		"bukhara_siege": {
+			"title": "Осада Бухары",
+			"era": "Центральная Азия, XIII век",
+			"description": "Подготовьте снабжение, прорвите оборону и возьмите укреплённый город.",
+			"objectives": [
+				create_objective("stockpile", 600, "Подготовить припасы"),
+				create_objective("defeat_units", 12, "Разбить защитников"),
+				create_objective("own_buildings", 4, "Развернуть укреплённый лагерь")
+			],
+			"rewards": {"gold": 250, "authority": 10}
+		},
+		"silk_road_caravan": {
+			"title": "Караван Шёлкового пути",
+			"era": "Центральная Азия, XIII век",
+			"description": "Сохраните торговый караван и обеспечьте безопасный путь между поселениями.",
+			"objectives": [
+				create_objective("survive", 480, "Сопроводить караван"),
+				create_objective("hold_positions", 2, "Удержать переправы")
+			],
+			"rewards": {"gold": 180, "food": 150}
+		},
+		"steppe_alliance": {
+			"title": "Союз степных племён",
+			"era": "Центральная Азия, XIII век",
+			"description": "Укрепите власть, наладьте отношения и подготовьте общий военный лагерь.",
+			"objectives": [
+				create_objective("stockpile", 450, "Собрать общий запас"),
+				create_objective("own_buildings", 3, "Построить поселение")
+			],
+			"rewards": {"gold": 120, "authority": 20}
+		}
+	}
+	if not scenarios.has(scenario_id):
+		return {}
+	return scenarios[scenario_id].duplicate(true)
+
 static func create_objective(kind: String, target: int, title: String = "") -> Dictionary:
 	if kind not in OBJECTIVE_TYPES or target <= 0:
 		return {}
