@@ -345,6 +345,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run strategic formations tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/strategy_formations_test.gd 2>&1 | tee logs/strategy-formations-test.log
+          if grep -E "SF FAIL|SCRIPT ERROR|Parse Error|ERROR:" logs/strategy-formations-test.log; then
+            echo "Strategy/formation tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "STRATEGY_FORMATIONS TESTS PASSED" logs/strategy-formations-test.log; then
+            echo "Strategy/formation tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
