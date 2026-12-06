@@ -64,6 +64,10 @@ var ai_timer := 0.0
 
 var camera_pos := Vector2(650.0, 3000.0)
 var camera_zoom := 1.0
+const CAMERA_MIN_ZOOM := 0.45
+const CAMERA_MAX_ZOOM := 2.2
+var camera_dragging := false
+var pinch_start_midpoint := Vector2.ZERO
 var mouse_dragging := false
 var mouse_edge_scroll_enabled := false
 var mouse_drag_start := Vector2.ZERO
@@ -1367,9 +1371,17 @@ func _unhandled_input(event: InputEvent) -> void:
         return
     if event is InputEventMouseMotion:
         mouse_edge_scroll_enabled = true
+        if camera_dragging:
+            camera_pos -= event.relative / camera_zoom
+            _clamp_camera()
+            queue_redraw()
 
     if event is InputEventMouseButton:
-        if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+        if event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed:
+            camera_dragging = true
+        elif event.button_index == MOUSE_BUTTON_MIDDLE and not event.pressed:
+            camera_dragging = false
+        elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             mouse_dragging = true
             mouse_drag_screen_start = event.position
             mouse_drag_start = _screen_to_world(event.position)
@@ -1388,13 +1400,9 @@ func _unhandled_input(event: InputEvent) -> void:
             else:
                 _issue_order_at(_screen_to_world(event.position))
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-            camera_zoom = minf(1.6, camera_zoom + 0.1)
-            _clamp_camera()
-            queue_redraw()
+            _set_camera_zoom(camera_zoom * 1.12, event.position)
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-            camera_zoom = maxf(0.6, camera_zoom - 0.1)
-            _clamp_camera()
-            queue_redraw()
+            _set_camera_zoom(camera_zoom / 1.12, event.position)
 
     elif event is InputEventScreenTouch:
         if event.pressed:
@@ -1405,6 +1413,7 @@ func _unhandled_input(event: InputEvent) -> void:
                 var second_touch: Vector2 = touch_points[touch_ids[1]]
                 pinch_start_distance = maxf(1.0, first_touch.distance_to(second_touch))
                 pinch_start_zoom = camera_zoom
+                pinch_start_midpoint = (first_touch + second_touch) * 0.5
                 touch_active = false
                 touch_selecting = false
                 touch_moved = true
@@ -1441,8 +1450,12 @@ func _unhandled_input(event: InputEvent) -> void:
             var first_touch: Vector2 = touch_points[touch_ids[0]]
             var second_touch: Vector2 = touch_points[touch_ids[1]]
             var current_distance := first_touch.distance_to(second_touch)
+            var current_midpoint := (first_touch + second_touch) * 0.5
             if pinch_start_distance > 0.0:
-                camera_zoom = clampf(pinch_start_zoom * current_distance / pinch_start_distance, 0.6, 1.6)
+                var pinch_zoom := pinch_start_zoom * current_distance / pinch_start_distance
+                var world_anchor := _screen_to_world(pinch_start_midpoint)
+                camera_zoom = clampf(pinch_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM)
+                camera_pos = world_anchor - (current_midpoint - get_viewport_rect().size * 0.5) / camera_zoom
                 _clamp_camera()
                 queue_redraw()
         elif touch_active and event.index == active_touch_index:
@@ -2961,6 +2974,14 @@ func _check_end() -> void:
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
     return (screen_position - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
+
+
+func _set_camera_zoom(next_zoom: float, anchor_screen: Vector2) -> void:
+    var world_anchor := _screen_to_world(anchor_screen)
+    camera_zoom = clampf(next_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM)
+    camera_pos = world_anchor - (anchor_screen - get_viewport_rect().size * 0.5) / camera_zoom
+    _clamp_camera()
+    queue_redraw()
 
 
 func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vector2:
