@@ -813,6 +813,13 @@ func _run_tests() -> void:
     var stable_fixture_treasury: Dictionary = {"food": 500, "wood": 400, "gold": 300}
     battle.set("units", stable_fixture_units)
     battle.set("buildings", stable_fixture_buildings)
+    # Remove any pre-existing stable from the live Array as well, so the test
+    # exercises a fresh construction decision rather than a stale fixture.
+    var live_fixture_buildings: Array = battle.get("buildings")
+    for building_index in range(live_fixture_buildings.size() - 1, -1, -1):
+        if str(live_fixture_buildings[building_index]["kind"]) == "stable":
+            live_fixture_buildings.remove_at(building_index)
+    battle.set("buildings", live_fixture_buildings)
     battle.set("enemy_resources", stable_fixture_treasury)
     battle.set("enemy_recruitment_queue", [
         {"kind": "spear", "remaining": 100.0},
