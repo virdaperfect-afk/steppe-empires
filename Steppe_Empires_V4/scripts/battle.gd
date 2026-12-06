@@ -27,6 +27,8 @@ var leader_death_events: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
+var recruitment_queue: Array[Dictionary] = []
+var player_upgrades := {"steel_tips": false}
 var population := 0
 var population_limit := 40
 
@@ -260,7 +262,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "pos": _world_clamp(position),
         "hp": float(data.get("hp", 50)),
         "max_hp": float(data.get("hp", 50)),
-        "attack": float(data.get("attack", 5)),
+        "attack": float(data.get("ranged_attack", data.get("attack", 5))) if kind == "archer" else float(data.get("attack", 5)),
         "speed": float(data.get("speed", 80)),
         "armor": float(data.get("armor", 0)),
         "morale": 100.0,
@@ -292,7 +294,7 @@ func _hire(kind: String) -> void:
         return
     var data: Dictionary = defs[kind]
     var cost: Array = data.get("cost", [0, 0, 0])
-    if population >= population_limit:
+    if population + recruitment_queue.size() >= population_limit:
         _set_status("Достигнут предел населения. Построй дом.")
         return
     if kind in ["spear", "archer"] and not _has_building("barracks"):
@@ -308,11 +310,24 @@ func _hire(kind: String) -> void:
     resources["food"] -= cost[0]
     resources["wood"] -= cost[1]
     resources["gold"] -= cost[2]
-    var spawn_position := Vector2(560 + randf_range(-45, 45), 3000 + randf_range(-45, 45))
-    _spawn(kind, spawn_position, false)
-    _set_status("Нанят: " + str(data.get("name", kind)))
+    var training_time := float(data.get("train_time", 8.0))
+    recruitment_queue.append({"kind": kind, "remaining": training_time})
+    _set_status("Начато обучение: %s (%d сек.)" % [str(data.get("name", kind)), int(training_time)])
     _refresh_hud()
     queue_redraw()
+
+
+func _process_recruitment(delta: float) -> void:
+    if recruitment_queue.is_empty():
+        return
+    recruitment_queue[0]["remaining"] = maxf(0.0, float(recruitment_queue[0]["remaining"]) - maxf(0.0, delta))
+    if float(recruitment_queue[0]["remaining"]) > 0.0:
+        return
+    var kind := str(recruitment_queue[0]["kind"])
+    recruitment_queue.pop_front()
+    var data: Dictionary = defs.get(kind, {})
+    _spawn(kind, Vector2(560 + randf_range(-45, 45), 3000 + randf_range(-45, 45)), false)
+    _set_status("Готов: " + str(data.get("name", kind)))
 
 
 func _begin_build(kind: String) -> void:
@@ -454,6 +469,8 @@ func _update_construction(delta: float) -> void:
                 units[builder_index] = builder
                 if str(building["kind"]) == "house" and not bool(building["enemy"]):
                     population_limit += 10
+                if str(building["kind"]) == "smithy" and not bool(building["enemy"]):
+                    player_upgrades["steel_tips"] = true
                 if not bool(building["enemy"]):
                     _set_status("Построено: " + str(building["name"]))
         buildings[i] = building
@@ -776,6 +793,7 @@ func _process(delta: float) -> void:
     game_time += delta
     _prune_morale_events()
     ai_timer += delta
+    _process_recruitment(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
@@ -905,10 +923,13 @@ func _process(delta: float) -> void:
             elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
+                        var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
+                        if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
+                            projectile_damage *= 1.15
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
-                            "damage": float(unit["attack"]) * _morale_damage_factor(unit),
+                            "damage": projectile_damage,
                             "speed": 280.0
                         })
                         unit["cooldown"] = 1.4
