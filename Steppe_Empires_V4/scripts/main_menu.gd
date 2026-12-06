@@ -1,5 +1,7 @@
 extends Control
 
+const CampaignRuntime = preload("res://scripts/campaign_runtime.gd")
+
 const GOLD := Color("#d8b46c")
 const IVORY := Color("#f0e2c2")
 const MUTED := Color("#b8b39f")
@@ -122,18 +124,21 @@ func _build_menu() -> void:
 
     var world_3d := _make_button("3D ПОЛЕ БОЯ", false)
     world_3d.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
         get_tree().change_scene_to_file("res://scenes/World3D.tscn")
     )
     content.add_child(world_3d)
 
     var building_showcase := _make_button("АРХИТЕКТУРА · 3D МОДЕЛИ", false)
     building_showcase.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
         get_tree().change_scene_to_file("res://scenes/BuildingShowcase3D.tscn")
     )
     content.add_child(building_showcase)
 
     var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
     free_play.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
     )
     content.add_child(free_play)
@@ -190,6 +195,7 @@ func _open_campaign() -> void:
     dialog.dialog_text = "\n".join(lines)
     add_child(dialog)
     dialog.confirmed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = true
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
     )
     dialog.popup_centered(Vector2i(760, 560))
