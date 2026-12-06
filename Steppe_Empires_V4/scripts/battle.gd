@@ -233,6 +233,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "attack": float(data.get("attack", 5)),
         "speed": float(data.get("speed", 80)),
         "armor": float(data.get("armor", 0)),
+        "morale": 100.0,
         "range": float(data.get("range", 30)),
         "enemy": enemy,
         "cooldown": randf_range(0.0, 0.5),
@@ -660,6 +661,8 @@ func _process(delta: float) -> void:
             continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
+        _update_morale(i, delta)
+        unit = units[i]
         unit["charge_cooldown"] = maxf(0.0, float(unit.get("charge_cooldown", 0.0)) - delta)
         var order: String = unit["order"]
         var target_index := -1
@@ -748,12 +751,12 @@ func _process(delta: float) -> void:
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
-                            "damage": float(unit["attack"]),
+                            "damage": float(unit["attack"]) * _morale_damage_factor(unit),
                             "speed": 460.0
                         })
                         unit["cooldown"] = 1.35
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target)
+                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target) * _morale_damage_factor(unit)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
@@ -976,6 +979,42 @@ func _focus_fire_bonus(target: Dictionary) -> float:
 
 func _is_cavalry(kind: String) -> bool:
     return kind == "jigit" or kind == "batyr"
+
+
+func _morale_damage_factor(unit: Dictionary) -> float:
+    var morale := clampf(float(unit.get("morale", 100.0)), 0.0, 100.0)
+    return lerpf(0.65, 1.15, morale / 100.0)
+
+
+func _update_morale(unit_index: int, delta: float) -> void:
+    if unit_index < 0 or unit_index >= units.size():
+        return
+    var unit: Dictionary = units[unit_index]
+    if float(unit.get("hp", 0.0)) <= 0.0:
+        return
+    var allies := 0
+    var enemies := 0
+    for other_index in range(units.size()):
+        if other_index == unit_index or float(units[other_index].get("hp", 0.0)) <= 0.0:
+            continue
+        var distance := Vector2(unit["pos"]).distance_to(Vector2(units[other_index]["pos"]))
+        if distance > 190.0:
+            continue
+        if bool(units[other_index]["enemy"]) == bool(unit["enemy"]):
+            allies += 1
+        else:
+            enemies += 1
+    var morale := float(unit.get("morale", 100.0))
+    if allies > enemies:
+        morale += 3.0 * delta
+    elif enemies > allies:
+        morale -= 5.0 * delta
+    else:
+        morale += 0.5 * delta
+    if bool(unit.get("retreated", false)):
+        morale += 8.0 * delta
+    unit["morale"] = clampf(morale, 0.0, 100.0)
+    units[unit_index] = unit
 
 
 func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary) -> float:
