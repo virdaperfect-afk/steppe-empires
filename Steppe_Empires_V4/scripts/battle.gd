@@ -504,6 +504,101 @@ func _on_tribe_selected(_index: int) -> void:
     _refresh_world_hud()
 
 
+func _on_tribe_gift() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.gift(tribes[index], int(resources.get("gold", 0)))
+    if not bool(result["accepted"]):
+        _set_status("Для дара нужно 100 золота.")
+        return
+    tribes[index] = result["tribe"]
+    resources["gold"] = result["gold"]
+    _set_status("Дар принят племенем %s. Отношение +15." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_alliance() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    if not WorldRules.can_alliance(tribes[index]):
+        _set_status("Для союза нужно отношение не ниже 40.")
+        return
+    tribes[index] = WorldRules.form_alliance(tribes[index])
+    _set_status("%s заключили с вами союз." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_vassal() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    if not WorldRules.can_vassalize(tribes[index]):
+        _set_status("Для вассалитета нужно отношение 60 и выполненное задание.")
+        return
+    tribes[index] = WorldRules.make_vassal(tribes[index])
+    _set_status("%s признали вашу власть и будут присылать три всадника каждые три минуты." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_annex() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.annex(tribes[index], player_authority, tribe_peace_seconds)
+    if not bool(result["accepted"]):
+        _set_status("Присоединение требует отношения 80, живого вождя, выполненного задания, авторитета 30 и трёх минут мира.")
+        return
+    tribes[index] = result["tribe"]
+    player_authority = float(result["authority"])
+    var position_data: Array = tribes[index].get("position", [650.0, 3000.0])
+    var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+    _spawn("tribal_rider", camp_position + Vector2(28.0, 35.0), false)
+    _set_status("%s присоединены к ханству. Авторитет +15, получен уникальный всадник племени." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_quest() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.complete_food_quest(tribes[index], int(resources.get("food", 0)))
+    if not bool(result["completed"]):
+        _set_status("Для выполнения этого задания требуется 200 еды и подходящее племенное поручение.")
+        return
+    tribes[index] = result["tribe"]
+    resources["food"] = result["food"]
+    _set_status("Задание племени %s выполнено. Отношение +20." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_court_feast() -> void:
+    var result: Dictionary = WorldRules.court_feast(court_state, resources, player_respect)
+    if not bool(result["accepted"]):
+        _set_status("Для пира требуется 200 еды и 100 золота.")
+        return
+    court_state = result["court"]
+    resources = result["resources"]
+    player_respect = float(result["respect"])
+    _set_status("Пир состоялся: влияние пяти групп двора +8, уважение +3.")
+    _refresh_hud()
+
+
+func _on_religion_blessing() -> void:
+    var result: Dictionary = WorldRules.blessing(resources, 0.0)
+    if not bool(result["accepted"]):
+        _set_status("Для благословения требуется 50 золота.")
+        return
+    resources = result["resources"]
+    for index in range(units.size()):
+        if not bool(units[index].get("enemy", true)) and float(units[index].get("hp", 0.0)) > 0.0:
+            units[index]["morale"] = minf(100.0, float(units[index].get("morale", 100.0)) + 10.0)
+    blessing_timer = 40.0
+    _set_status("Благословение: мораль всех ваших отрядов повышена на 10. Потрачено 50 золота.")
+    _refresh_hud()
+
+
 func _set_status(message: String) -> void:
     if is_instance_valid(status_label):
         status_label.text = message
