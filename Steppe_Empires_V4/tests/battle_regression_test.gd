@@ -14,8 +14,8 @@ func _run_tests() -> void:
     root.add_child(battle)
     await process_frame
 
-    if battle.get("units").size() != 19:
-        _fail("Expected 19 starting units: 7 player units and 12 Bukhara defenders.")
+    if battle.get("units").size() != 22:
+        _fail("Expected 22 starting units: 7 player units, 12 Bukhara defenders, and 3 Bukhara workers.")
         return
     if int(battle.get("population")) != 7:
         _fail("Starting player population should be 7.")
@@ -32,6 +32,36 @@ func _run_tests() -> void:
             starting_enemy_archers += 1
     if starting_enemy_spears != 8 or starting_enemy_archers != 4:
         _fail("Bukhara must start with 8 spearmen and 4 archers.")
+        return
+
+    var enemy_worker_indices: Array[int] = []
+    for i in range(starting_units.size()):
+        if bool(starting_units[i]["enemy"]) and str(starting_units[i]["kind"]) == "peasant":
+            enemy_worker_indices.append(i)
+    if enemy_worker_indices.size() != 3:
+        _fail("Bukhara must start with three economic workers.")
+        return
+    var enemy_food_worker := -1
+    for worker_index in enemy_worker_indices:
+        if int(starting_units[worker_index].get("gather_node", -1)) == 3:
+            enemy_food_worker = worker_index
+            break
+    if enemy_food_worker < 0:
+        _fail("Bukhara food worker was not assigned to its food field.")
+        return
+    var enemy_nodes: Array = battle.get("resource_nodes")
+    var enemy_food_before := int(battle.get("enemy_resources")["food"])
+    var enemy_food_node_before := float(enemy_nodes[3]["amount"])
+    starting_units[enemy_food_worker]["pos"] = enemy_nodes[3]["pos"]
+    starting_units[enemy_food_worker]["gather_timer"] = 0.0
+    battle.set("units", starting_units)
+    battle.call("_process", 1.6)
+    if int(battle.get("enemy_resources")["food"]) != enemy_food_before + 10:
+        _fail("Bukhara worker did not deposit gathered food into the enemy treasury.")
+        return
+    enemy_nodes = battle.get("resource_nodes")
+    if not is_equal_approx(float(enemy_nodes[3]["amount"]), enemy_food_node_before - 10.0):
+        _fail("Bukhara worker did not deplete the food field while gathering.")
         return
 
 
