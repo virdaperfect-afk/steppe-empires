@@ -720,7 +720,10 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             if event.double_click:
                 pending_order = "attack_move"
-            _issue_order_at(_screen_to_world(event.position))
+                _issue_order_at(_screen_to_world(event.position))
+                pending_order = "move"
+            else:
+                _issue_order_at(_screen_to_world(event.position))
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
             camera_zoom = minf(1.6, camera_zoom + 0.1)
             _clamp_camera()
