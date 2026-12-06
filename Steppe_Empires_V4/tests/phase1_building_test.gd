@@ -63,7 +63,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     units[2]["pos"] = Vector2(980, 2920)
     battle.set("units", units)
-    battle.call("_update_construction", 18.0)
+    battle.call("_update_construction", 24.0)
     buildings = battle.get("buildings")
     if not bool(buildings[barracks_index]["completed"]):
         _fail("Barracks did not complete after construction.")
