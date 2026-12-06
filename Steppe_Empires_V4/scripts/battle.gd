@@ -19,6 +19,7 @@ const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
 const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
 const UnitVisuals = preload("res://scripts/presentation/unit_visual_registry.gd")
+const UnitDrawAnim = preload("res://scripts/presentation/unit_draw_animation.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -60,6 +61,7 @@ var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
 var night_elapsed := 0.0
+var anim_time_s := 0.0
 var region_fertility := 80.0
 var irrigation_timer := 0.0
 var event_timer := 0.0
@@ -1682,7 +1684,14 @@ func _update_coalition_ai(delta: float) -> void:
 func _update_unit_anim_states(delta: float) -> void:
     # Presentation-only: keeps anim_state in sync for ChatGPT sprites/AnimationTree.
     for i in range(units.size()):
-        units[i] = UnitAnimState.tick_timers(units[i], delta)
+        var unit: Dictionary = UnitAnimState.tick_timers(units[i], delta)
+        var order := str(unit.get("order", "idle"))
+        if order in ["move", "attack_move", "retreat", "attack_building"]:
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var target: Vector2 = unit.get("target", pos)
+            if pos.distance_to(target) > 4.0:
+                unit["facing"] = (target - pos).angle()
+        units[i] = unit
 
 func _update_fatigue(delta: float) -> void:
     for i in range(units.size()):
@@ -1942,6 +1951,7 @@ func _process(delta: float) -> void:
     _update_internal_events(delta)
     _update_coalition_ai(delta)
     _update_fatigue(delta)
+    anim_time_s += delta
     _update_unit_anim_states(delta)
     _update_pastures(delta)
     _prune_morale_events()
@@ -2115,6 +2125,7 @@ func _process(delta: float) -> void:
                             "damage": projectile_damage,
                             "speed": 280.0
                         })
+                        unit = UnitAnimState.on_deal_attack(unit, 0.28)
                         unit["cooldown"] = 1.4
                     else:
                         var hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
@@ -2129,10 +2140,13 @@ func _process(delta: float) -> void:
                         if FameRules.feature_enabled(world_features):
                             hit *= FameRules.damage_opening_bonus(player_epithet, 0.0)
                         target["hp"] = float(target["hp"]) - hit
+                        unit = UnitAnimState.on_deal_attack(unit, 0.35)
+                        target = UnitAnimState.on_take_hit(target, 0.22)
                         if float(target["hp"]) <= 0.0:
                             var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
                             unit["kills"] = int(kill_info["kills"])
                             unit["xp_level"] = int(kill_info["level"])
+                            target["anim_state"] = "death"
                         unit["cooldown"] = 1.0
                         units[target_index] = target
                         units[i] = unit
@@ -3692,6 +3706,83 @@ func _clamp_camera() -> void:
     camera_pos.y = clampf(camera_pos.y, min_y, max_y)
 
 
+
+func _draw_unit_silhouette(unit: Dictionary, selected_flag: bool) -> void:
+    var p: Vector2 = unit["pos"]
+    var pose: Dictionary = UnitDrawAnim.pose(unit, anim_time_s)
+    var body: Vector2 = pose["body_offset"]
+    var facing: float = float(pose["facing"])
+    var leg: float = float(pose["leg_phase"])
+    var weapon_angle: float = float(pose["weapon_angle"])
+    var squash: float = float(pose["squash"])
+    var alpha: float = float(pose["alpha"])
+    var kind := str(unit["kind"])
+    var base_color: Color = UnitVisuals.silhouette_color(kind)
+    if bool(unit["enemy"]):
+        base_color = base_color.darkened(0.25)
+        base_color.r = minf(1.0, base_color.r + 0.25)
+    if kind == "batyr":
+        base_color = base_color.lightened(0.08)
+    base_color.a = alpha
+    var accent := Color("#ead8b5", alpha)
+    var center := p + body
+    # Legs for infantry / workers
+    if kind in ["peasant", "spear", "archer"]:
+        var leg_span := 6.0 + absf(leg) * 4.0
+        draw_line(center + Vector2(-leg_span, 10.0 * squash), center + Vector2(-3.0, 2.0), Color("#3a3028", alpha), 2.5)
+        draw_line(center + Vector2(leg_span, 10.0 * squash), center + Vector2(3.0, 2.0), Color("#3a3028", alpha), 2.5)
+    if kind == "peasant":
+        draw_circle(center, 11.0 * squash, base_color)
+        draw_rect(Rect2(center + Vector2(-5, -5 * squash), Vector2(10, 10 * squash)), accent, true)
+        # Work tool swing
+        if str(unit.get("anim_state", "")) == "work":
+            var tool_end := center + UnitDrawAnim.rotate_point(Vector2(14.0, -4.0), weapon_angle)
+            draw_line(center, tool_end, Color("#8a7038", alpha), 2.0)
+    elif kind == "spear":
+        var tip := center + UnitDrawAnim.rotate_point(Vector2(0.0, -16.0 * squash), facing * 0.15 + weapon_angle * 0.3)
+        var bl := center + UnitDrawAnim.rotate_point(Vector2(12.0, 9.0 * squash), facing * 0.1)
+        var br := center + UnitDrawAnim.rotate_point(Vector2(-12.0, 9.0 * squash), facing * 0.1)
+        draw_colored_polygon(PackedVector2Array([tip, bl, br]), base_color)
+        var spear_end := center + UnitDrawAnim.rotate_point(Vector2(0.0, -22.0), weapon_angle)
+        draw_line(center + Vector2(0, 12), spear_end, accent, 2.0)
+    elif kind == "archer":
+        draw_circle(center, 12.0 * squash, base_color)
+        draw_arc(center + Vector2(7, 0), 11.0, -1.2 + weapon_angle * 0.3, 1.2 + weapon_angle * 0.3, 16, accent, 2.0)
+        draw_line(center + Vector2(5, -9), center + Vector2(5 + weapon_angle * 4.0, 9), accent, 1.5)
+    elif kind == "jigit" or kind == "batyr" or kind == "tribal_rider":
+        # Horse body
+        draw_circle(center + Vector2(0, 5), 13.0 * squash, Color("#4b3526", alpha))
+        var rider := PackedVector2Array([
+            center + UnitDrawAnim.rotate_point(Vector2(-4, -12 * squash), weapon_angle * 0.2),
+            center + UnitDrawAnim.rotate_point(Vector2(12, -3), weapon_angle * 0.2),
+            center + UnitDrawAnim.rotate_point(Vector2(5, 11 * squash), 0.0),
+            center + UnitDrawAnim.rotate_point(Vector2(-9, 7), 0.0)
+        ])
+        draw_colored_polygon(rider, base_color)
+        # Gallop leg hints
+        if str(unit.get("anim_state", "")) in ["walk", "run"]:
+            draw_line(center + Vector2(-10, 14), center + Vector2(-10 + leg * 6.0, 20), Color("#3a3028", alpha), 2.0)
+            draw_line(center + Vector2(10, 14), center + Vector2(10 - leg * 6.0, 20), Color("#3a3028", alpha), 2.0)
+        draw_line(center + Vector2(-4, -7), center + UnitDrawAnim.rotate_point(Vector2(13, -17), weapon_angle), accent, 2.0)
+    elif kind == "ram" or kind == "siege_tower":
+        draw_rect(Rect2(center + Vector2(-22, -16 * squash), Vector2(44, 28 * squash)), base_color, true)
+        draw_rect(Rect2(center + Vector2(-18, -18 * squash), Vector2(36, 8)), Color("#b38a52", alpha), true)
+        if str(unit.get("anim_state", "")) in ["walk", "run", "attack"]:
+            draw_circle(center + Vector2(-16 + leg * 2.0, 16), 6.0, Color("#3b3027", alpha))
+            draw_circle(center + Vector2(16 - leg * 2.0, 16), 6.0, Color("#3b3027", alpha))
+        else:
+            draw_circle(center + Vector2(-16, 16), 6.0, Color("#3b3027", alpha))
+            draw_circle(center + Vector2(16, 16), 6.0, Color("#3b3027", alpha))
+    else:
+        draw_circle(center, 11.0 * squash, base_color)
+        draw_rect(Rect2(center + Vector2(-5, -5), Vector2(10, 10)), accent, true)
+    if float(unit["hp"]) < float(unit["max_hp"]) and float(unit["hp"]) > 0.0:
+        draw_rect(Rect2(p + Vector2(-14, -24), Vector2(28, 4)), Color("#3a2520", alpha))
+        draw_rect(Rect2(p + Vector2(-14, -24), Vector2(28.0 * maxf(0.0, float(unit["hp"]) / float(unit["max_hp"])), 4)), Color("#64c45e", alpha))
+    if selected_flag:
+        draw_arc(p, 20.0 + absf(sin(anim_time_s * 4.0)) * 2.0, 0.0, TAU, 24, Color(1.0, 1.0, 0.2, alpha), 2.0)
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -3849,49 +3940,9 @@ func _draw() -> void:
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
-        var p: Vector2 = unit["pos"]
-        var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        if str(unit["kind"]) == "siege_tower":
-            draw_rect(Rect2(p + Vector2(-24, -31), Vector2(48, 62)), Color("#76502f"), true)
-            draw_rect(Rect2(p + Vector2(-19, -25), Vector2(38, 48)), Color("#b38a52"), false, 3.0)
-            draw_line(p + Vector2(-26, -30), p + Vector2(26, -30), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(-26, 30), p + Vector2(26, 30), Color("#4b3020"), 5.0)
-            for slit_y in [-14.0, 0.0, 14.0]:
-                draw_rect(Rect2(p + Vector2(-5, slit_y - 3.0), Vector2(10, 6)), Color("#34251b"), true)
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-30, -31), p, p + Vector2(30, -31)]), Color("#8e3f2f"))
-            draw_circle(p + Vector2(-20, 32), 7.0, Color("#3b3027"))
-            draw_circle(p + Vector2(20, 32), 7.0, Color("#3b3027"))
-        elif str(unit["kind"]) == "ram":
-            draw_rect(Rect2(p + Vector2(-22, -13), Vector2(44, 26)), Color("#76502f"), true)
-            draw_rect(Rect2(p + Vector2(-18, -18), Vector2(36, 8)), Color("#b38a52"), true)
-            draw_line(p + Vector2(-27, -5), p + Vector2(27, -5), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(-24, 13), p + Vector2(-17, 22), Color("#3d3024"), 4.0)
-            draw_line(p + Vector2(24, 13), p + Vector2(17, 22), Color("#3d3024"), 4.0)
-            draw_circle(p + Vector2(-16, 16), 6.0, Color("#3b3027"))
-            draw_circle(p + Vector2(16, 16), 6.0, Color("#3b3027"))
-            draw_colored_polygon(PackedVector2Array([p + Vector2(22, -9), p + Vector2(36, -5), p + Vector2(22, -1)]), Color("#c5a06a"))
-        elif str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
-            draw_circle(p + Vector2(0, 5), 13.0, Color("#4b3526"))
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
-            draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
-        elif str(unit["kind"]) == "archer":
-            draw_circle(p, 12.0, unit_color)
-            draw_arc(p + Vector2(7, 0), 11.0, -1.2, 1.2, 16, Color("#e8d6ac"), 2.0)
-            draw_line(p + Vector2(5, -9), p + Vector2(5, 9), Color("#e8d6ac"), 1.5)
-        elif str(unit["kind"]) == "spear":
-            draw_colored_polygon(PackedVector2Array([p + Vector2(0, -14), p + Vector2(12, 9), p + Vector2(-12, 9)]), unit_color)
-            draw_line(p + Vector2(0, -18), p + Vector2(0, 15), Color("#e6d8b5"), 2.0)
-        else:
-            draw_circle(p, 11.0, unit_color)
-            draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 10)), Color("#ead8b5"), true)
-        if float(unit["hp"]) < float(unit["max_hp"]):
-            draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
-            draw_rect(
-                Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28.0 * maxf(0.0, float(unit["hp"]) / float(unit["max_hp"])), 4)),
-                Color("#64c45e")
-            )
-        if selected.has(i):
-            draw_arc(unit["pos"], 20.0, 0.0, TAU, 24, Color.YELLOW, 2.0)
+        if float(unit.get("hp", 0.0)) <= 0.0 and str(unit.get("anim_state", "")) != "death":
+            continue
+        _draw_unit_silhouette(unit, selected.has(i))
 
     if touch_active and touch_selecting and touch_moved:
         var touch_finish := _screen_to_world(touch_screen_current)
