@@ -448,6 +448,36 @@ func _run_tests() -> void:
     if same_bank_waypoint.distance_to(Vector2(1500, 1800)) > 1.0:
         _fail("Same-bank movement was incorrectly diverted to the ford.")
         return
+
+    var navigation_grid: AStarGrid2D = battle.get("navigation_grid")
+    var river_path: Array = battle.call("_find_path", Vector2(1200, 1800), Vector2(3000, 1800))
+    if river_path.is_empty():
+        _fail("A* navigation did not find a route across the river.")
+        return
+    var river_uses_ford := false
+    for waypoint in river_path:
+        var river_cell := Vector2i(floori(waypoint.x / 64.0), floori(waypoint.y / 64.0))
+        if navigation_grid.is_point_solid(river_cell):
+            _fail("A* river route included a blocked cell.")
+            return
+        if waypoint.x >= 1750.0 and waypoint.x <= 2110.0:
+            if waypoint.y < 1940.0 or waypoint.y > 2190.0:
+                _fail("A* river route attempted to cross outside the ford.")
+                return
+            river_uses_ford = true
+    if not river_uses_ford:
+        _fail("A* route did not use the only river ford.")
+        return
+
+    var mountain_path: Array = battle.call("_find_path", Vector2(2200, 1250), Vector2(3200, 1250))
+    if mountain_path.is_empty():
+        _fail("A* navigation did not route around the mountain ridge.")
+        return
+    for waypoint in mountain_path:
+        var mountain_cell := Vector2i(floori(waypoint.x / 64.0), floori(waypoint.y / 64.0))
+        if navigation_grid.is_point_solid(mountain_cell):
+            _fail("A* mountain route included a blocked cell.")
+            return
     var morale_unit: Dictionary = battle.get("units")[0]
     morale_unit["morale"] = 100.0
     var high_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
