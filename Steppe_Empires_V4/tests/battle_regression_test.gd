@@ -39,8 +39,8 @@ func _run_tests() -> void:
     battle.call("_select_rectangle", first_group_position - Vector2(10, 10), first_group_position + Vector2(10, 10))
     battle.call("_handle_control_group_key", KEY_1, false)
     var restored_group: Array = battle.get("selected")
-    if restored_group.size() != 3:
-        _fail("Control group 1 did not restore all saved units. Saved IDs: " + str(saved_groups[1]) + "; restored: " + str(restored_group))
+    if restored_group.size() != grouped_ids.size():
+        _fail("Control group 1 did not restore all saved units. Expected " + str(grouped_ids.size()) + " saved units; saved IDs: " + str(saved_groups[1]) + "; restored: " + str(restored_group))
         return
     for i in range(restored_group.size()):
         if int(battle.get("units")[restored_group[i]]["id"]) != grouped_ids[i]:
