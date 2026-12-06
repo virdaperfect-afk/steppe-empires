@@ -774,7 +774,7 @@ func _run_tests() -> void:
     recruitment_fixture = units_before_recruitment.duplicate(true)
     var current_enemy_spears := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if current_enemy_spears < 4:
             recruitment_fixture[i]["kind"] = "spear"
