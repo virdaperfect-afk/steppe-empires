@@ -8,6 +8,7 @@ func _initialize() -> void:
 	_run_tests()
 
 func _run_tests() -> void:
+	_test_scenario_briefs()
 	_test_objective_validation()
 	_test_objective_progress()
 	_test_campaign_completion()
@@ -24,6 +25,16 @@ func _expect(condition: bool, message: String) -> void:
 	if not condition:
 		failed = true
 		push_error("CAMPAIGN DIRECTOR TEST FAILED: " + message)
+
+func _test_scenario_briefs() -> void:
+	var bukhara := Director.scenario_definition("bukhara_siege")
+	_expect(str(bukhara.get("title", "")) == "Осада Бухары", "Bukhara siege brief must be available.")
+	_expect((bukhara.get("objectives", []) as Array).size() == 3, "Bukhara scenario must define three objectives.")
+	_expect(int(bukhara.get("rewards", {}).get("gold", 0)) == 250, "Scenario rewards must be explicit.")
+	var unknown := Director.scenario_definition("missing_scenario")
+	_expect(unknown.is_empty(), "Unknown scenario must return an empty definition.")
+	bukhara["title"] = "Изменено"
+	_expect(str(Director.scenario_definition("bukhara_siege").get("title", "")) == "Осада Бухары", "Scenario results must be deep copies.")
 
 func _test_objective_validation() -> void:
 	_expect(Director.create_objective("stockpile", 500).size() > 0, "Known objective must be created.")
