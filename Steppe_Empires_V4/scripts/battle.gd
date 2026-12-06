@@ -332,7 +332,8 @@ func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool
         "id": building_id, "kind": kind, "name": str(data.get("name", kind)),
         "pos": _world_clamp(position), "hp": hp, "max_hp": hp,
         "enemy": enemy, "completed": completed,
-        "progress": 1.0 if completed else 0.0, "builder_id": -1
+        "progress": 1.0 if completed else 0.0,
+        "build_time": float(data.get("build_time", 18.0)), "builder_id": -1
     })
     if kind == "palace":
         palace_id = building_id
@@ -402,7 +403,13 @@ func _place_building(position: Vector2) -> void:
 func _update_construction(delta: float) -> void:
     for i in range(buildings.size()):
         var building: Dictionary = buildings[i]
-        if bool(building["completed"]) or bool(building["enemy"]):
+        if bool(building["completed"]):
+            continue
+        if float(building["hp"]) <= 0.0:
+            for dead_builder_index in range(units.size()):
+                if int(units[dead_builder_index].get("build_id", -1)) == int(building["id"]):
+                    units[dead_builder_index]["order"] = "idle"
+                    units[dead_builder_index].erase("build_id")
             continue
         var builder_index := -1
         for j in range(units.size()):
@@ -416,16 +423,18 @@ func _update_construction(delta: float) -> void:
             builder["pos"] = _move_with_terrain(Vector2(builder["pos"]), Vector2(building["pos"]), float(builder["speed"]), delta)
             units[builder_index] = builder
         else:
-            building["progress"] = minf(1.0, float(building["progress"]) + delta / 18.0)
+            var construction_time := maxf(1.0, float(building.get("build_time", 18.0)))
+            building["progress"] = minf(1.0, float(building["progress"]) + delta / construction_time)
             building["hp"] = maxf(1.0, float(building["max_hp"]) * float(building["progress"]))
             if float(building["progress"]) >= 1.0:
                 building["completed"] = true
                 builder["order"] = "idle"
                 builder.erase("build_id")
                 units[builder_index] = builder
-                if str(building["kind"]) == "house":
+                if str(building["kind"]) == "house" and not bool(building["enemy"]):
                     population_limit += 10
-                _set_status("Построено: " + str(building["name"]))
+                if not bool(building["enemy"]):
+                    _set_status("Построено: " + str(building["name"]))
         buildings[i] = building
 
 
@@ -1080,6 +1089,8 @@ func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
 
 
 func _ai_tick() -> void:
+    _try_enemy_rebuild_barracks()
+    var palace_threat_index := _nearest_player_to(Vector2(3500.0, 900.0), 520.0)
     var enemy_army := 0
     var enemy_frontline := _enemy_frontline_count()
     for unit_index in range(units.size()):
@@ -1089,6 +1100,12 @@ func _ai_tick() -> void:
         if str(unit["kind"]) != "peasant":
             enemy_army += 1
         if str(unit["kind"]) == "peasant":
+            units[unit_index] = unit
+            continue
+        if palace_threat_index >= 0:
+            unit["reserve"] = false
+            unit["target"] = units[palace_threat_index]["pos"]
+            unit["order"] = "attack_move"
             units[unit_index] = unit
             continue
         if bool(unit.get("reserve", false)):
@@ -1137,6 +1154,54 @@ func _ai_tick() -> void:
             _spawn(recruit_kind, Vector2(3500 + randf_range(-50, 50), 1000 + randf_range(-70, 70)), true)
             if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
                 units[units.size() - 1]["reserve"] = true
+
+
+func _has_enemy_building(kind: String) -> bool:
+    for building in buildings:
+        if bool(building["enemy"]) and str(building["kind"]) == kind and float(building["hp"]) > 0.0:
+            return true
+    return false
+
+
+func _try_enemy_rebuild_barracks() -> void:
+    if _has_enemy_building("barracks"):
+        return
+    var barracks_data: Dictionary = building_defs.get("barracks", {})
+    var barracks_cost: Array = barracks_data.get("cost", [0, 150, 0])
+    if int(enemy_resources["wood"]) < int(barracks_cost[1]):
+        return
+    var builder_index := -1
+    for i in range(units.size()):
+        if bool(units[i]["enemy"]) and str(units[i]["kind"]) == "peasant" and float(units[i]["hp"]) > 0.0 and str(units[i]["order"]) != "build":
+            builder_index = i
+            break
+    if builder_index < 0:
+        return
+    var build_position := Vector2(3210.0, 1120.0)
+    if _building_at(build_position, 110.0) >= 0:
+        return
+    enemy_resources["wood"] -= int(barracks_cost[1])
+    var building_id := _add_building("barracks", build_position, true, false)
+    if building_id < 0:
+        enemy_resources["wood"] += int(barracks_cost[1])
+        return
+    units[builder_index]["order"] = "build"
+    units[builder_index]["target"] = build_position
+    units[builder_index]["build_id"] = building_id
+
+
+func _nearest_player_to(position: Vector2, radius: float) -> int:
+    var best_index := -1
+    var best_distance := radius
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or str(unit["kind"]) == "peasant":
+            continue
+        var distance := Vector2(unit["pos"]).distance_to(position)
+        if distance < best_distance:
+            best_distance = distance
+            best_index = i
+    return best_index
 
 
 func _enemy_flank_guard_position(spear_index: int, threat_index: int) -> Vector2:
