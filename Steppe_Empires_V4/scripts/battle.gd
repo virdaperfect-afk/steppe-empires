@@ -1134,6 +1134,7 @@ func _process(delta: float) -> void:
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
+                        projectile_damage *= _wall_defense_multiplier(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
                         projectiles.append({
@@ -1440,6 +1441,22 @@ func _unit_index_by_id(unit_id: int) -> int:
         if int(units[i].get("id", -1)) == unit_id and float(units[i].get("hp", 0.0)) > 0.0:
             return i
     return -1
+
+
+func _wall_defense_multiplier(unit: Dictionary) -> float:
+    # Archers fighting from behind an intact friendly wall gain a modest defensive
+    # advantage; the bonus disappears immediately when the wall is breached.
+    if str(unit.get("kind", "")) != "archer":
+        return 1.0
+    var unit_position := Vector2(unit.get("pos", Vector2.ZERO))
+    for building in buildings:
+        if str(building.get("kind", "")) != "wall" or bool(building.get("enemy", false)) != bool(unit.get("enemy", false)):
+            continue
+        if float(building.get("hp", 0.0)) <= 0.0 or not bool(building.get("completed", false)):
+            continue
+        if unit_position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 82.0:
+            return 1.25
+    return 1.0
 
 
 func _update_projectiles(delta: float) -> void:
