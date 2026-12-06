@@ -1497,7 +1497,65 @@ func _run_tests() -> void:
         return
     surrender_battle.queue_free()
 
-    print("PASS: battle scene, palace conquest, plunder, governor appointment, rebellion suppression, local food production, honourable surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
+    var unconditional_battle: Node = packed.instantiate()
+    root.add_child(unconditional_battle)
+    await process_frame
+    var unconditional_buildings: Array = unconditional_battle.get("buildings")
+    for palace_index in range(unconditional_buildings.size()):
+        if str(unconditional_buildings[palace_index].get("kind", "")) == "palace" and bool(unconditional_buildings[palace_index].get("enemy", false)):
+            unconditional_buildings[palace_index]["hp"] = 500.0
+            break
+    unconditional_battle.set("buildings", unconditional_buildings)
+    var unconditional_units: Array = unconditional_battle.get("units")
+    for defender_index in range(unconditional_units.size()):
+        if bool(unconditional_units[defender_index].get("enemy", false)) and str(unconditional_units[defender_index].get("kind", "")) != "peasant":
+            unconditional_units[defender_index]["morale"] = 0.0
+    unconditional_battle.set("units", unconditional_units)
+    var unconditional_enemy_resources: Dictionary = unconditional_battle.get("enemy_resources")
+    unconditional_enemy_resources["food"] = 0
+    unconditional_battle.set("enemy_resources", unconditional_enemy_resources)
+    unconditional_battle.call("_accept_unconditional_surrender")
+    var unconditional_city: Dictionary = unconditional_battle.get("city_state")
+    if not bool(unconditional_city.get("captured", false)) or bool(unconditional_city.get("honourable_surrender", true)) or int(unconditional_city.get("loyalty", 100)) != 20:
+        _fail("Unconditional surrender must transfer Bukhara at 20 loyalty and remove its combat garrison.")
+        return
+    if int(unconditional_battle.get("player_authority")) != -15:
+        _fail("Unconditional surrender under simultaneous starvation and broken morale must cost 15 authority.")
+        return
+    if bool(unconditional_city.get("plunder_allowed", true)):
+        _fail("Unconditional surrender must prohibit plunder.")
+        return
+    var remaining_enemy_combat := 0
+    for surrendered_unit in unconditional_battle.get("units"):
+        if bool(surrendered_unit.get("enemy", false)) and str(surrendered_unit.get("kind", "")) != "peasant" and float(surrendered_unit.get("hp", 0.0)) > 0.0:
+            remaining_enemy_combat += 1
+    if remaining_enemy_combat != 0:
+        _fail("Unconditional surrender must remove all living enemy combat defenders from the city.")
+        return
+    unconditional_battle.queue_free()
+
+    var assault_battle: Node = packed.instantiate()
+    root.add_child(assault_battle)
+    await process_frame
+    var assault_buildings: Array = assault_battle.get("buildings")
+    for palace_index in range(assault_buildings.size()):
+        if str(assault_buildings[palace_index].get("kind", "")) == "palace" and bool(assault_buildings[palace_index].get("enemy", false)):
+            assault_buildings[palace_index]["hp"] = 0.0
+            break
+    assault_battle.set("buildings", assault_buildings)
+    var assault_units: Array = assault_battle.get("units")
+    for defender_index in range(assault_units.size()):
+        if bool(assault_units[defender_index].get("enemy", false)) and str(assault_units[defender_index].get("kind", "")) != "peasant":
+            assault_units[defender_index]["hp"] = 0.0
+    assault_battle.set("units", assault_units)
+    assault_battle.call("_check_end")
+    var assault_city: Dictionary = assault_battle.get("city_state")
+    if not bool(assault_city.get("captured", false)) or bool(assault_city.get("owner_enemy", true)):
+        _fail("Destroying the palace and clearing the defenders must trigger actual conquest through the battle end-state check.")
+        return
+    assault_battle.queue_free()
+
+    print("PASS: battle scene, palace assault capture, plunder, governor appointment, rebellion suppression, local food production, honourable and unconditional surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
     quit(0)
 
 
