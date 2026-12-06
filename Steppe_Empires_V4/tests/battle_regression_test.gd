@@ -35,10 +35,17 @@ func _run_tests() -> void:
         return
 
     var wall_test_archer: Dictionary = {}
+    var protected_starting_archers := 0
     for starting_unit in starting_units:
-        if bool(starting_unit["enemy"]) and str(starting_unit["kind"]) == "archer":
+        if not bool(starting_unit["enemy"]) or str(starting_unit["kind"]) != "archer":
+            continue
+        if is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", starting_unit)), 0.75):
+            protected_starting_archers += 1
+        if wall_test_archer.is_empty():
             wall_test_archer = starting_unit.duplicate(true)
-            break
+    if protected_starting_archers != 4:
+        _fail("All four starting Bukhara archers must be stationed behind intact wall sections.")
+        return
     if wall_test_archer.is_empty():
         _fail("Could not find a Bukhara archer for wall-defense test.")
         return
