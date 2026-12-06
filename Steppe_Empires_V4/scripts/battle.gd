@@ -5,6 +5,7 @@ const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
+const StrategyRules = preload("res://scripts/strategy_tactics.gd")
 const PrisonersRules = preload("res://scripts/prisoners.gd")
 const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
@@ -124,6 +125,8 @@ var pinch_start_zoom := 1.0
 
 var pending_order := "move"
 var current_formation := "line"
+var player_stance := "aggressive"
+var enemy_stance := "defensive"
 var game_over := false
 
 var hud: CanvasLayer
@@ -340,24 +343,34 @@ func _make_hud() -> void:
     formation_row.add_theme_constant_override("separation", 6)
     hud.add_child(formation_row)
     var formations := [
-        ["Строй: линия", "line"],
-        ["Строй: клин", "wedge"],
-        ["Строй: каре", "square"]
+        ["Линия", "line"], ["Клин", "wedge"], ["Каре", "square"],
+        ["Колонна", "column"], ["Рассыпной", "skirmish"], ["Полумесяц", "crescent"], ["Свободный", "loose"]
     ]
     for item in formations:
         var formation_button := Button.new()
         formation_button.text = item[0]
-        formation_button.custom_minimum_size = Vector2(145, 48)
+        formation_button.custom_minimum_size = Vector2(82, 44)
         formation_button.pressed.connect(_set_formation.bind(item[1]))
         formation_row.add_child(formation_button)
     var menu_button := Button.new()
     menu_button.text = "Меню"
-    menu_button.custom_minimum_size = Vector2(85, 48)
+    menu_button.custom_minimum_size = Vector2(64, 44)
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    var stance_row := HBoxContainer.new()
+    stance_row.position = Vector2(10, 270)
+    stance_row.add_theme_constant_override("separation", 6)
+    hud.add_child(stance_row)
+    for item in [["Наступление", "aggressive"], ["Оборона", "defensive"], ["Налёт", "raid"], ["Удержание", "hold"]]:
+        var stance_button := Button.new()
+        stance_button.text = str(item[0])
+        stance_button.custom_minimum_size = Vector2(120, 40)
+        stance_button.pressed.connect(_set_player_stance.bind(str(item[1])))
+        stance_row.add_child(stance_button)
+
     var utility_row := HBoxContainer.new()
-    utility_row.position = Vector2(10, 278)
+    utility_row.position = Vector2(10, 318)
     utility_row.add_theme_constant_override("separation", 6)
     hud.add_child(utility_row)
     var repair_button := Button.new()
@@ -383,7 +396,7 @@ func _make_hud() -> void:
     utility_row.add_child(workers_button)
 
     var event_row := HBoxContainer.new()
-    event_row.position = Vector2(10, 330)
+    event_row.position = Vector2(10, 368)
     event_row.add_theme_constant_override("separation", 6)
     hud.add_child(event_row)
     for i in range(2):
@@ -406,24 +419,24 @@ func _make_hud() -> void:
     event_row.add_child(irrigation_button)
 
     city_label = Label.new()
-    city_label.position = Vector2(10, 382)
+    city_label.position = Vector2(10, 420)
     city_label.custom_minimum_size = Vector2(550, 28)
     city_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(city_label)
     surrender_button = Button.new()
     surrender_button.text = "Принять почётную сдачу"
-    surrender_button.position = Vector2(10, 412)
+    surrender_button.position = Vector2(10, 450)
     surrender_button.custom_minimum_size = Vector2(250, 48)
     surrender_button.pressed.connect(_accept_honourable_surrender)
     hud.add_child(surrender_button)
     unconditional_surrender_button = Button.new()
     unconditional_surrender_button.text = "Принять безоговорочную сдачу"
-    unconditional_surrender_button.position = Vector2(10, 466)
+    unconditional_surrender_button.position = Vector2(10, 504)
     unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
     unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
     hud.add_child(unconditional_surrender_button)
     governor_option = OptionButton.new()
-    governor_option.position = Vector2(270, 412)
+    governor_option.position = Vector2(270, 450)
     governor_option.custom_minimum_size = Vector2(170, 48)
     governor_option.add_item("Родственник", 0)
     governor_option.add_item("Местный знатный", 1)
@@ -433,19 +446,19 @@ func _make_hud() -> void:
     hud.add_child(governor_option)
     governor_button = Button.new()
     governor_button.text = "Назначить"
-    governor_button.position = Vector2(445, 412)
+    governor_button.position = Vector2(445, 450)
     governor_button.custom_minimum_size = Vector2(110, 48)
     governor_button.pressed.connect(_assign_selected_governor)
     hud.add_child(governor_button)
     plunder_button = Button.new()
     plunder_button.text = "Разграбить город"
-    plunder_button.position = Vector2(10, 520)
+    plunder_button.position = Vector2(10, 558)
     plunder_button.custom_minimum_size = Vector2(250, 48)
     plunder_button.pressed.connect(_plunder_city)
     hud.add_child(plunder_button)
 
     selected_label = Label.new()
-    selected_label.position = Vector2(10, 580)
+    selected_label.position = Vector2(10, 610)
     selected_label.custom_minimum_size = Vector2(550, 32)
     selected_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(selected_label)
@@ -566,11 +579,25 @@ func _make_hud() -> void:
 
 
 func _set_formation(formation: String) -> void:
-    if formation not in ["line", "wedge", "square"]:
+    if formation not in StrategyRules.FORMATIONS:
         return
     current_formation = formation
-    var names := {"line": "линия", "wedge": "клин", "square": "каре"}
-    _set_status("Выбран строй: " + str(names[formation]) + ". Следующий приказ движения применит его.")
+    _set_status("Строй: %s · стойка: %s." % [StrategyRules.formation_label(formation), StrategyRules.stance_label(player_stance)])
+    queue_redraw()
+
+
+func _set_player_stance(stance: String) -> void:
+    if stance not in StrategyRules.STANCES:
+        return
+    player_stance = stance
+    var composition := StrategyRules.composition_ratios(units, false)
+    current_formation = StrategyRules.recommended_formation(
+        float(composition.get("cavalry_ratio", 0.0)),
+        float(composition.get("spear_ratio", 0.0)),
+        float(composition.get("archer_ratio", 0.0)),
+        player_stance
+    )
+    _set_status("Стойка: %s · рекомендованный строй: %s" % [StrategyRules.stance_label(player_stance), StrategyRules.formation_label(current_formation)])
     queue_redraw()
 
 
@@ -2232,7 +2259,7 @@ func _process(delta: float) -> void:
                 unit["combat_target_index"] = -1
                 unit["target_scan_ready"] = false
             if scan_timer >= 0.4 or not bool(unit.get("target_scan_ready", false)):
-                var scan_radius := 160.0 if order == "idle" else 220.0
+                var scan_radius := 160.0 if order == "idle" else StrategyRules.scan_radius_for_stance(player_stance if not bool(unit.get("enemy", false)) else enemy_stance)
                 cached_target_index = _nearest_enemy(i, scan_radius)
                 unit["combat_target_index"] = cached_target_index
                 unit["target_scan_ready"] = true
@@ -3318,13 +3345,22 @@ func _ai_tick() -> void:
     _try_enemy_rebuild_barracks()
     var palace_threat_index := _nearest_player_to(Vector2(3500.0, 900.0), 520.0)
     var enemy_army := 0
+    var player_army := 0
     var enemy_frontline := _enemy_frontline_count()
+    for living_unit in units:
+        if float(living_unit.get("hp", 0.0)) <= 0.0 or str(living_unit.get("kind", "")) == "peasant" or bool(living_unit.get("tribe_raider", false)):
+            continue
+        if bool(living_unit.get("enemy", false)):
+            enemy_army += 1
+        else:
+            player_army += 1
+    var low_resources := int(enemy_resources.get("food", 0)) < 80 or int(enemy_resources.get("gold", 0)) < 40
+    enemy_stance = StrategyRules.choose_ai_stance(enemy_army, player_army, palace_threat_index >= 0, low_resources)
+    var enemy_engage_distance := StrategyRules.engage_distance_for_stance(enemy_stance)
     for unit_index in range(units.size()):
         var unit: Dictionary = units[unit_index]
         if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
             continue
-        if str(unit["kind"]) != "peasant":
-            enemy_army += 1
         if str(unit["kind"]) == "peasant":
             units[unit_index] = unit
             continue
@@ -3359,9 +3395,18 @@ func _ai_tick() -> void:
             unit["target_scan_timer"] = 0.0
             units[unit_index] = unit
             continue
-        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
-            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
-            unit["order"] = "attack_move"
+        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"]:
+            if enemy_stance in ["hold", "defensive"] and palace_threat_index < 0:
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                unit["order"] = "attack_move" if unit["pos"].distance_to(Vector2(3500.0, 900.0)) > 90.0 else "idle"
+            elif unit["pos"].distance_to(START_POSITION) > 60.0:
+                var focus_target := _nearest_player_to(Vector2(unit["pos"]), enemy_engage_distance)
+                if focus_target >= 0:
+                    unit["target"] = units[focus_target]["pos"]
+                    unit["order"] = "attack_move"
+                else:
+                    unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                    unit["order"] = "attack_move"
         if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
             var flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
             if flank_threat >= 0:
