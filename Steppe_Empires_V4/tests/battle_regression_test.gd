@@ -25,11 +25,15 @@ func _run_tests() -> void:
     var grouped_units: Array = battle.get("units")
     var grouped_ids: Array[int] = [int(grouped_units[0]["id"]), int(grouped_units[1]["id"]), int(grouped_units[2]["id"])]
     battle.call("_handle_control_group_key", KEY_1, true)
+    var saved_groups: Dictionary = battle.get("control_groups")
+    if not saved_groups.has(1) or (saved_groups[1] as Array).size() != 3:
+        _fail("Control group 1 did not save the three selected unit identities: " + str(saved_groups))
+        return
     battle.set("selected", [4])
     battle.call("_handle_control_group_key", KEY_1, false)
     var restored_group: Array = battle.get("selected")
     if restored_group.size() != 3:
-        _fail("Control group 1 did not restore all saved units.")
+        _fail("Control group 1 did not restore all saved units. Saved IDs: " + str(saved_groups[1]) + "; restored: " + str(restored_group))
         return
     for i in range(restored_group.size()):
         if int(battle.get("units")[restored_group[i]]["id"]) != grouped_ids[i]:
