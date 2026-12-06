@@ -34,6 +34,78 @@ func _run_tests() -> void:
         _fail("Bukhara must start with 8 spearmen and 4 archers.")
         return
 
+    var wall_test_archer: Dictionary = {}
+    var protected_starting_archers := 0
+    for starting_unit in starting_units:
+        if not bool(starting_unit["enemy"]) or str(starting_unit["kind"]) != "archer":
+            continue
+        if is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", starting_unit)), 0.75):
+            protected_starting_archers += 1
+        if wall_test_archer.is_empty():
+            wall_test_archer = starting_unit.duplicate(true)
+    if protected_starting_archers != 4:
+        _fail("All four starting Bukhara archers must be stationed behind intact wall sections.")
+        return
+    if wall_test_archer.is_empty():
+        _fail("Could not find a Bukhara archer for wall-defense test.")
+        return
+    var enemy_walls: Array = battle.get("buildings")
+    var wall_position := Vector2.ZERO
+    var wall_index := -1
+    for wall_i in range(enemy_walls.size()):
+        if bool(enemy_walls[wall_i]["enemy"]) and str(enemy_walls[wall_i]["kind"]) == "wall" and float(enemy_walls[wall_i]["hp"]) > 0.0:
+            wall_position = Vector2(enemy_walls[wall_i]["pos"])
+            wall_index = wall_i
+            break
+    if wall_index < 0:
+        _fail("Bukhara's starting defensive wall was not created.")
+        return
+    wall_test_archer["pos"] = wall_position
+    if not is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", wall_test_archer)), 0.75):
+        _fail("An archer behind an intact friendly wall must take 25% less incoming projectile damage.")
+        return
+    enemy_walls[wall_index]["hp"] = 0.0
+    battle.set("buildings", enemy_walls)
+    if not is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", wall_test_archer)), 1.0):
+        _fail("A breached wall must no longer reduce incoming damage to its archer.")
+        return
+    # Restore the fixture so the remaining regression suite sees the original fort.
+    enemy_walls[wall_index]["hp"] = enemy_walls[wall_index]["max_hp"]
+    battle.set("buildings", enemy_walls)
+
+    var perimeter_wall_count := 0
+    var vertical_wall_count := 0
+    for perimeter_building in enemy_walls:
+        if bool(perimeter_building["enemy"]) and str(perimeter_building["kind"]) == "wall":
+            perimeter_wall_count += 1
+            if is_equal_approx(absf(float(perimeter_building.get("rotation", 0.0))), PI * 0.5):
+                vertical_wall_count += 1
+    if perimeter_wall_count != 12 or vertical_wall_count != 6:
+        _fail("Bukhara must have a twelve-section rectangular wall ring with correctly rotated flank walls.")
+        return
+    var perimeter_navigation: AStarGrid2D = battle.get("navigation_grid")
+    var gate_cell: Vector2i = battle.call("_world_to_grid", Vector2(3500.0, 1150.0))
+    var south_wall_cell: Vector2i = battle.call("_world_to_grid", Vector2(3300.0, 1150.0))
+    if perimeter_navigation.is_point_solid(gate_cell):
+        _fail("The central southern gate passage must remain open to unit navigation.")
+        return
+    if not perimeter_navigation.is_point_solid(south_wall_cell):
+        _fail("The southern wall sections must block movement beside the gate.")
+        return
+    var gate_path: Array = battle.call("_find_path", Vector2(3500.0, 1300.0), Vector2(3500.0, 900.0))
+    var gate_path_uses_passage := false
+    for path_point in gate_path:
+        if absf(Vector2(path_point).x - 3500.0) <= 128.0 and absf(Vector2(path_point).y - 1150.0) <= 128.0:
+            gate_path_uses_passage = true
+            break
+    if not gate_path_uses_passage:
+        _fail("Pathfinding must route an approaching army through Bukhara's open southern gate.")
+        return
+    var fortress_snapshot: Dictionary = battle.call("_city_siege_snapshot")
+    if int(fortress_snapshot.get("wall_segments_total", 0)) != 12:
+        _fail("The city siege snapshot must count all twelve wall sections.")
+        return
+
     var enemy_worker_indices: Array[int] = []
     for i in range(starting_units.size()):
         if bool(starting_units[i]["enemy"]) and str(starting_units[i]["kind"]) == "peasant":
@@ -969,17 +1041,88 @@ func _run_tests() -> void:
     victory_units[city_worker_index]["pos"] = Vector2(3500.0, 950.0)
     victory_battle.set("units", victory_units)
     victory_battle.call("_check_end")
-    if not bool(victory_battle.get("game_over")):
-        _fail("Enemy workers outside the garrison did not allow victory after the palace fell.")
+    if bool(victory_battle.get("game_over")) or not bool(victory_battle.get("city_state").get("captured", false)):
+        _fail("Destroyed palace with no remaining city defenders must transfer the city into governance instead of ending the campaign.")
         return
-    victory_battle.set("game_over", false)
+    var conquest_gold := int(victory_battle.get("resources")["gold"])
+    victory_battle.call("_plunder_city")
+    var plundered_city: Dictionary = victory_battle.get("city_state")
+    if int(victory_battle.get("resources")["gold"]) != conquest_gold + 300 or int(plundered_city.get("loyalty", 0)) != 10 or int(victory_battle.get("player_authority")) != -25 or int(victory_battle.get("player_fear")) != 10:
+        _fail("Plundering a conquered city must grant 300 gold, reduce loyalty to 10, cost 25 authority and add 10 fear.")
+        return
+    var reset_city_state: Dictionary = victory_battle.get("city_state")
+    reset_city_state["captured"] = false
+    reset_city_state["owner_enemy"] = true
+    victory_battle.set("city_state", reset_city_state)
     victory_units[city_guard_index]["pos"] = Vector2(3500.0, 950.0)
     victory_battle.set("units", victory_units)
     victory_battle.call("_check_end")
-    if bool(victory_battle.get("game_over")):
-        _fail("A surviving enemy combat unit inside the city did not block victory.")
+    if bool(victory_battle.get("city_state").get("captured", false)):
+        _fail("A surviving enemy combat unit inside the city must block city capture.")
         return
     victory_battle.queue_free()
+
+    var governance_battle: Node = packed.instantiate()
+    root.add_child(governance_battle)
+    await process_frame
+    var governance_units: Array = governance_battle.get("units")
+    var kept_defenders := 0
+    for i in range(governance_units.size()):
+        if bool(governance_units[i].get("enemy", false)) and str(governance_units[i].get("kind", "")) != "peasant":
+            if kept_defenders < 2:
+                governance_units[i]["pos"] = Vector2(3500.0 + kept_defenders * 12.0, 900.0)
+                kept_defenders += 1
+            else:
+                governance_units[i]["pos"] = Vector2(3000.0, 1600.0)
+    governance_units[0]["pos"] = Vector2(3450.0, 900.0)
+    governance_units[1]["pos"] = Vector2(3550.0, 900.0)
+    governance_battle.set("units", governance_units)
+    if not bool(governance_battle.call("_city_surrender_eligible")):
+        _fail("A garrison reduced below one quarter must unlock the surrender action.")
+        return
+    governance_battle.call("_accept_honourable_surrender")
+    var captured_city: Dictionary = governance_battle.get("city_state")
+    if not bool(captured_city.get("captured", false)) or bool(captured_city.get("owner_enemy", true)) or int(captured_city.get("loyalty", 0)) != 65 or bool(captured_city.get("plunder_allowed", true)):
+        _fail("Honourable surrender must transfer Bukhara with 65 loyalty and prohibit plunder.")
+        return
+    var neutral_escorts := 0
+    for unit in governance_battle.get("units"):
+        if bool(unit.get("neutral", false)):
+            neutral_escorts += 1
+    if neutral_escorts != 1:
+        _fail("Honourable surrender must send half of the two remaining defenders away as neutral escorts.")
+        return
+    var governor_picker: OptionButton = governance_battle.get("governor_option")
+    governor_picker.select(1)
+    governance_battle.call("_assign_selected_governor")
+    if str(governance_battle.get("city_state").get("governor_type", "")) != "local_noble":
+        _fail("The city governor control did not assign the selected local noble.")
+        return
+    governance_battle.call("_update_city_governance", 40.0)
+    if int(governance_battle.get("city_state").get("loyalty", 0)) <= 55:
+        _fail("Captured city loyalty did not advance through the live battle update.")
+        return
+    governance_battle.set("city_rebellion_timer", 0.0)
+    var rebellion_state: Dictionary = governance_battle.get("city_state")
+    rebellion_state["loyalty"] = 0
+    governance_battle.set("city_state", rebellion_state)
+    governance_battle.call("_start_city_rebellion")
+    var rebellion_units: Array = governance_battle.get("units")
+    var rebel_count := 0
+    for i in range(rebellion_units.size()):
+        if bool(rebellion_units[i].get("rebel", false)):
+            rebellion_units[i]["hp"] = 0.0
+            rebel_count += 1
+    if rebel_count <= 0:
+        _fail("Low loyalty did not create an actual rebel force.")
+        return
+    governance_battle.set("units", rebellion_units)
+    governance_battle.call("_remove_dead_units")
+    governance_battle.call("_update_city_governance", 15.0)
+    if bool(governance_battle.get("city_state").get("rebellion_active", true)):
+        _fail("A cleared rebellion was not suppressed after the required holding period.")
+        return
+    governance_battle.queue_free()
 
     var morale_battle: Node = packed.instantiate()
     root.add_child(morale_battle)
@@ -1054,10 +1197,40 @@ func _run_tests() -> void:
     var ai_battle: Node = packed.instantiate()
     root.add_child(ai_battle)
     await process_frame
+    ai_battle.call("_ai_tick")
+    var ai_units: Array = ai_battle.get("units")
+    var wall_garrison_archers := 0
+    for ai_unit in ai_units:
+        if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) == "archer":
+            if str(ai_unit["order"]) != "idle" or float(ai_battle.call("_wall_incoming_damage_multiplier", ai_unit)) != 0.75:
+                _fail("Bukhara archers must hold their protected wall positions until the city is threatened.")
+                return
+            wall_garrison_archers += 1
+    if wall_garrison_archers != 4:
+        _fail("Bukhara must maintain four archers in its wall garrison.")
+        return
+
+    # Enemy cavalry should intercept a hostile cavalry raid instead of chasing
+    # a closer low-priority infantry unit.
+    ai_battle.call("_spawn", "jigit", Vector2(2600.0, 1700.0), true)
+    var counter_cavalry_index := int(ai_battle.get("units").size()) - 1
+    ai_battle.call("_spawn", "spear", Vector2(2660.0, 1700.0), false)
+    ai_battle.call("_spawn", "jigit", Vector2(2700.0, 1700.0), false)
+    var counter_target_index := int(ai_battle.call("_enemy_cavalry_counterattack_target", counter_cavalry_index, 520.0))
+    var cavalry_counter_fixture_units: Array = ai_battle.get("units")
+    if counter_target_index < 0 or str(cavalry_counter_fixture_units[counter_target_index]["kind"]) != "jigit" or bool(cavalry_counter_fixture_units[counter_target_index]["enemy"]):
+        _fail("Bukhara cavalry did not prioritize an approaching enemy cavalry raid over nearby infantry.")
+        return
+    ai_battle.call("_ai_tick")
+    cavalry_counter_fixture_units = ai_battle.get("units")
+    if str(cavalry_counter_fixture_units[counter_cavalry_index]["order"]) != "attack_move" or Vector2(cavalry_counter_fixture_units[counter_cavalry_index]["target"]).distance_to(Vector2(cavalry_counter_fixture_units[counter_target_index]["pos"])) > 1.0:
+        _fail("Bukhara cavalry AI did not issue a counterattack order against the selected cavalry raider.")
+        return
+
     var palace_threat_position := Vector2(3470.0, 930.0)
     ai_battle.call("_spawn", "jigit", palace_threat_position, false)
     ai_battle.call("_ai_tick")
-    var ai_units: Array = ai_battle.get("units")
+    ai_units = ai_battle.get("units")
     var palace_defense_assigned := false
     for ai_unit in ai_units:
         if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) != "peasant":
@@ -1116,7 +1289,273 @@ func _run_tests() -> void:
         return
     ai_battle.queue_free()
 
-    print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    var siege_battle: Node = packed.instantiate()
+    root.add_child(siege_battle)
+    await process_frame
+    siege_battle.call("_add_building", "barracks", Vector2(820.0, 2920.0), false, true)
+    siege_battle.call("_hire", "ram")
+    var siege_resources: Dictionary = siege_battle.get("resources")
+    if siege_battle.get("recruitment_queue").is_empty() or str(siege_battle.get("recruitment_queue")[0]["kind"]) != "ram":
+        _fail("The barracks did not accept recruitment of a battering ram.")
+        return
+    if int(siege_resources["food"]) != 280 or int(siege_resources["wood"]) != 120 or int(siege_resources["gold"]) != 160:
+        _fail("Battering ram recruitment did not deduct its configured food, wood and gold costs.")
+        return
+    siege_battle.call("_process_recruitment", 30.0)
+    var siege_units: Array = siege_battle.get("units")
+    var ram_index := -1
+    for siege_unit_index in range(siege_units.size()):
+        if not bool(siege_units[siege_unit_index]["enemy"]) and str(siege_units[siege_unit_index]["kind"]) == "ram":
+            ram_index = siege_unit_index
+            break
+    if ram_index < 0:
+        _fail("Completed battering ram training did not spawn a controllable siege unit.")
+        return
+    var siege_buildings: Array = siege_battle.get("buildings")
+    var target_wall_index := -1
+    for siege_building_index in range(siege_buildings.size()):
+        if bool(siege_buildings[siege_building_index]["enemy"]) and str(siege_buildings[siege_building_index]["kind"]) == "wall" and float(siege_buildings[siege_building_index]["hp"]) > 0.0:
+            target_wall_index = siege_building_index
+            break
+    if target_wall_index < 0:
+        _fail("Siege test could not find a standing Bukhara wall segment.")
+        return
+    var target_wall: Dictionary = siege_buildings[target_wall_index]
+    var wall_hp_before := float(target_wall["hp"])
+    siege_units[ram_index]["pos"] = Vector2(target_wall["pos"]) + Vector2(0.0, 40.0)
+    siege_units[ram_index]["order"] = "attack_building"
+    siege_units[ram_index]["target_building_id"] = int(target_wall["id"])
+    siege_units[ram_index]["cooldown"] = 0.0
+    siege_battle.set("units", siege_units)
+    siege_battle.call("_process", 1.1)
+    siege_buildings = siege_battle.get("buildings")
+    if float(siege_buildings[target_wall_index]["hp"]) > wall_hp_before - 100.0:
+        _fail("Battering ram failed to deal its heavy bonus damage to the wall.")
+        return
+
+    var watchtower_id: int = int(siege_battle.call("_add_building", "watchtower", Vector2(820.0, 2800.0), false, true))
+    if watchtower_id < 0:
+        _fail("Could not construct a completed archer watchtower.")
+        return
+    siege_battle.call("_spawn", "spear", Vector2(930.0, 2800.0), true)
+    var tower_target_id := int(siege_battle.get("units")[-1]["id"])
+    var tower_projectiles_before: int = siege_battle.get("projectiles").size()
+    siege_battle.call("_update_defensive_towers", 0.1)
+    var tower_projectiles: Array = siege_battle.get("projectiles")
+    if tower_projectiles.size() != tower_projectiles_before + 1 or int(tower_projectiles[-1]["target_id"]) != tower_target_id:
+        _fail("Archer watchtower did not automatically target and fire at the nearest enemy.")
+        return
+    siege_battle.call("_update_defensive_towers", 0.1)
+    if siege_battle.get("projectiles").size() != tower_projectiles_before + 1:
+        _fail("Archer watchtower ignored its firing cooldown.")
+        return
+    var tower_units: Array = siege_battle.get("units")
+    var tower_target_index := int(siege_battle.call("_unit_index_by_id", tower_target_id))
+    var tower_target_hp := float(tower_units[tower_target_index]["hp"])
+    tower_projectiles = siege_battle.get("projectiles")
+    tower_projectiles[-1]["pos"] = Vector2(tower_units[tower_target_index]["pos"]) - Vector2(2.0, 0.0)
+    tower_projectiles[-1]["speed"] = 340.0
+    siege_battle.set("projectiles", tower_projectiles)
+    siege_battle.call("_update_projectiles", 0.1)
+    tower_units = siege_battle.get("units")
+    tower_target_index = int(siege_battle.call("_unit_index_by_id", tower_target_id))
+    if tower_target_index < 0 or float(tower_units[tower_target_index]["hp"]) >= tower_target_hp:
+        _fail("Archer watchtower projectile did not damage its selected enemy target.")
+        return
+
+    var siege_tower_wall: Dictionary = siege_buildings[target_wall_index]
+    var siege_wall_position := Vector2(siege_tower_wall["pos"])
+    var bridge_approach := siege_wall_position + Vector2(0.0, 120.0)
+    var bridge_destination := siege_wall_position + Vector2(0.0, -120.0)
+    if bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A wall assault bridge opened without a deployed mobile siege tower.")
+        return
+    siege_battle.call("_spawn", "siege_tower", siege_wall_position + Vector2(0.0, 82.0), false)
+    var siege_tower_units: Array = siege_battle.get("units")
+    var mobile_tower_index := -1
+    for mobile_index in range(siege_tower_units.size()):
+        if not bool(siege_tower_units[mobile_index]["enemy"]) and str(siege_tower_units[mobile_index]["kind"]) == "siege_tower":
+            mobile_tower_index = mobile_index
+            break
+    if mobile_tower_index < 0:
+        _fail("Mobile siege tower could not be recruited or spawned.")
+        return
+    if not bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A deployed siege tower did not open an assault bridge through the nearby intact enemy wall.")
+        return
+    var bridge_position: Vector2 = siege_battle.call("_move_with_terrain", bridge_approach, bridge_destination, 80.0, 1.0, "spear", false)
+    bridge_position = siege_battle.call("_move_with_terrain", bridge_position, bridge_destination, 80.0, 1.0, "spear", false)
+    if bridge_position.y >= siege_wall_position.y:
+        _fail("Friendly infantry could not cross the intact wall using the deployed siege tower assault bridge.")
+        return
+    var bridge_spear := {"id": -9001, "kind": "spear", "enemy": false, "pos": bridge_approach}
+    if not is_equal_approx(float(siege_battle.call("_siege_cover_damage_multiplier", bridge_spear)), 0.85):
+        _fail("Friendly infantry near the mobile siege tower did not receive its cover bonus.")
+        return
+    bridge_spear["pos"] = bridge_approach + Vector2(180.0, 0.0)
+    if not is_equal_approx(float(siege_battle.call("_siege_cover_damage_multiplier", bridge_spear)), 1.0):
+        _fail("Mobile siege tower cover bonus incorrectly applied outside its protection radius.")
+        return
+    siege_tower_units[mobile_tower_index]["pos"] = siege_wall_position + Vector2(0.0, 260.0)
+    siege_battle.set("units", siege_tower_units)
+    if bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A distant mobile siege tower incorrectly kept the wall assault bridge open.")
+        return
+    siege_battle.queue_free()
+
+    var conquest_battle: Node = packed.instantiate()
+    root.add_child(conquest_battle)
+    await process_frame
+    conquest_battle.call("_capture_city_by_conquest")
+    var conquered_city: Dictionary = conquest_battle.get("city_state")
+    if not bool(conquered_city.get("captured", false)) or bool(conquered_city.get("owner_enemy", true)) or not bool(conquered_city.get("plunder_allowed", false)):
+        _fail("Palace assault capture must transfer city ownership and enable one-time plunder.")
+        return
+    var conquest_buildings: Array = conquest_battle.get("buildings")
+    for captured_building in conquest_buildings:
+        if str(captured_building.get("kind", "")) == "wall" and Vector2(captured_building.get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0 and bool(captured_building.get("enemy", true)):
+            _fail("Conquest must transfer ownership of every surviving Bukhara wall section.")
+            return
+    var conquest_gold_before := int(conquest_battle.get("resources")["gold"])
+    conquest_battle.call("_plunder_city")
+    var conquest_after_plunder: Dictionary = conquest_battle.get("city_state")
+    if not bool(conquest_after_plunder.get("plundered", false)) or bool(conquest_after_plunder.get("plunder_allowed", true)) or int(conquest_after_plunder.get("loyalty", 100)) != 10:
+        _fail("Plunder must be one-time, disable further plunder, and reduce city loyalty to 10.")
+        return
+    if int(conquest_battle.get("resources")["gold"]) != conquest_gold_before + 300:
+        _fail("Successful plunder must grant exactly 300 gold.")
+        return
+    conquest_battle.call("_plunder_city")
+    if int(conquest_battle.get("resources")["gold"]) != conquest_gold_before + 300:
+        _fail("A captured city must not be plundered more than once.")
+        return
+    var governor_selector: OptionButton = conquest_battle.get("governor_option")
+    governor_selector.select(4)
+    conquest_battle.call("_assign_selected_governor")
+    conquered_city = conquest_battle.get("city_state")
+    if str(conquered_city.get("governor_type", "")) != "just" or not is_equal_approx(float(conquered_city.get("governor_fidelity", 0.0)), 70.0):
+        _fail("Assigning a just governor must update the city governor and fidelity.")
+        return
+    conquered_city["loyalty"] = 20.0
+    conquest_battle.set("city_state", conquered_city)
+    conquest_battle.call("_start_city_rebellion")
+    var conquest_rebel_units: Array = conquest_battle.get("units")
+    var conquest_rebel_count := 0
+    for rebel_index in range(conquest_rebel_units.size()):
+        if bool(conquest_rebel_units[rebel_index].get("rebel", false)):
+            conquest_rebel_count += 1
+            conquest_rebel_units[rebel_index]["hp"] = 0.0
+    conquest_battle.set("units", conquest_rebel_units)
+    if conquest_rebel_count <= 0:
+        _fail("Low loyalty must spawn a rebel wave inside the captured city.")
+        return
+    var city_food_before := float(conquest_battle.get("city_state").get("food", 0.0))
+    conquest_battle.call("_update_city_governance", 15.0)
+    conquered_city = conquest_battle.get("city_state")
+    if bool(conquered_city.get("rebellion_active", true)) or int(conquered_city.get("rebellion_wave", -1)) != 0:
+        _fail("Killing the rebel wave and holding the city must complete suppression after the required time.")
+        return
+    if float(conquered_city.get("food", 0.0)) <= city_food_before:
+        _fail("Captured-city food production must replenish local reserves during governance updates.")
+        return
+    conquest_battle.queue_free()
+
+    var surrender_battle: Node = packed.instantiate()
+    root.add_child(surrender_battle)
+    await process_frame
+    var surrender_buildings: Array = surrender_battle.get("buildings")
+    var palace_found := false
+    for palace_index in range(surrender_buildings.size()):
+        if str(surrender_buildings[palace_index].get("kind", "")) == "palace" and bool(surrender_buildings[palace_index].get("enemy", false)):
+            surrender_buildings[palace_index]["hp"] = 500.0
+            palace_found = true
+            break
+    surrender_battle.set("buildings", surrender_buildings)
+    if not palace_found:
+        _fail("Surrender integration test could not find Bukhara's palace.")
+        return
+    surrender_battle.call("_accept_honourable_surrender")
+    var surrendered_city: Dictionary = surrender_battle.get("city_state")
+    if not bool(surrendered_city.get("captured", false)) or not bool(surrendered_city.get("honourable_surrender", false)) or bool(surrendered_city.get("plunder_allowed", true)):
+        _fail("Honourable surrender must capture Bukhara while prohibiting plunder.")
+        return
+    if not is_equal_approx(float(surrender_battle.get("player_respect")), 10.0):
+        _fail("Honourable surrender must grant 10 player respect.")
+        return
+    var surrendered_units: Array = surrender_battle.get("units")
+    var neutral_escape_count := 0
+    for surrendered_unit in surrendered_units:
+        if bool(surrendered_unit.get("neutral", false)) and float(surrendered_unit.get("hp", 0.0)) > 0.0:
+            neutral_escape_count += 1
+    if neutral_escape_count != 6:
+        _fail("Honourable surrender must allow exactly half of Bukhara's twelve defenders to leave neutrally.")
+        return
+    var surrender_gold_before := int(surrender_battle.get("resources")["gold"])
+    surrender_battle.call("_plunder_city")
+    if int(surrender_battle.get("resources")["gold"]) != surrender_gold_before:
+        _fail("Honourable surrender must never allow plunder.")
+        return
+    surrender_battle.queue_free()
+
+    var unconditional_battle: Node = packed.instantiate()
+    root.add_child(unconditional_battle)
+    await process_frame
+    var unconditional_buildings: Array = unconditional_battle.get("buildings")
+    for palace_index in range(unconditional_buildings.size()):
+        if str(unconditional_buildings[palace_index].get("kind", "")) == "palace" and bool(unconditional_buildings[palace_index].get("enemy", false)):
+            unconditional_buildings[palace_index]["hp"] = 500.0
+            break
+    unconditional_battle.set("buildings", unconditional_buildings)
+    var unconditional_units: Array = unconditional_battle.get("units")
+    for defender_index in range(unconditional_units.size()):
+        if bool(unconditional_units[defender_index].get("enemy", false)) and str(unconditional_units[defender_index].get("kind", "")) != "peasant":
+            unconditional_units[defender_index]["morale"] = 0.0
+    unconditional_battle.set("units", unconditional_units)
+    var unconditional_enemy_resources: Dictionary = unconditional_battle.get("enemy_resources")
+    unconditional_enemy_resources["food"] = 0
+    unconditional_battle.set("enemy_resources", unconditional_enemy_resources)
+    unconditional_battle.call("_accept_unconditional_surrender")
+    var unconditional_city: Dictionary = unconditional_battle.get("city_state")
+    if not bool(unconditional_city.get("captured", false)) or bool(unconditional_city.get("honourable_surrender", true)) or int(unconditional_city.get("loyalty", 100)) != 20:
+        _fail("Unconditional surrender must transfer Bukhara at 20 loyalty and remove its combat garrison.")
+        return
+    if int(unconditional_battle.get("player_authority")) != -15:
+        _fail("Unconditional surrender under simultaneous starvation and broken morale must cost 15 authority.")
+        return
+    if bool(unconditional_city.get("plunder_allowed", true)):
+        _fail("Unconditional surrender must prohibit plunder.")
+        return
+    var remaining_enemy_combat := 0
+    for surrendered_unit in unconditional_battle.get("units"):
+        if bool(surrendered_unit.get("enemy", false)) and str(surrendered_unit.get("kind", "")) != "peasant" and float(surrendered_unit.get("hp", 0.0)) > 0.0:
+            remaining_enemy_combat += 1
+    if remaining_enemy_combat != 0:
+        _fail("Unconditional surrender must remove all living enemy combat defenders from the city.")
+        return
+    unconditional_battle.queue_free()
+
+    var assault_battle: Node = packed.instantiate()
+    root.add_child(assault_battle)
+    await process_frame
+    var assault_buildings: Array = assault_battle.get("buildings")
+    for palace_index in range(assault_buildings.size()):
+        if str(assault_buildings[palace_index].get("kind", "")) == "palace" and bool(assault_buildings[palace_index].get("enemy", false)):
+            assault_buildings[palace_index]["hp"] = 0.0
+            break
+    assault_battle.set("buildings", assault_buildings)
+    var assault_units: Array = assault_battle.get("units")
+    for defender_index in range(assault_units.size()):
+        if bool(assault_units[defender_index].get("enemy", false)) and str(assault_units[defender_index].get("kind", "")) != "peasant":
+            assault_units[defender_index]["hp"] = 0.0
+    assault_battle.set("units", assault_units)
+    assault_battle.call("_check_end")
+    var assault_city: Dictionary = assault_battle.get("city_state")
+    if not bool(assault_city.get("captured", false)) or bool(assault_city.get("owner_enemy", true)):
+        _fail("Destroying the palace and clearing the defenders must trigger actual conquest through the battle end-state check.")
+        return
+    assault_battle.queue_free()
+
+    print("PASS: battle scene, palace assault capture, plunder, governor appointment, rebellion suppression, local food production, honourable and unconditional surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
     quit(0)
 
 

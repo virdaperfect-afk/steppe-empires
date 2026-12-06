@@ -1,7 +1,101 @@
 {
-  "peasant": {"name":"Крестьянин","hp":40,"attack":3,"speed":90,"armor":0,"cost":[50,0,0],"train_time":8,"range":28},
-  "spear": {"name":"Копейщик","hp":90,"attack":10,"speed":80,"armor":2,"cost":[60,20,0],"train_time":12,"range":36},
-  "archer": {"name":"Лучник","hp":55,"attack":4,"ranged_attack":12,"speed":85,"armor":0,"cost":[50,30,0],"train_time":12,"range":180},
-  "jigit": {"name":"Кыргызский джигит","hp":90,"attack":12,"speed":150,"armor":1,"cost":[70,0,35],"train_time":14,"range":36},
-  "batyr": {"name":"Тянь-шаньский батыр","hp":130,"attack":22,"speed":120,"armor":3,"cost":[100,10,55],"train_time":18,"range":36}
+  "peasant": {
+    "name": "Крестьянин",
+    "hp": 40,
+    "attack": 3,
+    "speed": 90,
+    "armor": 0,
+    "cost": [
+      50,
+      0,
+      0
+    ],
+    "train_time": 8,
+    "range": 28
+  },
+  "spear": {
+    "name": "Копейщик",
+    "hp": 90,
+    "attack": 10,
+    "speed": 80,
+    "armor": 2,
+    "cost": [
+      60,
+      20,
+      0
+    ],
+    "train_time": 12,
+    "range": 36
+  },
+  "archer": {
+    "name": "Лучник",
+    "hp": 55,
+    "attack": 4,
+    "ranged_attack": 12,
+    "speed": 85,
+    "armor": 0,
+    "cost": [
+      50,
+      30,
+      0
+    ],
+    "train_time": 12,
+    "range": 180
+  },
+  "jigit": {
+    "name": "Кыргызский джигит",
+    "hp": 90,
+    "attack": 12,
+    "speed": 150,
+    "armor": 1,
+    "cost": [
+      70,
+      0,
+      35
+    ],
+    "train_time": 14,
+    "range": 36
+  },
+  "batyr": {
+    "name": "Тянь-шаньский батыр",
+    "hp": 130,
+    "attack": 22,
+    "speed": 120,
+    "armor": 3,
+    "cost": [
+      100,
+      10,
+      55
+    ],
+    "train_time": 18,
+    "range": 36
+  },
+  "ram": {
+    "name": "Осадный таран",
+    "hp": 260,
+    "attack": 48,
+    "speed": 42,
+    "armor": 8,
+    "cost": [
+      120,
+      180,
+      40
+    ],
+    "train_time": 30,
+    "range": 42
+  },
+  "siege_tower": {
+    "name": "Осадная башня",
+    "hp": 420,
+    "attack": 0,
+    "speed": 30,
+    "armor": 12,
+    "cost": [
+      180,
+      240,
+      80
+    ],
+    "train_time": 42,
+    "range": 110
+  }
 }

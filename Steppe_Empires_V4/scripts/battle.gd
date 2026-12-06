@@ -1,5 +1,6 @@
 extends Node2D
 
+const CityRules = preload("res://scripts/city_governance.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -24,6 +25,17 @@ var game_time := 0.0
 var commander_unit_id := -1
 var recent_casualties: Array[Dictionary] = []
 var leader_death_events: Array[Dictionary] = []
+var city_state: Dictionary = {}
+var city_loyalty_timer := 0.0
+var city_production_timer := 0.0
+var city_production_remainders := {"food": 0.0, "wood": 0.0, "gold": 0.0}
+var city_rebellion_timer := 0.0
+var city_suppression_timer := 0.0
+var city_surrender_available := false
+var city_cruelty_timer := 0.0
+var player_authority := 0.0
+var player_fear := 0.0
+var player_respect := 0.0
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -62,6 +74,12 @@ var status_label: Label
 var selected_label: Label
 var event_log_label: Label
 var event_log: Array[String] = []
+var city_label: Label
+var surrender_button: Button
+var unconditional_surrender_button: Button
+var governor_option: OptionButton
+var governor_button: Button
+var plunder_button: Button
 
 
 func _ready() -> void:
@@ -86,6 +104,8 @@ func _ready() -> void:
         {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
     ]
     _create_initial_buildings()
+    _refresh_siege_navigation()
+    city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
     _make_hud()
 
     _spawn("jigit", Vector2(650, 3000), false)
@@ -94,8 +114,12 @@ func _ready() -> void:
         _spawn("peasant", Vector2(470 + i * 28, 3160), false)
     for i in range(8):
         _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
-    for i in range(4):
-        _spawn("archer", Vector2(3500 + i * 25, 1100), true)
+    var archer_garrison_positions := [
+        Vector2(3320, 710), Vector2(3680, 710),
+        Vector2(3270, 890), Vector2(3730, 890)
+    ]
+    for archer_position in archer_garrison_positions:
+        _spawn("archer", archer_position, true)
 
     # Bukhara now funds its army through real workers instead of passive income.
     var enemy_worker_assignments := [
@@ -164,12 +188,14 @@ func _make_hud() -> void:
         ["Копейщик", "spear"],
         ["Лучник", "archer"],
         ["Джигит", "jigit"],
-        ["Батыр", "batyr"]
+        ["Батыр", "batyr"],
+        ["Таран", "ram"],
+        ["Башня", "siege_tower"]
     ]
     for item in recruits:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(98, 48)
+        button.custom_minimum_size = Vector2(72, 48)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_hire.bind(item[1]))
         recruit_row.add_child(button)
@@ -182,12 +208,13 @@ func _make_hud() -> void:
         ["Дом · 80 дерева", "house"],
         ["Казарма · 150", "barracks"],
         ["Конюшня · 120+80", "stable"],
-        ["Кузница · 100+60", "smithy"]
+        ["Кузница · 100+60", "smithy"],
+        ["Башня · 120+25", "watchtower"]
     ]
     for item in build_actions:
         var build_button := Button.new()
         build_button.text = item[0]
-        build_button.custom_minimum_size = Vector2(118, 48)
+        build_button.custom_minimum_size = Vector2(98, 48)
         build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         build_button.pressed.connect(_begin_build.bind(item[1]))
         build_row.add_child(build_button)
@@ -232,6 +259,45 @@ func _make_hud() -> void:
     menu_button.custom_minimum_size = Vector2(85, 48)
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
+
+    city_label = Label.new()
+    city_label.position = Vector2(10, 330)
+    city_label.custom_minimum_size = Vector2(550, 28)
+    city_label.add_theme_font_size_override("font_size", 14)
+    hud.add_child(city_label)
+    surrender_button = Button.new()
+    surrender_button.text = "Принять почётную сдачу"
+    surrender_button.position = Vector2(10, 360)
+    surrender_button.custom_minimum_size = Vector2(250, 48)
+    surrender_button.pressed.connect(_accept_honourable_surrender)
+    hud.add_child(surrender_button)
+    unconditional_surrender_button = Button.new()
+    unconditional_surrender_button.text = "Принять безоговорочную сдачу"
+    unconditional_surrender_button.position = Vector2(10, 414)
+    unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
+    unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
+    hud.add_child(unconditional_surrender_button)
+    governor_option = OptionButton.new()
+    governor_option.position = Vector2(270, 360)
+    governor_option.custom_minimum_size = Vector2(170, 48)
+    governor_option.add_item("Родственник", 0)
+    governor_option.add_item("Местный знатный", 1)
+    governor_option.add_item("Военный батыр", 2)
+    governor_option.add_item("Жёсткий", 3)
+    governor_option.add_item("Справедливый", 4)
+    hud.add_child(governor_option)
+    governor_button = Button.new()
+    governor_button.text = "Назначить"
+    governor_button.position = Vector2(445, 360)
+    governor_button.custom_minimum_size = Vector2(110, 48)
+    governor_button.pressed.connect(_assign_selected_governor)
+    hud.add_child(governor_button)
+    plunder_button = Button.new()
+    plunder_button.text = "Разграбить город"
+    plunder_button.position = Vector2(10, 468)
+    plunder_button.custom_minimum_size = Vector2(250, 48)
+    plunder_button.pressed.connect(_plunder_city)
+    hud.add_child(plunder_button)
 
     selected_label = Label.new()
     selected_label.position = Vector2(10, 278)
@@ -297,15 +363,30 @@ func _refresh_hud() -> void:
             selected_label.text = "Выбрано: " + "   ".join(selected_details)
     if is_instance_valid(event_log_label) and not event_log.is_empty():
         event_log_label.text = "\n".join(event_log)
+    if is_instance_valid(city_label) and not city_state.is_empty():
+        var owner_text := "под контролем Бухары" if bool(city_state.get("owner_enemy", true)) else "под вашим контролем"
+        var siege := _city_siege_snapshot() if bool(city_state.get("owner_enemy", true)) else city_state
+        var wall_text := "Стены: %d/%d проломов · Цитадель: %d%%" % [int(siege.get("breached_segments", 0)), int(siege.get("wall_segments_total", 12)), roundi(100.0 * float(siege.get("citadel_hp", 0.0)) / maxf(1.0, float(siege.get("initial_citadel_hp", 1.0))))]
+        city_label.text = "БУХАРА · %s · Лояльность %d · %s · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), wall_text, str(city_state.get("governor_type", "нет"))]
+    if is_instance_valid(surrender_button):
+        surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
+    if is_instance_valid(unconditional_surrender_button):
+        unconditional_surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
+    if is_instance_valid(governor_option):
+        governor_option.disabled = not bool(city_state.get("captured", false))
+    if is_instance_valid(governor_button):
+        governor_button.disabled = not bool(city_state.get("captured", false))
+    if is_instance_valid(plunder_button):
+        plunder_button.disabled = not bool(city_state.get("plunder_allowed", false)) or bool(city_state.get("plundered", false))
     if is_instance_valid(resource_label):
         var training_status := ""
         if not recruitment_queue.is_empty():
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Выбрано %d%s" % [
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
             resources["food"], resources["wood"], resources["gold"],
-            population, population_limit, selected.size(), training_status
+            population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
 
 
@@ -381,6 +462,9 @@ func _hire(kind: String) -> void:
     if kind in ["jigit", "batyr"] and not _has_building("stable"):
         _set_status("Для конницы сначала построй конюшню.")
         return
+    if kind == "ram" and not _has_building("barracks"):
+        _set_status("Для осадного тарана сначала построй казарму.")
+        return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
         return
@@ -444,11 +528,19 @@ func _create_initial_buildings() -> void:
     _add_building("aul", Vector2(560, 2920), false, true)
     _add_building("barracks", Vector2(3370, 900), true, true)
     _add_building("palace", Vector2(3500, 900), true, true)
-    for offset in [Vector2(-130, -130), Vector2(130, -130), Vector2(-130, 130), Vector2(130, 130)]:
-        _add_building("wall", Vector2(3500, 900) + offset, true, true)
+
+    # Bukhara's defensive ring: four northern sections, three on each flank,
+    # and two southern sections leaving a deliberate central gate passage.
+    for wall_x in [3320.0, 3440.0, 3560.0, 3680.0]:
+        _add_building("wall", Vector2(wall_x, 650.0), true, true)
+    for wall_y in [770.0, 890.0, 1010.0]:
+        _add_building("wall", Vector2(3200.0, wall_y), true, true, PI * 0.5)
+        _add_building("wall", Vector2(3800.0, wall_y), true, true, PI * 0.5)
+    for wall_x in [3320.0, 3680.0]:
+        _add_building("wall", Vector2(wall_x, 1150.0), true, true)
 
 
-func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool = false) -> int:
+func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool = false, rotation: float = 0.0) -> int:
     var data: Dictionary = building_defs.get(kind, {})
     if data.is_empty():
         return -1
@@ -460,7 +552,8 @@ func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool
         "pos": _world_clamp(position), "hp": hp, "max_hp": hp,
         "enemy": enemy, "completed": completed,
         "progress": 1.0 if completed else 0.0,
-        "build_time": float(data.get("build_time", 18.0)), "builder_id": -1
+        "build_time": float(data.get("build_time", 18.0)), "builder_id": -1,
+        "defense_cooldown": 0.0, "rotation": rotation
     })
     if kind == "palace":
         palace_id = building_id
@@ -577,7 +670,7 @@ func _action(action: String) -> void:
     if action == "select_all":
         selected.clear()
         for i in range(units.size()):
-            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
+            if not bool(units[i]["enemy"]) and not bool(units[i].get("neutral", false)) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
                 selected.append(i)
         _set_status("Выбрана армия: %d боевых отрядов." % selected.size())
         _refresh_hud()
@@ -719,7 +812,7 @@ func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> voi
     var nearest := -1
     var nearest_distance := 46.0
     for i in range(units.size()):
-        if units[i]["enemy"] or units[i]["hp"] <= 0:
+        if units[i]["enemy"] or bool(units[i].get("neutral", false)) or units[i]["hp"] <= 0:
             continue
         var distance: float = units[i]["pos"].distance_to(world_position)
         if distance < nearest_distance:
@@ -743,7 +836,7 @@ func _select_rectangle(start: Vector2, finish: Vector2, add_to_selection: bool =
         selected.clear()
     var area := Rect2(start, finish - start).abs()
     for i in range(units.size()):
-        if units[i]["enemy"] or units[i]["hp"] <= 0:
+        if units[i]["enemy"] or bool(units[i].get("neutral", false)) or units[i]["hp"] <= 0:
             continue
         if area.has_point(units[i]["pos"]) and not selected.has(i):
             selected.append(i)
@@ -925,15 +1018,23 @@ func _process(delta: float) -> void:
     ai_timer += delta
     _process_recruitment(delta)
     _process_enemy_recruitment(delta)
+    _update_defensive_towers(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
         _ai_tick()
+        city_surrender_available = _city_surrender_eligible()
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
         if unit["hp"] <= 0:
             continue
+        if bool(unit.get("neutral", false)):
+            unit["neutral_escape_timer"] = maxf(0.0, float(unit.get("neutral_escape_timer", 0.0)) - delta)
+            if float(unit["neutral_escape_timer"]) <= 0.0:
+                unit["hp"] = 0.0
+                units[i] = unit
+                continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
         var morale_timer := float(unit.get("morale_update_timer", 0.0)) + delta
@@ -1005,11 +1106,22 @@ func _process(delta: float) -> void:
                 var target_building: Dictionary = buildings[target_building_index]
                 var building_distance := Vector2(unit["pos"]).distance_to(Vector2(target_building["pos"]))
                 var attack_range := maxf(34.0, float(unit["range"]))
+                if str(unit.get("kind", "")) == "siege_tower":
+                    attack_range = 112.0
                 if building_distance > attack_range:
                     unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
-                    target_building["hp"] = maxf(0.0, float(target_building["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
+                    var previous_building_hp := float(target_building["hp"])
+                    var building_damage := maxf(1.0, float(unit["attack"]) - 1.0)
+                    if str(unit.get("kind", "")) == "siege_tower":
+                        building_damage = 0.0
+                    if str(unit.get("kind", "")) == "ram":
+                        building_damage *= 3.0 if str(target_building.get("kind", "")) == "wall" else 2.0
+                    target_building["hp"] = maxf(0.0, previous_building_hp - building_damage)
                     buildings[target_building_index] = target_building
+                    if str(target_building.get("kind", "")) == "wall" and previous_building_hp > 0.0 and float(target_building["hp"]) <= 0.0:
+                        _refresh_siege_navigation()
+                        _set_status("Пролом в стене Бухары! Войска могут пройти через разрушенный участок.")
                     unit["cooldown"] = 1.0
         elif order == "build":
             var build_id := int(unit.get("build_id", -1))
@@ -1108,9 +1220,267 @@ func _process(delta: float) -> void:
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
+    _update_city_governance(delta)
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _city_siege_snapshot() -> Dictionary:
+    var snapshot: Dictionary = city_state.duplicate(true)
+    var center := Vector2(3500.0, 900.0)
+    var wall_hp := 0.0
+    var wall_max_hp := 0.0
+    var breached_segments := 0
+    var wall_segments_total := 0
+    for building in buildings:
+        if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
+            wall_segments_total += 1
+            wall_hp += float(building.get("hp", 0.0))
+            wall_max_hp += float(building.get("max_hp", 400.0))
+            if float(building.get("hp", 0.0)) <= 0.0:
+                breached_segments += 1
+    snapshot["wall_integrity"] = wall_hp / wall_max_hp if wall_max_hp > 0.0 else 0.0
+    snapshot["breached_segments"] = breached_segments
+    snapshot["wall_segments_total"] = wall_segments_total
+    # The citadel is the palace; wall HP must never be substituted for palace HP.
+    for building in buildings:
+        if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
+            snapshot["citadel_hp"] = float(building.get("hp", 0.0))
+            snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
+            break
+    var defenders := 0
+    var attack_power := 0.0
+    var defense_power := 0.0
+    var morale_total := 0.0
+    for unit in units:
+        if float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) == "peasant":
+            continue
+        if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) > 520.0:
+            continue
+        var strength := maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
+        if bool(unit.get("enemy", false)):
+            defenders += 1
+            defense_power += strength
+            morale_total += float(unit.get("morale", 100.0))
+        elif not bool(unit.get("neutral", false)):
+            attack_power += strength
+    snapshot["defenders"] = float(defenders)
+    snapshot["garrison_strength"] = defense_power
+    snapshot["attacker_strength"] = attack_power
+    snapshot["morale"] = morale_total / float(defenders) if defenders > 0 else 0.0
+    snapshot["food"] = float(enemy_resources.get("food", 0))
+    snapshot["food_and_morale_below_threshold"] = snapshot["food"] <= 0.0 and float(snapshot["morale"]) < 30.0
+    return snapshot
+
+
+func _city_surrender_eligible() -> bool:
+    return not city_state.is_empty() and not bool(city_state.get("captured", false)) and CityRules.surrender_eligible(_city_siege_snapshot())
+
+
+func _accept_honourable_surrender() -> void:
+    if not _city_surrender_eligible():
+        _set_status("Бухара ещё не готова к капитуляции. Ослабь гарнизон, цитадель или запасы города.")
+        return
+    var snapshot := _city_siege_snapshot()
+    var terms := CityRules.surrender_terms(snapshot, true, false)
+    var escape_count := int(round(float(snapshot.get("defenders", 0.0)) * float(terms.get("neutral_escape_fraction", 0.5))))
+    var escaped := 0
+    for i in range(units.size()):
+        if not bool(units[i].get("enemy", false)) or str(units[i].get("kind", "")) == "peasant" or float(units[i].get("hp", 0.0)) <= 0.0:
+            continue
+        if Vector2(units[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) > 520.0:
+            continue
+        if escaped < escape_count:
+            units[i]["enemy"] = false
+            units[i]["neutral"] = true
+            units[i]["order"] = "retreat"
+            units[i]["target"] = Vector2(4050.0, 900.0)
+            units[i]["neutral_escape_timer"] = 20.0
+            escaped += 1
+        else:
+            units[i]["enemy"] = false
+            units[i]["order"] = "idle"
+            units[i]["target"] = units[i]["pos"]
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_surrender_available = false
+    city_state["plunder_allowed"] = false
+    city_state["honourable_surrender"] = true
+    city_state["loyalty"] = int(terms.get("loyalty", 65))
+    city_state["governor_type"] = ""
+    city_state["governor_fidelity"] = 0.0
+    city_state["held_timer"] = 0.0
+    player_respect += float(terms.get("respect_delta", 10))
+    _set_status("Бухара приняла почётную сдачу. Половина гарнизона уходит под нейтральным флагом; грабёж запрещён.")
+    _refresh_hud()
+
+
+func _accept_unconditional_surrender() -> void:
+    if not _city_surrender_eligible():
+        _set_status("Бухара ещё не готова к капитуляции. Ослабь гарнизон, цитадель или запасы города.")
+        return
+    var snapshot := _city_siege_snapshot()
+    var terms := CityRules.unconditional_surrender_terms(snapshot)
+    for i in range(units.size()):
+        if bool(units[i].get("enemy", false)) and str(units[i].get("kind", "")) != "peasant" and float(units[i].get("hp", 0.0)) > 0.0 and Vector2(units[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 520.0:
+            units[i]["hp"] = 0.0
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_surrender_available = false
+    city_state["plunder_allowed"] = false
+    city_state["honourable_surrender"] = false
+    city_state["loyalty"] = int(terms.get("loyalty", 20))
+    city_state["governor_type"] = ""
+    city_state["governor_fidelity"] = 0.0
+    city_state["held_timer"] = 0.0
+    player_authority += float(terms.get("authority_delta", 0))
+    _set_status("Бухара капитулировала безоговорочно. Гарнизон сложил оружие; город перешёл под ваш контроль. Лояльность — 20.")
+    _refresh_hud()
+
+
+func _assign_selected_governor() -> void:
+    if not bool(city_state.get("captured", false)):
+        _set_status("Сначала возьми Бухару под контроль.")
+        return
+    var types := ["relative", "local_noble", "warrior", "strict", "just"]
+    city_state = CityRules.assign_governor(city_state, types[governor_option.selected])
+    _set_status("Наместник назначен. Лояльность снижена за смену власти.")
+    _refresh_hud()
+
+
+func _plunder_city() -> void:
+    if not bool(city_state.get("captured", false)) or not bool(city_state.get("plunder_allowed", false)) or bool(city_state.get("plundered", false)):
+        _set_status("Грабёж невозможен после почётной сдачи или повторно.")
+        return
+    var terms := CityRules.surrender_terms(city_state, false, true)
+    city_state["loyalty"] = int(terms.get("loyalty", 10))
+    city_state["plundered"] = true
+    city_state["plunder_allowed"] = false
+    city_state["cruelty_penalty"] = 0.03
+    city_cruelty_timer = 180.0
+    resources["gold"] = mini(9999, int(resources["gold"]) + int(terms.get("gold_delta", 300)))
+    player_authority += float(terms.get("authority_delta", -25))
+    player_fear += float(terms.get("fear_delta", 10))
+    _set_status("Бухара разграблена: +300 золота, −25 авторитета, +10 страха. Лояльность упала до 10.")
+    _refresh_hud()
+
+
+func _update_city_governance(delta: float) -> void:
+    if city_state.is_empty() or not bool(city_state.get("captured", false)):
+        return
+    city_loyalty_timer += delta
+    city_rebellion_timer += delta
+    if city_cruelty_timer > 0.0:
+        city_cruelty_timer = maxf(0.0, city_cruelty_timer - delta)
+        if city_cruelty_timer <= 0.0:
+            city_state["cruelty_penalty"] = 0.0
+    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
+    city_production_timer += delta
+    while city_production_timer >= 10.0:
+        city_production_timer -= 10.0
+        var loyalty_for_production := float(city_state.get("loyalty", 50.0))
+        var production_rates := {"food": 0.6, "wood": 0.25, "gold": 0.15}
+        for resource_type in production_rates:
+            var yield_result: Dictionary = CityRules.production_yield(
+                float(production_rates[resource_type]),
+                loyalty_for_production,
+                10.0,
+                float(city_production_remainders.get(resource_type, 0.0))
+            )
+            var produced := int(yield_result.get("amount", 0))
+            city_production_remainders[resource_type] = float(yield_result.get("remainder", 0.0))
+            if produced > 0:
+                var production_result: Dictionary = CityRules.apply_production(city_state, resources, str(resource_type), produced)
+                city_state = production_result["city"]
+                resources = production_result["treasury"]
+    var snapshot: Dictionary = city_state.duplicate(true)
+    var center := Vector2(3500.0, 900.0)
+    var garrison := 0.0
+    for unit in units:
+        if bool(unit.get("enemy", false)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) == "peasant":
+            continue
+        if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) <= 520.0:
+            garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
+    if str(city_state.get("governor_type", "")) == "warrior":
+        garrison *= 1.15
+    var city_wall_hp := 0.0
+    var city_wall_max_hp := 0.0
+    for building in buildings:
+        if str(building.get("kind", "")) == "wall" and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
+            city_wall_hp += float(building.get("hp", 0.0))
+            city_wall_max_hp += float(building.get("max_hp", 400.0))
+    snapshot["wall_integrity"] = city_wall_hp / city_wall_max_hp if city_wall_max_hp > 0.0 else 0.0
+    snapshot["garrison_strength"] = garrison
+    snapshot["recommended_garrison"] = 150.0
+    snapshot["culture_penalty"] = 0.006 if player_respect > 40.0 else 0.012
+    snapshot["cruelty_penalty"] = float(city_state.get("cruelty_penalty", 0.0)) + (0.005 if str(city_state.get("governor_type", "")) == "strict" else 0.0)
+    if city_loyalty_timer >= 1.0:
+        var elapsed := city_loyalty_timer
+        city_loyalty_timer = 0.0
+        city_state = CityRules.advance_loyalty(snapshot, player_authority, elapsed)
+        if float(city_state.get("loyalty", 50)) < 30.0:
+            city_state["low_loyalty_timer"] = float(city_state.get("low_loyalty_timer", 0.0)) + elapsed
+        else:
+            city_state["low_loyalty_timer"] = 0.0
+        if float(city_state.get("governor_fidelity", 0.0)) > 0.0 and float(city_state.get("low_loyalty_timer", 0.0)) >= 60.0:
+            city_state["governor_fidelity"] = maxf(0.0, float(city_state["governor_fidelity"]) - 5.0 * elapsed / 60.0)
+        _refresh_hud()
+    if city_rebellion_timer >= CityRules.REBELLION_CHECK_INTERVAL:
+        city_rebellion_timer = 0.0
+        if CityRules.should_rebel(float(city_state.get("loyalty", 50)), randf(), player_respect, str(city_state.get("governor_type", ""))) and int(city_state.get("rebellion_wave", 0)) < 3:
+            _start_city_rebellion()
+    if bool(city_state.get("rebellion_active", false)):
+        var rebels_alive := 0
+        for unit in units:
+            if bool(unit.get("enemy", false)) and bool(unit.get("rebel", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                rebels_alive += 1
+        if rebels_alive == 0:
+            city_suppression_timer += delta * (1.2 if str(city_state.get("governor_type", "")) == "strict" else 1.0)
+            if city_suppression_timer >= 15.0:
+                city_state["rebellion_active"] = false
+                city_state["rebellion_wave"] = 0
+                city_state["loyalty"] = mini(60, int(city_state.get("loyalty", 0)) + 20)
+                city_suppression_timer = 0.0
+                _set_status("Восстание подавлено. Лояльность Бухары восстановлена.")
+        else:
+            city_suppression_timer = 0.0
+
+
+func _start_city_rebellion() -> void:
+    var loyalty := float(city_state.get("loyalty", 50))
+    var cruelty := 1.6 if float(city_state.get("cruelty_penalty", 0.0)) > 0.0 else 1.0
+    var wave_size := clampi(roundi(6.0 * maxf(0.2, (40.0 - loyalty) / 40.0) * cruelty), 1, 10)
+    city_state["rebellion_wave"] = int(city_state.get("rebellion_wave", 0)) + 1
+    city_state["rebellion_active"] = true
+    for i in range(wave_size):
+        _spawn("spear", Vector2(3500.0 + randf_range(-90.0, 90.0), 900.0 + randf_range(-90.0, 90.0)), true)
+        units[units.size() - 1]["rebel"] = true
+        units[units.size() - 1]["order"] = "attack_move"
+        units[units.size() - 1]["target"] = Vector2(3500.0, 900.0)
+    _set_status("Восстание в Бухаре! Волна %d." % int(city_state["rebellion_wave"]))
+
+
+func _capture_city_by_conquest() -> void:
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_surrender_available = false
+    city_state["plunder_allowed"] = true
+    city_state["honourable_surrender"] = false
+    city_state["loyalty"] = 35
+    city_state["governor_type"] = ""
+    city_state["cruelty_penalty"] = 0.0
+    _set_status("Бухара завоёвана штурмом. Лояльность — 35. Назначь наместника и удерживай дворец.")
+    _refresh_hud()
 
 
 func _should_retreat(unit: Dictionary) -> bool:
@@ -1157,6 +1527,89 @@ func _unit_index_by_id(unit_id: int) -> int:
     return -1
 
 
+func _wall_incoming_damage_multiplier(unit: Dictionary) -> float:
+    # Archers holding position behind an intact friendly wall take 25% less
+    # incoming projectile damage. A destroyed wall immediately removes cover.
+    if str(unit.get("kind", "")) != "archer":
+        return 1.0
+    var unit_position := Vector2(unit.get("pos", Vector2.ZERO))
+    for building in buildings:
+        if str(building.get("kind", "")) != "wall" or bool(building.get("enemy", false)) != bool(unit.get("enemy", false)):
+            continue
+        if float(building.get("hp", 0.0)) <= 0.0 or not bool(building.get("completed", false)):
+            continue
+        if unit_position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 82.0:
+            return 0.75
+    return 1.0
+
+func _update_defensive_towers(delta: float) -> void:
+    for building_index in range(buildings.size()):
+        var tower: Dictionary = buildings[building_index]
+        if str(tower.get("kind", "")) != "watchtower" or not bool(tower.get("completed", false)) or float(tower.get("hp", 0.0)) <= 0.0:
+            continue
+        var cooldown := maxf(0.0, float(tower.get("defense_cooldown", 0.0)) - maxf(0.0, delta))
+        if cooldown > 0.0:
+            tower["defense_cooldown"] = cooldown
+            buildings[building_index] = tower
+            continue
+        var target_index := -1
+        var nearest_distance := 300.0
+        for unit_index in range(units.size()):
+            var candidate: Dictionary = units[unit_index]
+            if bool(candidate.get("neutral", false)) or bool(candidate.get("enemy", false)) == bool(tower.get("enemy", false)) or float(candidate.get("hp", 0.0)) <= 0.0:
+                continue
+            var distance := Vector2(tower["pos"]).distance_to(Vector2(candidate["pos"]))
+            if distance < nearest_distance:
+                nearest_distance = distance
+                target_index = unit_index
+        if target_index >= 0:
+            var target: Dictionary = units[target_index]
+            projectiles.append({
+                "pos": Vector2(tower["pos"]) + (Vector2(target["pos"]) - Vector2(tower["pos"])).normalized() * 22.0,
+                "target_id": int(target.get("id", -1)),
+                "damage": 10.0,
+                "speed": 340.0
+            })
+            tower["defense_cooldown"] = 1.8
+        else:
+            tower["defense_cooldown"] = 0.0
+        buildings[building_index] = tower
+
+
+func _siege_cover_damage_multiplier(unit: Dictionary) -> float:
+    var position := Vector2(unit.get("pos", Vector2.ZERO))
+    for tower in units:
+        if str(tower.get("kind", "")) != "siege_tower" or bool(tower.get("enemy", false)) != bool(unit.get("enemy", false)) or float(tower.get("hp", 0.0)) <= 0.0:
+            continue
+        if int(tower.get("id", -1)) == int(unit.get("id", -2)):
+            continue
+        if position.distance_to(Vector2(tower.get("pos", Vector2.ZERO))) <= 78.0:
+            return 0.85
+    return 1.0
+
+
+func _siege_tower_bridge_open(position: Vector2, target_position: Vector2, is_enemy: bool) -> bool:
+    for tower in units:
+        if str(tower.get("kind", "")) != "siege_tower" or bool(tower.get("enemy", false)) != is_enemy or float(tower.get("hp", 0.0)) <= 0.0:
+            continue
+        var tower_position := Vector2(tower.get("pos", Vector2.ZERO))
+        if position.distance_to(tower_position) > 145.0:
+            continue
+        for wall in buildings:
+            if str(wall.get("kind", "")) != "wall" or bool(wall.get("enemy", false)) == is_enemy or float(wall.get("hp", 0.0)) <= 0.0:
+                continue
+            var wall_position := Vector2(wall.get("pos", Vector2.ZERO))
+            if tower_position.distance_to(wall_position) > 112.0:
+                continue
+            if target_position.distance_to(wall_position) > 480.0:
+                continue
+            var approach_side := position - wall_position
+            var destination_side := target_position - wall_position
+            if approach_side.dot(destination_side) < -900.0:
+                return true
+    return false
+
+
 func _update_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
     for projectile in projectiles:
@@ -1170,7 +1623,10 @@ func _update_projectiles(delta: float) -> void:
         var distance := projectile_position.distance_to(target_position)
         var travel := float(projectile["speed"]) * delta
         if distance <= travel + 8.0:
-            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
+            var incoming_damage := maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
+            incoming_damage *= _wall_incoming_damage_multiplier(target)
+            incoming_damage *= _siege_cover_damage_multiplier(target)
+            target["hp"] = float(target["hp"]) - incoming_damage
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
@@ -1239,7 +1695,7 @@ func _remove_dead_units() -> void:
         if float(dead_unit["hp"]) > 0.0:
             remap[old_index] = survivors.size()
             survivors.append(dead_unit)
-        else:
+        elif not bool(dead_unit.get("neutral", false)):
             var death_event := {
                 "id": next_morale_event_id,
                 "pos": Vector2(dead_unit["pos"]),
@@ -1270,7 +1726,7 @@ func _remove_dead_units() -> void:
     selected = new_selection
     population = 0
     for unit in units:
-        if not unit["enemy"]:
+        if not unit["enemy"] and not bool(unit.get("neutral", false)):
             population += 1
 
 
@@ -1304,7 +1760,7 @@ func _nearest_enemy(index: int, radius: float) -> int:
     var is_spearman := str(units[index]["kind"]) == "spear"
     var is_cavalry := _is_cavalry(str(units[index]["kind"]))
     for j in range(units.size()):
-        if j == index or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
+        if j == index or bool(units[j].get("neutral", false)) or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
@@ -1573,6 +2029,16 @@ func _ai_tick() -> void:
             unit["order"] = "attack_move"
             units[unit_index] = unit
             continue
+        if str(unit.get("kind", "")) == "archer" and not bool(unit.get("retreated", false)):
+            # Ranged defenders hold the wall line instead of marching into melee.
+            unit["reserve"] = false
+            unit["order"] = "idle"
+            unit["target"] = unit["pos"]
+            unit["combat_target_index"] = -1
+            unit["target_scan_ready"] = false
+            unit["target_scan_timer"] = 0.0
+            units[unit_index] = unit
+            continue
         if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
             unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
             unit["order"] = "attack_move"
@@ -1587,9 +2053,9 @@ func _ai_tick() -> void:
                     unit["target"] = guard_target
                     unit["order"] = "attack_move"
         elif _is_cavalry(str(unit["kind"])) and not bool(unit.get("retreated", false)):
-            var flank_threat := _enemy_flank_threat_index(unit_index, 420.0)
-            if flank_threat >= 0:
-                unit["target"] = units[flank_threat]["pos"]
+            var counterattack_target := _enemy_cavalry_counterattack_target(unit_index, 520.0)
+            if counterattack_target >= 0:
+                unit["target"] = units[counterattack_target]["pos"]
                 unit["order"] = "attack_move"
         units[unit_index] = unit
 
@@ -1734,6 +2200,41 @@ func _enemy_flank_threat_index(cavalry_index: int, radius: float) -> int:
     return best_index
 
 
+func _enemy_cavalry_counterattack_target(cavalry_index: int, radius: float) -> int:
+    if cavalry_index < 0 or cavalry_index >= units.size() or not _is_cavalry(str(units[cavalry_index].get("kind", ""))):
+        return -1
+    var cavalry_position: Vector2 = units[cavalry_index]["pos"]
+    var best_index := -1
+    var best_score := INF
+    for threat_index in range(units.size()):
+        var threat: Dictionary = units[threat_index]
+        if bool(threat.get("enemy", false)) or bool(threat.get("neutral", false)) or float(threat.get("hp", 0.0)) <= 0.0 or str(threat.get("kind", "")) == "peasant":
+            continue
+        var threat_position: Vector2 = threat["pos"]
+        if threat_position.x < START_POSITION.x + 450.0 or absf(threat_position.y - START_POSITION.y) < 120.0:
+            continue
+        var distance := cavalry_position.distance_to(threat_position)
+        if distance > radius:
+            continue
+        var tactical_priority := 0.0
+        if _is_cavalry(str(threat.get("kind", ""))):
+            tactical_priority += 170.0
+        if str(threat.get("kind", "")) == "archer" and _enemy_threatens_archer(threat_index, true):
+            tactical_priority += 130.0
+        else:
+            for ally in units:
+                if not bool(ally.get("enemy", false)) or float(ally.get("hp", 0.0)) <= 0.0 or str(ally.get("kind", "")) != "archer":
+                    continue
+                if threat_position.distance_to(Vector2(ally["pos"])) <= 240.0:
+                    tactical_priority += 105.0
+                    break
+        var score := distance - tactical_priority
+        if score < best_score:
+            best_score = score
+            best_index = threat_index
+    return best_index
+
+
 func _enemy_archer_guard_position(guard_index: int) -> Vector2:
     var archer_index := -1
     var nearest_distance := INF
@@ -1837,11 +2338,10 @@ func _check_end() -> void:
     else:
         var palace_destroyed := true
         for building in buildings:
-            if str(building["kind"]) == "palace" and float(building["hp"]) > 0.0:
+            if str(building["kind"]) == "palace" and bool(building.get("enemy", false)) and float(building["hp"]) > 0.0:
                 palace_destroyed = false
-        if palace_destroyed and not enemy_combat_in_city:
-            game_over = true
-            _set_status("Победа! Дворец Бухары разрушен, город очищен от боевого гарнизона.")
+        if palace_destroyed and not enemy_combat_in_city and not bool(city_state.get("captured", false)):
+            _capture_city_by_conquest()
 
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
@@ -1879,6 +2379,31 @@ func _build_navigation_grid() -> void:
                 navigation_grid.set_point_solid(Vector2i(x, y), true)
 
 
+func _refresh_siege_navigation() -> void:
+    if navigation_grid == null:
+        return
+    var river := Rect2(Vector2(1750.0, 0.0), Vector2(360.0, WORLD_SIZE.y))
+    var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
+    var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
+    var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
+    for x in range(64):
+        for y in range(64):
+            var cell := Vector2i(x, y)
+            var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
+            var blocked := (river.has_point(center) and not ford.has_point(center)) or (mountain_range.has_point(center) and not mountain_pass.has_point(center))
+            if not blocked:
+                for building in buildings:
+                    if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and float(building.get("hp", 0.0)) > 0.0:
+                        var wall_position: Vector2 = building.get("pos", Vector2.ZERO)
+                        var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
+                        var wall_offset := center - wall_position
+                        if absf(wall_offset.dot(wall_axis)) <= 66.0 and absf(wall_offset.dot(wall_axis.orthogonal())) <= 50.0:
+                            blocked = true
+                            break
+            navigation_grid.set_point_solid(cell, blocked)
+    navigation_path_cache.clear()
+
+
 func _world_to_grid(position: Vector2) -> Vector2i:
     return Vector2i(
         clampi(floori(position.x / 64.0), 0, 63),
@@ -1906,8 +2431,12 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
     if navigation_grid == null:
         return [target_position]
     var start_cell := _nearest_walkable_cell(_world_to_grid(from_position))
-    var target_cell := _nearest_walkable_cell(_world_to_grid(target_position))
+    var original_target_cell := _world_to_grid(target_position)
+    var target_was_blocked := navigation_grid.is_point_solid(original_target_cell)
+    var target_cell := _nearest_walkable_cell(original_target_cell)
     if start_cell == target_cell:
+        if target_was_blocked:
+            return [Vector2(float(start_cell.x) * 64.0 + 32.0, float(start_cell.y) * 64.0 + 32.0)]
         return [target_position]
 
     var cache_key := "%d:%d>%d:%d" % [start_cell.x, start_cell.y, target_cell.x, target_cell.y]
@@ -1932,17 +2461,21 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
 
 func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float, unit_kind: String = "", is_enemy: bool = false) -> Vector2:
     var effective_speed := speed * _terrain_speed_multiplier(unit_kind, position, is_enemy)
-    if _world_to_grid(position) == _world_to_grid(target_position):
+    if unit_kind != "siege_tower" and _siege_tower_bridge_open(position, target_position, is_enemy):
+        return _world_clamp(position.move_toward(target_position, effective_speed * delta))
+    var target_cell := _world_to_grid(target_position)
+    var target_blocked := navigation_grid != null and navigation_grid.is_point_solid(target_cell)
+    if _world_to_grid(position) == target_cell and not target_blocked:
         return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var path := _find_path(position, target_position)
     if path.is_empty():
         return position
-    var waypoint := target_position
+    var waypoint: Vector2 = path[path.size() - 1] if target_blocked else target_position
     for candidate in path:
         if position.distance_to(candidate) > 18.0:
             waypoint = candidate
             break
-    if waypoint.distance_to(target_position) < 48.0:
+    if waypoint.distance_to(target_position) < 48.0 and not target_blocked:
         waypoint = target_position
     return _world_clamp(position.move_toward(waypoint, effective_speed * delta))
 
@@ -2010,10 +2543,67 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    # Open southern gate: visible stone posts and outward-swung wooden leaves.
+    draw_rect(Rect2(Vector2(3376.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
+    draw_rect(Rect2(Vector2(3606.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
+    draw_line(Vector2(3385.0, 1135.0), Vector2(3424.0, 1098.0), Color("#69452d"), 7.0)
+    draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#69452d"), 7.0)
+    draw_line(Vector2(3385.0, 1135.0), Vector2(3424.0, 1098.0), Color("#c09a63"), 2.0)
+    draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#c09a63"), 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(3440.0, 1210.0), "ЮЖНЫЕ ВОРОТА", HORIZONTAL_ALIGNMENT_LEFT, 140.0, 13, Color("#4c3928"))
     for building in buildings:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
         var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        if kind == "watchtower":
+            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
+            draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
+            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#d2b579"), false, 3.0)
+            draw_line(p + Vector2(-28, -25), p + Vector2(-28, 22), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(28, -25), p + Vector2(28, 22), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-20, -35), p + Vector2(20, -35), Color("#ead6ad"), 3.0)
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-36, -27), p + Vector2(0, -55), p + Vector2(36, -27)]), Color("#8e3f2f"))
+            draw_circle(p + Vector2(0, -8), 8.0, tint.lightened(0.25))
+            if float(building["hp"]) < float(building["max_hp"]):
+                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64, 5)), Color("#342820"))
+                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
+            continue
+        if kind == "wall":
+            var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
+            var wall_normal := wall_axis.orthogonal()
+            if float(building["hp"]) <= 0.0:
+                var rubble := PackedVector2Array([
+                    p - wall_axis * 48.0 - wall_normal * 5.0,
+                    p - wall_axis * 34.0 - wall_normal * 16.0,
+                    p - wall_axis * 18.0 - wall_normal * 3.0,
+                    p - wall_axis * 4.0 - wall_normal * 13.0,
+                    p + wall_axis * 12.0 - wall_normal * 2.0,
+                    p + wall_axis * 31.0 - wall_normal * 12.0,
+                    p + wall_axis * 48.0 + wall_normal * 4.0,
+                    p + wall_axis * 28.0 + wall_normal * 12.0,
+                    p + wall_axis * 4.0 + wall_normal * 7.0,
+                    p - wall_axis * 16.0 + wall_normal * 16.0,
+                    p - wall_axis * 36.0 + wall_normal * 8.0
+                ])
+                draw_colored_polygon(rubble, Color("#74634f"))
+                draw_line(p - wall_axis * 34.0 - wall_normal * 2.0, p + wall_axis * 32.0 + wall_normal * 5.0, Color("#b49a72"), 4.0)
+                continue
+            var wall_corners := PackedVector2Array([
+                p - wall_axis * 58.0 - wall_normal * 18.0,
+                p + wall_axis * 58.0 - wall_normal * 18.0,
+                p + wall_axis * 58.0 + wall_normal * 18.0,
+                p - wall_axis * 58.0 + wall_normal * 18.0
+            ])
+            draw_colored_polygon(wall_corners, tint)
+            for corner_index in range(4):
+                draw_line(wall_corners[corner_index], wall_corners[(corner_index + 1) % 4], Color("#d2b579"), 3.0)
+            for crenel_index in range(5):
+                var crenel_position := p + wall_axis * (float(crenel_index) - 2.0) * 24.0
+                draw_line(crenel_position - wall_normal * 18.0, crenel_position - wall_normal * 28.0, Color("#ead6ad"), 5.0)
+            if float(building["hp"]) < float(building["max_hp"]):
+                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * 32.0, Color("#342820"), 5.0)
+                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * (32.0 * float(building["hp"]) / float(building["max_hp"])), Color("#76bb61"), 5.0)
+            continue
         var half := Vector2(48, 38)
         if kind == "aul": half = Vector2(82, 68)
         elif kind == "palace": half = Vector2(94, 82)
@@ -2052,7 +2642,26 @@ func _draw() -> void:
         var unit: Dictionary = units[i]
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        if str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
+        if str(unit["kind"]) == "siege_tower":
+            draw_rect(Rect2(p + Vector2(-24, -31), Vector2(48, 62)), Color("#76502f"), true)
+            draw_rect(Rect2(p + Vector2(-19, -25), Vector2(38, 48)), Color("#b38a52"), false, 3.0)
+            draw_line(p + Vector2(-26, -30), p + Vector2(26, -30), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-26, 30), p + Vector2(26, 30), Color("#4b3020"), 5.0)
+            for slit_y in [-14.0, 0.0, 14.0]:
+                draw_rect(Rect2(p + Vector2(-5, slit_y - 3.0), Vector2(10, 6)), Color("#34251b"), true)
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-30, -31), p, p + Vector2(30, -31)]), Color("#8e3f2f"))
+            draw_circle(p + Vector2(-20, 32), 7.0, Color("#3b3027"))
+            draw_circle(p + Vector2(20, 32), 7.0, Color("#3b3027"))
+        elif str(unit["kind"]) == "ram":
+            draw_rect(Rect2(p + Vector2(-22, -13), Vector2(44, 26)), Color("#76502f"), true)
+            draw_rect(Rect2(p + Vector2(-18, -18), Vector2(36, 8)), Color("#b38a52"), true)
+            draw_line(p + Vector2(-27, -5), p + Vector2(27, -5), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-24, 13), p + Vector2(-17, 22), Color("#3d3024"), 4.0)
+            draw_line(p + Vector2(24, 13), p + Vector2(17, 22), Color("#3d3024"), 4.0)
+            draw_circle(p + Vector2(-16, 16), 6.0, Color("#3b3027"))
+            draw_circle(p + Vector2(16, 16), 6.0, Color("#3b3027"))
+            draw_colored_polygon(PackedVector2Array([p + Vector2(22, -9), p + Vector2(36, -5), p + Vector2(22, -1)]), Color("#c5a06a"))
+        elif str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
             draw_circle(p + Vector2(0, 5), 13.0, Color("#4b3526"))
             draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
             draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
