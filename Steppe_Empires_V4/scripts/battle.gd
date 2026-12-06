@@ -28,6 +28,12 @@ var touch_moved := false
 
 var pending_order := "move"
 var game_over := false
+var formation_mode := "line"
+var control_groups: Dictionary = {}
+var next_unit_id := 1
+var separation_timer := 0.0
+var last_right_click_ms := 0
+var last_right_click_position := Vector2.ZERO
 
 var hud: CanvasLayer
 var resource_label: Label
@@ -111,6 +117,8 @@ func _make_hud() -> void:
         ["Движение", "move"],
         ["Атака-марш", "attack_move"],
         ["Собирать", "gather"],
+        ["Строй: линия", "formation"],
+        ["Вся армия", "select_army"],
         ["Стоп", "stop"],
         ["Заново", "restart"]
     ]
@@ -141,6 +149,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         return
     var data: Dictionary = defs[kind]
     units.append({
+        "id": next_unit_id,
         "kind": kind,
         "unit_name": str(data.get("name", kind)),
         "pos": _world_clamp(position),
@@ -157,6 +166,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "gather_node": -1,
         "gather_timer": 0.0
     })
+    next_unit_id += 1
     if not enemy:
         population += 1
 
@@ -184,6 +194,26 @@ func _hire(kind: String) -> void:
 
 
 func _action(action: String) -> void:
+    if action == "formation":
+        if formation_mode == "line":
+            formation_mode = "wedge"
+        elif formation_mode == "wedge":
+            formation_mode = "square"
+        else:
+            formation_mode = "line"
+        _set_status("Строй армии: " + _formation_name())
+        _refresh_hud()
+        queue_redraw()
+        return
+    if action == "select_army":
+        selected.clear()
+        for i in range(units.size()):
+            if not units[i]["enemy"] and float(units[i]["hp"]) > 0.0:
+                selected.append(i)
+        _set_status("Выбрана вся армия: %d отрядов." % selected.size())
+        _refresh_hud()
+        queue_redraw()
+        return
     if action == "restart":
         get_tree().reload_current_scene()
         return
@@ -241,13 +271,34 @@ func _issue_order_at(world_position: Vector2) -> void:
         var index := selected[slot]
         if index < 0 or index >= units.size():
             continue
-        var angle := TAU * float(slot) / float(maxi(1, count))
-        var offset := Vector2(cos(angle), sin(angle)) * (18.0 + float(slot % 3) * 8.0)
+        var offset := _formation_offset(slot, count)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
     _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
     _refresh_hud()
     queue_redraw()
+
+
+func _formation_name() -> String:
+    match formation_mode:
+        "wedge": return "клин"
+        "square": return "каре"
+    return "линия"
+
+
+func _formation_offset(slot: int, count: int) -> Vector2:
+    if formation_mode == "wedge":
+        var row := int(floor(sqrt(float(slot))))
+        var first_in_row := row * row
+        var position_in_row := slot - first_in_row
+        return Vector2((float(position_in_row) - float(row) * 0.5) * 30.0, float(row) * 30.0)
+    if formation_mode == "square":
+        var columns := maxi(1, int(ceil(sqrt(float(count)))))
+        var row := int(slot / columns)
+        var column := slot % columns
+        var rows := int(ceil(float(count) / float(columns)))
+        return Vector2((float(column) - float(columns - 1) * 0.5) * 30.0, (float(row) - float(rows - 1) * 0.5) * 30.0)
+    return Vector2((float(slot) - float(count - 1) * 0.5) * 30.0, 0.0)
 
 
 func _handle_tap(world_position: Vector2) -> void:
@@ -262,8 +313,10 @@ func _handle_tap(world_position: Vector2) -> void:
             nearest = i
 
     if nearest >= 0:
-        selected.clear()
-        selected.append(nearest)
+        if not Input.is_key_pressed(KEY_SHIFT):
+            selected.clear()
+        if not selected.has(nearest):
+            selected.append(nearest)
         _set_status("Выбран: " + str(units[nearest]["unit_name"]) + ". Выбери приказ.")
         _refresh_hud()
         queue_redraw()
@@ -271,8 +324,9 @@ func _handle_tap(world_position: Vector2) -> void:
         _issue_order_at(world_position)
 
 
-func _select_rectangle(start: Vector2, finish: Vector2) -> void:
-    selected.clear()
+func _select_rectangle(start: Vector2, finish: Vector2, additive: bool = false) -> void:
+    if not additive:
+        selected.clear()
     var area := Rect2(start, finish - start).abs()
     for i in range(units.size()):
         if units[i]["enemy"] or units[i]["hp"] <= 0:
@@ -296,12 +350,20 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and mouse_dragging:
             var finish := _screen_to_world(event.position)
             if mouse_drag_screen_start.distance_to(event.position) > 14.0:
-                _select_rectangle(mouse_drag_start, finish)
+                _select_rectangle(mouse_drag_start, finish, Input.is_key_pressed(KEY_SHIFT))
             else:
                 _handle_tap(finish)
             mouse_dragging = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-            _issue_order_at(_screen_to_world(event.position))
+            var now_ms := Time.get_ticks_msec()
+            var world_click := _screen_to_world(event.position)
+            if now_ms - last_right_click_ms <= 420 and world_click.distance_to(last_right_click_position) <= 64.0:
+                pending_order = "attack_move"
+            elif pending_order != "gather":
+                pending_order = "move"
+            last_right_click_ms = now_ms
+            last_right_click_position = world_click
+            _issue_order_at(world_click)
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
             camera_zoom = minf(1.8, camera_zoom + 0.1)
             _clamp_camera()
@@ -330,6 +392,24 @@ func _unhandled_input(event: InputEvent) -> void:
             queue_redraw()
 
     elif event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+            var group_id := event.keycode - KEY_0
+            if event.ctrl_pressed:
+                var saved_ids: Array[int] = []
+                for unit_index in selected:
+                    if unit_index >= 0 and unit_index < units.size():
+                        saved_ids.append(int(units[unit_index]["id"]))
+                control_groups[group_id] = saved_ids
+                _set_status("Группа %d сохранена: %d отрядов." % [group_id, saved_ids.size()])
+            else:
+                selected.clear()
+                for unit_index in range(units.size()):
+                    if not units[unit_index]["enemy"] and int(units[unit_index]["id"]) in control_groups.get(group_id, []):
+                        selected.append(unit_index)
+                _set_status("Группа %d: %d отрядов." % [group_id, selected.size()])
+            _refresh_hud()
+            queue_redraw()
+            return
         var step := 60.0 / camera_zoom
         if event.keycode == KEY_W:
             camera_pos.y -= step
@@ -354,6 +434,7 @@ func _process(delta: float) -> void:
     resource_timer += delta
     enemy_income_timer += delta
     ai_timer += delta
+    separation_timer += delta
 
     if resource_timer >= 5.0:
         resource_timer = 0.0
@@ -424,10 +505,43 @@ func _process(delta: float) -> void:
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
+    if separation_timer >= 0.12:
+        separation_timer = 0.0
+        _apply_separation()
     _remove_dead_units()
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _apply_separation() -> void:
+    var buckets: Dictionary = {}
+    for i in range(units.size()):
+        if float(units[i]["hp"]) <= 0.0:
+            continue
+        var cell := Vector2i(int(floor(float(units[i]["pos"].x) / 48.0)), int(floor(float(units[i]["pos"].y) / 48.0)))
+        if not buckets.has(cell):
+            buckets[cell] = []
+        buckets[cell].append(i)
+    for i in range(units.size()):
+        if float(units[i]["hp"]) <= 0.0:
+            continue
+        var cell := Vector2i(int(floor(float(units[i]["pos"].x) / 48.0)), int(floor(float(units[i]["pos"].y) / 48.0)))
+        for dx in range(-1, 2):
+            for dy in range(-1, 2):
+                var nearby_cell := cell + Vector2i(dx, dy)
+                if not buckets.has(nearby_cell):
+                    continue
+                for other_variant in buckets[nearby_cell]:
+                    var j := int(other_variant)
+                    if j <= i or float(units[j]["hp"]) <= 0.0:
+                        continue
+                    var difference: Vector2 = units[j]["pos"] - units[i]["pos"]
+                    var distance := difference.length()
+                    if distance > 0.001 and distance < 25.0:
+                        var push := difference / distance * ((25.0 - distance) * 0.5)
+                        units[i]["pos"] = _world_clamp(units[i]["pos"] - push)
+                        units[j]["pos"] = _world_clamp(units[j]["pos"] + push)
 
 
 func _remove_dead_units() -> void:
