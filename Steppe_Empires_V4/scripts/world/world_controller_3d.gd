@@ -407,8 +407,6 @@ func _unhandled_input(event: InputEvent) -> void:
             camera.size = maxf(28.0, camera.size - 4.0)
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
             camera.size = minf(82.0, camera.size + 4.0)
-        elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and build_mode:
-            _place_settlement(_world_from_screen(event.position))
     elif event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_G:
             _command_gather()
