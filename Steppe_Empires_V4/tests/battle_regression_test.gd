@@ -1177,6 +1177,23 @@ func _run_tests() -> void:
         _fail("Bukhara must maintain four archers in its wall garrison.")
         return
 
+    # Enemy cavalry should intercept a hostile cavalry raid instead of chasing
+    # a closer low-priority infantry unit.
+    ai_battle.call("_spawn", "jigit", Vector2(2600.0, 1700.0), true)
+    var counter_cavalry_index := int(ai_battle.get("units").size()) - 1
+    ai_battle.call("_spawn", "spear", Vector2(2660.0, 1700.0), false)
+    ai_battle.call("_spawn", "jigit", Vector2(2700.0, 1700.0), false)
+    var counter_target_index := int(ai_battle.call("_enemy_cavalry_counterattack_target", counter_cavalry_index, 520.0))
+    var counter_units: Array = ai_battle.get("units")
+    if counter_target_index < 0 or str(counter_units[counter_target_index]["kind"]) != "jigit" or bool(counter_units[counter_target_index]["enemy"]):
+        _fail("Bukhara cavalry did not prioritize an approaching enemy cavalry raid over nearby infantry.")
+        return
+    ai_battle.call("_ai_tick")
+    counter_units = ai_battle.get("units")
+    if str(counter_units[counter_cavalry_index]["order"]) != "attack_move" or Vector2(counter_units[counter_cavalry_index]["target"]).distance_to(Vector2(counter_units[counter_target_index]["pos"])) > 1.0:
+        _fail("Bukhara cavalry AI did not issue a counterattack order against the selected cavalry raider.")
+        return
+
     var palace_threat_position := Vector2(3470.0, 930.0)
     ai_battle.call("_spawn", "jigit", palace_threat_position, false)
     ai_battle.call("_ai_tick")
