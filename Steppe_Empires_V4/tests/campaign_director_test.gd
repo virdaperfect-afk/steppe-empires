@@ -108,6 +108,8 @@ func _test_scenario_briefs() -> void:
 	_expect((Director.scenario_definition("bukhara_city").get("objectives", []) as Array).size() == 4, "Bukhara chapter must include supply, army, camp and city-capture objectives.")
 	_expect(str(Director.scenario_definition("gorge").get("objectives", [])[1].get("kind", "")) == "flank_kills", "Gorge chapter must count successful batyr flanking kills.")
 	_expect(str(Director.scenario_definition("two_tribes").get("objectives", [])[0].get("kind", "")) == "tribes_resolved", "Two-tribes chapter must count actual tribe outcomes.")
+	_expect(str(Director.scenario_definition("council").get("objectives", [])[1].get("kind", "")) == "alliances_at_time", "Council chapter must check alliances at the 90-second deadline.")
+	_expect(int(Director.scenario_definition("finale").get("objectives", [])[1].get("duration_seconds", 0)) == 240, "Finale must require alliances to remain until the four-minute deadline.")
 	_expect(int(Director.scenario_definition("bukhara_city").get("rewards", {}).get("gold", 0)) == 250, "Scenario rewards must be explicit.")
 	var unknown := Director.scenario_definition("missing_scenario")
 	_expect(unknown.is_empty(), "Unknown scenario must return an empty definition.")
@@ -137,6 +139,14 @@ func _test_objective_progress() -> void:
 	_expect(int(resolved["progress"]) == 1 and not bool(resolved["completed"]), "Tribe-resolution objective must count alliances, vassals, annexations or defeat.")
 	var flank := Director.objective_progress(Director.create_objective("flank_kills", 3), {"player_flanking_kills": 2})
 	_expect(int(flank["progress"]) == 2 and not bool(flank["completed"]), "Flanking objective must count successful batyr kills only.")
+	var council_alliances := Director.create_objective("alliances_at_time", 2, "Союзы к сроку", 90)
+	var too_early := Director.objective_progress(council_alliances, {"tribe_alliances": 2, "elapsed_seconds": 89})
+	_expect(not bool(too_early["completed"]), "Council alliances must not complete before the 90-second deadline.")
+	var on_time := Director.objective_progress(council_alliances, {"tribe_alliances": 2, "elapsed_seconds": 90})
+	_expect(bool(on_time["completed"]), "Council alliances must complete when both allies remain at the deadline.")
+	var finale_alliances := Director.create_objective("alliances_at_time", 2, "Союзы к финалу", 240)
+	var finale_early := Director.objective_progress(finale_alliances, {"tribe_alliances": 2, "elapsed_seconds": 239})
+	_expect(not bool(finale_early["completed"]), "Finale alliances must remain uncompleted before four minutes.")
 
 func _test_campaign_completion() -> void:
 	var objectives: Array[Dictionary] = [
