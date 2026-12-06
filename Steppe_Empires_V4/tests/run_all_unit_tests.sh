@@ -26,6 +26,11 @@ TESTS=(
   tests/fertility_slaves_test.gd
   tests/events_experience_test.gd
   tests/fatigue_test.gd
+  tests/fog_horses_test.gd
+  tests/world_map_test.gd
+  tests/unit_anim_state_test.gd
+  tests/unit_draw_animation_test.gd
+  tests/world3d_buildings_test.gd
 )
 failed=0
 for t in "${TESTS[@]}"; do
