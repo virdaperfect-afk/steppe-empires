@@ -757,7 +757,7 @@ func _run_tests() -> void:
     var enemy_spear_slots := 0
     var enemy_archer_slots := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if enemy_spear_slots < 8:
             recruitment_fixture[i]["kind"] = "spear"
