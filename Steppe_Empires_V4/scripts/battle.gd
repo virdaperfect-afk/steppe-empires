@@ -59,6 +59,9 @@ var game_over := false
 var hud: CanvasLayer
 var resource_label: Label
 var status_label: Label
+var selected_label: Label
+var event_log_label: Label
+var event_log: Array[String] = []
 
 
 func _ready() -> void:
@@ -229,6 +232,46 @@ func _make_hud() -> void:
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    selected_label = Label.new()
+    selected_label.position = Vector2(10, 278)
+    selected_label.custom_minimum_size = Vector2(550, 32)
+    selected_label.add_theme_font_size_override("font_size", 14)
+    hud.add_child(selected_label)
+
+    var event_panel := PanelContainer.new()
+    event_panel.name = "EventLogPanel"
+    event_panel.position = Vector2(10, 820)
+    event_panel.custom_minimum_size = Vector2(550, 235)
+    hud.add_child(event_panel)
+    var event_column := VBoxContainer.new()
+    event_column.add_theme_constant_override("separation", 4)
+    event_panel.add_child(event_column)
+    var event_title := Label.new()
+    event_title.text = "ЖУРНАЛ СОБЫТИЙ · ПОСЛЕДНИЕ 8"
+    event_title.add_theme_font_size_override("font_size", 13)
+    event_column.add_child(event_title)
+    event_log_label = Label.new()
+    event_log_label.name = "EventLog"
+    event_log_label.custom_minimum_size = Vector2(520, 190)
+    event_log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    event_log_label.add_theme_font_size_override("font_size", 12)
+    event_log_label.text = "События появятся здесь."
+    event_column.add_child(event_log_label)
+
+    var minimap := Control.new()
+    minimap.name = "Minimap"
+    minimap.set_script(load("res://scripts/minimap.gd"))
+    minimap.anchor_left = 1.0
+    minimap.anchor_right = 1.0
+    minimap.anchor_top = 1.0
+    minimap.anchor_bottom = 1.0
+    minimap.offset_left = -245.0
+    minimap.offset_right = -15.0
+    minimap.offset_top = -245.0
+    minimap.offset_bottom = -15.0
+    minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud.add_child(minimap)
+
 
 func _set_formation(formation: String) -> void:
     if formation not in ["line", "wedge", "square"]:
@@ -240,6 +283,19 @@ func _set_formation(formation: String) -> void:
 
 
 func _refresh_hud() -> void:
+    if is_instance_valid(selected_label):
+        if selected.is_empty():
+            selected_label.text = "Выбери отряд или выдели несколько юнитов рамкой."
+        else:
+            var selected_details: Array[String] = []
+            for selected_index in selected.slice(0, 4):
+                if selected_index < 0 or selected_index >= units.size():
+                    continue
+                var selected_unit: Dictionary = units[selected_index]
+                selected_details.append("%s · %d/%d HP" % [str(defs.get(str(selected_unit["kind"]), {}).get("name", selected_unit["kind"])), int(selected_unit["hp"]), int(selected_unit["max_hp"])])
+            selected_label.text = "Выбрано: " + "   ".join(selected_details)
+    if is_instance_valid(event_log_label) and not event_log.is_empty():
+        event_log_label.text = "\n".join(event_log)
     if is_instance_valid(resource_label):
         var training_status := ""
         if not recruitment_queue.is_empty():
@@ -255,6 +311,11 @@ func _refresh_hud() -> void:
 func _set_status(message: String) -> void:
     if is_instance_valid(status_label):
         status_label.text = message
+    event_log.append(message)
+    while event_log.size() > 8:
+        event_log.pop_front()
+    if is_instance_valid(event_log_label):
+        event_log_label.text = "\n".join(event_log)
 
 
 func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
