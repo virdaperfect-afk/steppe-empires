@@ -1393,6 +1393,7 @@ func _update_phase3(delta: float) -> void:
             var hostile := int(tribes[index].get("relation", 0)) < -20 and not bool(tribes[index].get("alliance", false)) and not bool(tribes[index].get("joined", false)) and not bool(tribes[index].get("destroyed", false))
             tribes[index]["at_war"] = hostile
             hostile_tribe_exists = hostile_tribe_exists or hostile
+            _update_tribal_raiders(index, hostile, delta)
         tribe_peace_seconds = 0.0 if hostile_tribe_exists else tribe_peace_seconds + delta
         for index in range(tribes.size()):
             if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
@@ -1409,6 +1410,61 @@ func _update_phase3(delta: float) -> void:
     if world_hud_timer >= 1.0:
         world_hud_timer = 0.0
         _refresh_world_hud()
+
+
+func _update_tribal_raiders(tribe_index: int, hostile: bool, delta: float) -> void:
+    if tribe_index < 0 or tribe_index >= tribes.size():
+        return
+    var tribe_id := str(tribes[tribe_index].get("id", ""))
+    var alive_raiders := 0
+    for unit_index in range(units.size()):
+        if str(units[unit_index].get("tribe_id", "")) == tribe_id and bool(units[unit_index].get("tribe_raider", false)) and float(units[unit_index].get("hp", 0.0)) > 0.0 and not bool(units[unit_index].get("neutral", false)):
+            alive_raiders += 1
+    if hostile:
+        if alive_raiders == 0:
+            tribes[tribe_index]["raider_cooldown"] = float(tribes[tribe_index].get("raider_cooldown", 90.0)) + delta
+            if not bool(tribes[tribe_index].get("raider_wave_started", false)) or float(tribes[tribe_index]["raider_cooldown"]) >= 90.0:
+                _spawn_tribal_raider_wave(tribe_index)
+                tribes[tribe_index]["raider_wave_started"] = true
+                tribes[tribe_index]["raider_cooldown"] = 0.0
+        else:
+            tribes[tribe_index]["raider_cooldown"] = 0.0
+    elif alive_raiders > 0:
+        var position_data: Array = tribes[tribe_index].get("position", [0.0, 0.0])
+        var home := Vector2(float(position_data[0]), float(position_data[1]))
+        for unit_index in range(units.size()):
+            if str(units[unit_index].get("tribe_id", "")) != tribe_id or not bool(units[unit_index].get("tribe_raider", false)) or float(units[unit_index].get("hp", 0.0)) <= 0.0:
+                continue
+            units[unit_index]["neutral"] = true
+            units[unit_index]["neutral_escape_timer"] = 15.0
+            units[unit_index]["order"] = "move"
+            units[unit_index]["target"] = home
+
+
+func _spawn_tribal_raider_wave(tribe_index: int) -> void:
+    var tribe: Dictionary = tribes[tribe_index]
+    var position_data: Array = tribe.get("position", [0.0, 0.0])
+    var camp := Vector2(float(position_data[0]), float(position_data[1]))
+    var target := START_POSITION
+    var nearest := INF
+    for unit in units:
+        if bool(unit.get("enemy", true)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) != "peasant":
+            continue
+        var distance := Vector2(unit.get("pos", START_POSITION)).distance_to(camp)
+        if distance < nearest:
+            nearest = distance
+            target = Vector2(unit.get("pos", START_POSITION))
+    var wave_size := clampi(int(tribe.get("riders", 4)) / 2, 4, 6)
+    for rider_index in range(wave_size):
+        var offset := Vector2(float(rider_index % 3) * 28.0, float(rider_index / 3) * 32.0)
+        _spawn("tribal_rider", camp + offset, true)
+        var raider_index := units.size() - 1
+        units[raider_index]["tribe_id"] = str(tribe.get("id", ""))
+        units[raider_index]["tribe_raider"] = true
+        units[raider_index]["raider_home"] = camp
+        units[raider_index]["order"] = "attack_move"
+        units[raider_index]["target"] = target
+    _set_status("Набег племени %s: %d всадников идут к вашим работникам." % [str(tribe.get("name", "Племя")), wave_size])
 
 
 func _effective_unit_speed(unit: Dictionary) -> float:
