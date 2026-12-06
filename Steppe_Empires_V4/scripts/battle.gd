@@ -1599,14 +1599,16 @@ func _choose_enemy_recruit() -> String:
     return "spear"
 
 
+func _is_inside_enemy_city(position: Vector2) -> bool:
+    return Rect2(Vector2(3200.0, 650.0), Vector2(750.0, 750.0)).has_point(position)
+
+
 func _check_end() -> void:
-    var player_alive := false
-    var enemy_alive := false
+    var enemy_combat_in_city := false
     for unit in units:
-        if bool(unit["enemy"]) and str(unit["kind"]) != "peasant":
-            enemy_alive = true
-        elif not bool(unit["enemy"]):
-            player_alive = true
+        if bool(unit["enemy"]) and str(unit["kind"]) != "peasant" and float(unit["hp"]) > 0.0 and _is_inside_enemy_city(Vector2(unit["pos"])):
+            enemy_combat_in_city = true
+            break
 
     var player_aul_alive := true
     for building in buildings:
@@ -1615,14 +1617,14 @@ func _check_end() -> void:
     if not player_aul_alive:
         game_over = true
         _set_status("Поражение! Аил разрушен.")
-    elif not enemy_alive:
+    else:
         var palace_destroyed := true
         for building in buildings:
             if str(building["kind"]) == "palace" and float(building["hp"]) > 0.0:
                 palace_destroyed = false
-        if palace_destroyed:
+        if palace_destroyed and not enemy_combat_in_city:
             game_over = true
-            _set_status("Победа! Дворец Бухары разрушен, гарнизон побеждён.")
+            _set_status("Победа! Дворец Бухары разрушен, город очищен от боевого гарнизона.")
 
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
