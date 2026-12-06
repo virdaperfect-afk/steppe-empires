@@ -18,6 +18,9 @@ const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
+const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
+const UnitDrawAnimation = preload("res://scripts/presentation/unit_draw_animation.gd")
+const UnitVisualRegistry = preload("res://scripts/presentation/unit_visual_registry.gd")
 const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
@@ -1023,7 +1026,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"],
         "fatigue": 0.0,
         "kills": 0,
-        "xp_level": 0
+        "xp_level": 0,
+        "anim_state": "idle",
+        "hit_flash": 0.0,
+        "attack_anim_timer": 0.0
     })
     if FogRules.feature_enabled(world_features):
         _refresh_fog_visibility()
@@ -2246,6 +2252,7 @@ func _process(delta: float) -> void:
                             projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         projectile_damage *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
+                        unit = UnitAnimState.on_deal_attack(unit)
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -2269,6 +2276,8 @@ func _process(delta: float) -> void:
                         if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80:
                             unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
                         target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
+                        target = UnitAnimState.on_take_hit(target)
+                        unit = UnitAnimState.on_deal_attack(unit)
                         if float(target["hp"]) <= 0.0:
                             var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
                             unit["kills"] = int(kill_info["kills"])
@@ -2316,6 +2325,9 @@ func _process(delta: float) -> void:
 
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
+
+    for anim_index in range(units.size()):
+        units[anim_index] = UnitAnimState.tick_timers(units[anim_index], delta)
 
     _update_construction(delta)
     _update_slave_economy(delta)
@@ -2733,6 +2745,7 @@ func _update_projectiles(delta: float) -> void:
             incoming_damage *= _wall_incoming_damage_multiplier(target)
             incoming_damage *= _siege_cover_damage_multiplier(target)
             target["hp"] = float(target["hp"]) - incoming_damage
+            target = UnitAnimState.on_take_hit(target)
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
