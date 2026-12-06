@@ -29,6 +29,7 @@ var city_state: Dictionary = {}
 var city_loyalty_timer := 0.0
 var city_rebellion_timer := 0.0
 var city_suppression_timer := 0.0
+var city_surrender_available := false
 var player_authority := 0.0
 var player_fear := 0.0
 var player_respect := 0.0
@@ -341,7 +342,7 @@ func _refresh_hud() -> void:
         var owner_text := "под контролем Бухары" if bool(city_state.get("owner_enemy", true)) else "под вашим контролем"
         city_label.text = "БУХАРА · %s · Лояльность %d · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), str(city_state.get("governor_type", "нет"))]
     if is_instance_valid(surrender_button):
-        surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not _city_surrender_eligible()
+        surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
     if is_instance_valid(governor_option):
         governor_option.disabled = not bool(city_state.get("captured", false))
     if is_instance_valid(governor_button):
@@ -978,6 +979,7 @@ func _process(delta: float) -> void:
     if ai_timer >= 0.4:
         ai_timer = 0.0
         _ai_tick()
+        city_surrender_available = _city_surrender_eligible()
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
@@ -1235,6 +1237,7 @@ func _accept_honourable_surrender() -> void:
             buildings[i]["enemy"] = false
     city_state["captured"] = true
     city_state["owner_enemy"] = false
+    city_surrender_available = false
     city_state["loyalty"] = int(terms.get("loyalty", 65))
     city_state["governor_type"] = ""
     city_state["governor_fidelity"] = 0.0
@@ -1323,6 +1326,7 @@ func _capture_city_by_conquest() -> void:
             buildings[i]["enemy"] = false
     city_state["captured"] = true
     city_state["owner_enemy"] = false
+    city_surrender_available = false
     city_state["loyalty"] = 35
     city_state["governor_type"] = ""
     city_state["cruelty_penalty"] = 0.0
