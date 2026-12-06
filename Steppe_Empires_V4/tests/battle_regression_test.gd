@@ -739,7 +739,7 @@ func _run_tests() -> void:
     morale_battle.call("_update_morale", morale_peasant_index, 0.0)
     morale_units = morale_battle.get("units")
     if not is_equal_approx(float(morale_units[morale_peasant_index]["morale"]), 75.0):
-        _fail("Commander death did not reduce nearby allied morale by twenty-five points.")
+        _fail("Commander death morale mismatch. Actual: " + str(morale_units[morale_peasant_index]["morale"]) + "; leader events: " + str(morale_battle.get("leader_death_events")) + "; recent events: " + str(morale_battle.get("recent_casualties")))
         return
 
     morale_units[morale_peasant_index]["morale"] = 20.0
