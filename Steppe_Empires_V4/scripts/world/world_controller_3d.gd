@@ -797,9 +797,9 @@ func _process_combat(delta: float) -> void:
                 unit.set_meta("path_index", 0)
                 unit.set_meta("moving", not approach.is_empty())
             continue
-        # A melee unit must stop its previous approach order once it reaches
-        # attack range; otherwise it can walk through or past its target.
-        if not is_archer:
+        # Every troop type stops at its effective attack range. This keeps
+        # archers from walking into melee after reaching a firing position.
+        if bool(unit.get_meta("moving", false)):
             unit.set_meta("moving", false)
             unit.set_meta("move_path", [])
             unit.set_meta("path_index", 0)
