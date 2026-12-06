@@ -20,7 +20,14 @@ func _run_tests() -> void:
     if int(battle.get("population")) != 7:
         _fail("Starting player population should be 7.")
         return
+    if not battle.has_method("_draw_animated_unit"):
+        _fail("Animated unit renderer is missing.")
+        return
     var starting_units: Array = battle.get("units")
+    for animated_unit in starting_units:
+        if not animated_unit.has("facing") or not animated_unit.has("anim_state") or not animated_unit.has("anim_time"):
+            _fail("A spawned unit is missing its animation state.")
+            return
     var starting_enemy_spears := 0
     var starting_enemy_archers := 0
     for starting_unit in starting_units:
