@@ -21,13 +21,19 @@ func _run_tests() -> void:
         _fail("Starting player population should be 7.")
         return
 
-    battle.set("selected", [0, 1, 2])
+    battle.call("_select_rectangle", Vector2(400, 2900), Vector2(800, 3220))
+    var initial_group_selection: Array = battle.get("selected")
+    if initial_group_selection.is_empty():
+        _fail("Control group test could not select the starting player units.")
+        return
     var grouped_units: Array = battle.get("units")
-    var grouped_ids: Array[int] = [int(grouped_units[0]["id"]), int(grouped_units[1]["id"]), int(grouped_units[2]["id"])]
+    var grouped_ids: Array[int] = []
+    for selected_index in initial_group_selection:
+        grouped_ids.append(int(grouped_units[selected_index]["id"]))
     battle.call("_handle_control_group_key", KEY_1, true)
     var saved_groups: Dictionary = battle.get("control_groups")
-    if not saved_groups.has(1) or (saved_groups[1] as Array).size() != 3:
-        _fail("Control group 1 did not save the three selected unit identities: " + str(saved_groups))
+    if not saved_groups.has(1) or (saved_groups[1] as Array).size() != grouped_ids.size():
+        _fail("Control group 1 did not save selected unit identities: " + str(saved_groups))
         return
     battle.set("selected", [4])
     battle.call("_handle_control_group_key", KEY_1, false)
