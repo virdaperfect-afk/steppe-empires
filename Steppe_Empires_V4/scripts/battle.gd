@@ -10,6 +10,7 @@ const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
+const AmbushRules = preload("res://scripts/ambush.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
@@ -49,6 +50,8 @@ var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_prisoners := 0
 var player_fame := 0.0
+var field_victory_awarded := false
+var _disease_check_timer := 0.0
 var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
@@ -964,7 +967,12 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "reserve": false,
         "combat_target_index": -1,
         "target_scan_timer": 0.0,
-        "target_scan_ready": false
+        "target_scan_ready": false,
+        "ambush_timer": 0.0,
+        "sick": false,
+        "sick_timer": 0.0,
+        "disease_exposure_timer": 0.0,
+        "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
     })
     if not enemy:
         population += 1
@@ -1722,6 +1730,12 @@ func _effective_unit_speed(unit: Dictionary) -> float:
         if float(religion_state.get("steppe", 0.0)) >= 60.0:
             multiplier *= 1.05
         multiplier *= WorldRules.court_cavalry_multiplier(court_state)
+        if FameRules.feature_enabled(world_features):
+            multiplier *= FameRules.cavalry_speed_bonus(player_epithet)
+    if DiseaseRules.feature_enabled(world_features):
+        multiplier *= DiseaseRules.speed_multiplier(unit)
+    if NightRules.feature_enabled(world_features):
+        multiplier *= NightRules.night_march_speed(_is_night_time(), bool(unit.get("night_march", false)), cavalry)
     return float(unit.get("speed", 0.0)) * multiplier
 
 
@@ -1732,6 +1746,7 @@ func _process(delta: float) -> void:
     game_time += delta
     night_elapsed += delta
     _update_phase3(delta)
+    _update_ambush_and_disease(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2192,6 +2207,7 @@ func _start_city_rebellion() -> void:
 
 
 func _capture_city_by_conquest() -> void:
+    _on_city_capture_fame()
     for i in range(buildings.size()):
         if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
             buildings[i]["enemy"] = false
