@@ -1242,8 +1242,8 @@ func _run_tests() -> void:
     var siege_battle: Node = packed.instantiate()
     root.add_child(siege_battle)
     await process_frame
-    var siege_resources: Dictionary = siege_battle.get("resources")
     siege_battle.call("_hire", "ram")
+    var siege_resources: Dictionary = siege_battle.get("resources")
     if siege_battle.get("recruitment_queue").is_empty() or str(siege_battle.get("recruitment_queue")[0]["kind"]) != "ram":
         _fail("The barracks did not accept recruitment of a battering ram.")
         return
