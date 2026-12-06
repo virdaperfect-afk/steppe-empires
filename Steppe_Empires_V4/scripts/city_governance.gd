@@ -130,6 +130,15 @@ static func surrender_terms(city: Dictionary, honourable: bool, plunder: bool = 
     return result
 
 
+static func unconditional_surrender_terms(city: Dictionary) -> Dictionary:
+    return {
+        "captured": true,
+        "loyalty": 20,
+        "authority_delta": -15 if bool(city.get("food_and_morale_below_threshold", false)) else 0,
+        "plunder_allowed": false
+    }
+
+
 static func assign_governor(city: Dictionary, governor_type: String) -> Dictionary:
     if not GOVERNORS.has(governor_type):
         return city.duplicate(true)
