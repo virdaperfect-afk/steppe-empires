@@ -5,6 +5,7 @@ const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
+const StrategyRules = preload("res://scripts/strategy_tactics.gd")
 const PrisonersRules = preload("res://scripts/prisoners.gd")
 const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
@@ -124,6 +125,8 @@ var pinch_start_zoom := 1.0
 
 var pending_order := "move"
 var current_formation := "line"
+var player_stance := "aggressive"
+var enemy_stance := "defensive"
 var game_over := false
 
 var hud: CanvasLayer
@@ -340,24 +343,34 @@ func _make_hud() -> void:
     formation_row.add_theme_constant_override("separation", 6)
     hud.add_child(formation_row)
     var formations := [
-        ["Строй: линия", "line"],
-        ["Строй: клин", "wedge"],
-        ["Строй: каре", "square"]
+        ["Линия", "line"], ["Клин", "wedge"], ["Каре", "square"],
+        ["Колонна", "column"], ["Рассыпной", "skirmish"], ["Полумесяц", "crescent"], ["Свободный", "loose"]
     ]
     for item in formations:
         var formation_button := Button.new()
         formation_button.text = item[0]
-        formation_button.custom_minimum_size = Vector2(145, 48)
+        formation_button.custom_minimum_size = Vector2(82, 44)
         formation_button.pressed.connect(_set_formation.bind(item[1]))
         formation_row.add_child(formation_button)
     var menu_button := Button.new()
     menu_button.text = "Меню"
-    menu_button.custom_minimum_size = Vector2(85, 48)
+    menu_button.custom_minimum_size = Vector2(64, 44)
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    var stance_row := HBoxContainer.new()
+    stance_row.position = Vector2(10, 270)
+    stance_row.add_theme_constant_override("separation", 6)
+    hud.add_child(stance_row)
+    for item in [["Наступление", "aggressive"], ["Оборона", "defensive"], ["Налёт", "raid"], ["Удержание", "hold"]]:
+        var stance_button := Button.new()
+        stance_button.text = str(item[0])
+        stance_button.custom_minimum_size = Vector2(120, 40)
+        stance_button.pressed.connect(_set_player_stance.bind(str(item[1])))
+        stance_row.add_child(stance_button)
+
     var utility_row := HBoxContainer.new()
-    utility_row.position = Vector2(10, 278)
+    utility_row.position = Vector2(10, 318)
     utility_row.add_theme_constant_override("separation", 6)
     hud.add_child(utility_row)
     var repair_button := Button.new()
@@ -383,7 +396,7 @@ func _make_hud() -> void:
     utility_row.add_child(workers_button)
 
     var event_row := HBoxContainer.new()
-    event_row.position = Vector2(10, 330)
+    event_row.position = Vector2(10, 368)
     event_row.add_theme_constant_override("separation", 6)
     hud.add_child(event_row)
     for i in range(2):
@@ -406,24 +419,24 @@ func _make_hud() -> void:
     event_row.add_child(irrigation_button)
 
     city_label = Label.new()
-    city_label.position = Vector2(10, 382)
+    city_label.position = Vector2(10, 420)
     city_label.custom_minimum_size = Vector2(550, 28)
     city_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(city_label)
     surrender_button = Button.new()
     surrender_button.text = "Принять почётную сдачу"
-    surrender_button.position = Vector2(10, 412)
+    surrender_button.position = Vector2(10, 450)
     surrender_button.custom_minimum_size = Vector2(250, 48)
     surrender_button.pressed.connect(_accept_honourable_surrender)
     hud.add_child(surrender_button)
     unconditional_surrender_button = Button.new()
     unconditional_surrender_button.text = "Принять безоговорочную сдачу"
-    unconditional_surrender_button.position = Vector2(10, 466)
+    unconditional_surrender_button.position = Vector2(10, 504)
     unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
     unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
     hud.add_child(unconditional_surrender_button)
     governor_option = OptionButton.new()
-    governor_option.position = Vector2(270, 412)
+    governor_option.position = Vector2(270, 450)
     governor_option.custom_minimum_size = Vector2(170, 48)
     governor_option.add_item("Родственник", 0)
     governor_option.add_item("Местный знатный", 1)
@@ -433,19 +446,19 @@ func _make_hud() -> void:
     hud.add_child(governor_option)
     governor_button = Button.new()
     governor_button.text = "Назначить"
-    governor_button.position = Vector2(445, 412)
+    governor_button.position = Vector2(445, 450)
     governor_button.custom_minimum_size = Vector2(110, 48)
     governor_button.pressed.connect(_assign_selected_governor)
     hud.add_child(governor_button)
     plunder_button = Button.new()
     plunder_button.text = "Разграбить город"
-    plunder_button.position = Vector2(10, 520)
+    plunder_button.position = Vector2(10, 558)
     plunder_button.custom_minimum_size = Vector2(250, 48)
     plunder_button.pressed.connect(_plunder_city)
     hud.add_child(plunder_button)
 
     selected_label = Label.new()
-    selected_label.position = Vector2(10, 580)
+    selected_label.position = Vector2(10, 610)
     selected_label.custom_minimum_size = Vector2(550, 32)
     selected_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(selected_label)
@@ -571,6 +584,29 @@ func _set_formation(formation: String) -> void:
     current_formation = formation
     var names := {"line": "линия", "wedge": "клин", "square": "каре"}
     _set_status("Выбран строй: " + str(names[formation]) + ". Следующий приказ движения применит его.")
+    queue_redraw()
+
+
+func _set_formation(formation: String) -> void:
+    if formation not in StrategyRules.FORMATIONS:
+        return
+    current_formation = formation
+    _set_status("Строй: %s · стойка: %s." % [StrategyRules.formation_label(formation), StrategyRules.stance_label(player_stance)])
+    queue_redraw()
+
+
+func _set_player_stance(stance: String) -> void:
+    if stance not in StrategyRules.STANCES:
+        return
+    player_stance = stance
+    var composition := StrategyRules.composition_ratios(units, false)
+    current_formation = StrategyRules.recommended_formation(
+        float(composition.get("cavalry_ratio", 0.0)),
+        float(composition.get("spear_ratio", 0.0)),
+        float(composition.get("archer_ratio", 0.0)),
+        player_stance
+    )
+    _set_status("Стойка: %s · рекомендованный строй: %s" % [StrategyRules.stance_label(player_stance), StrategyRules.formation_label(current_formation)])
     queue_redraw()
 
 
