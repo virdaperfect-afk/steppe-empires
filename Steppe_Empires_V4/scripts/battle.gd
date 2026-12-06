@@ -715,6 +715,21 @@ func _process(delta: float) -> void:
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
+        elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
+            var aul_index := -1
+            for b in range(buildings.size()):
+                if str(buildings[b]["kind"]) == "aul" and not bool(buildings[b]["enemy"]) and float(buildings[b]["hp"]) > 0.0:
+                    aul_index = b
+                    break
+            if aul_index >= 0:
+                var aul: Dictionary = buildings[aul_index]
+                var aul_distance := Vector2(unit["pos"]).distance_to(Vector2(aul["pos"]))
+                if aul_distance > 54.0:
+                    unit["pos"] = Vector2(unit["pos"]).move_toward(Vector2(aul["pos"]), float(unit["speed"]) * delta)
+                elif float(unit["cooldown"]) <= 0.0:
+                    aul["hp"] = maxf(0.0, float(aul["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
+                    buildings[aul_index] = aul
+                    unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
             unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
@@ -1114,9 +1129,9 @@ func _check_end() -> void:
     for building in buildings:
         if str(building["kind"]) == "aul" and not bool(building["enemy"]) and float(building["hp"]) <= 0.0:
             player_aul_alive = false
-    if not player_alive or not player_aul_alive:
+    if not player_aul_alive:
         game_over = true
-        _set_status("Поражение! Аил разрушен или твои войска разбиты.")
+        _set_status("Поражение! Аил разрушен.")
     elif not enemy_alive:
         var palace_destroyed := true
         for building in buildings:
@@ -1155,10 +1170,6 @@ func _draw() -> void:
         Vector2(camera_zoom, camera_zoom)
     )
     draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#c5ad78"))
-    draw_rect(Rect2(Vector2(180, 300), Vector2(520, 700)), Color("#8b9b55"))
-    draw_rect(Rect2(Vector2(950, 200), Vector2(320, 1100)), Color("#7f9eae"))
-    draw_rect(Rect2(Vector2(1300, 250), Vector2(650, 900)), Color("#b9a16c"))
-    draw_rect(Rect2(Vector2(960, 680), Vector2(300, 90)), Color("#d2c28b"))
 
     # Terrain bands and the river corridor with a single ford.
     draw_rect(Rect2(Vector2(0, 1800), Vector2(1850, 2296)), Color("#91a45d"))
