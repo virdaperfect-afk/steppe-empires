@@ -223,6 +223,11 @@ func _make_hud() -> void:
         formation_button.custom_minimum_size = Vector2(145, 48)
         formation_button.pressed.connect(_set_formation.bind(item[1]))
         formation_row.add_child(formation_button)
+    var menu_button := Button.new()
+    menu_button.text = "Меню"
+    menu_button.custom_minimum_size = Vector2(85, 48)
+    menu_button.pressed.connect(_action.bind("menu"))
+    formation_row.add_child(menu_button)
 
 
 func _set_formation(formation: String) -> void:
@@ -502,6 +507,9 @@ func _update_construction(delta: float) -> void:
 func _action(action: String) -> void:
     if action == "restart":
         get_tree().reload_current_scene()
+        return
+    if action == "menu":
+        get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
         return
     if action == "select_all":
         selected.clear()
