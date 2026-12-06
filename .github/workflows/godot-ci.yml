@@ -13,6 +13,7 @@ on:
       - "phase3/**"
       - "ai/**"
       - "automation/**"
+      - "integration/**"
     paths:
       - "Steppe_Empires_V4/**"
       - ".github/workflows/godot-ci.yml"
