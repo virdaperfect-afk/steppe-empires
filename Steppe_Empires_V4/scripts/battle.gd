@@ -261,7 +261,7 @@ func _make_hud() -> void:
     column.add_child(resource_label)
 
     status_label = Label.new()
-    status_label.text = "Выбери отряд. Затем укажи точку назначения."
+    status_label.text = "ЛКМ — выбор · рамка · ПКМ — приказ · A атака-марш · G сбор · H рабочие · Esc сброс"
     status_label.add_theme_font_size_override("font_size", 14)
     column.add_child(status_label)
 
@@ -316,6 +316,7 @@ func _make_hud() -> void:
         ["Атака-марш", "attack_move"],
         ["Собирать", "gather"],
         ["Армия", "select_all"],
+        ["Рабочие", "select_workers"],
         ["Стоп", "stop"],
         ["Заново", "restart"]
     ]
@@ -1297,6 +1298,20 @@ func _update_construction(delta: float) -> void:
         buildings[i] = building
 
 
+func _order_mode_label() -> String:
+    match pending_order:
+        "attack_move":
+            return "АТАКА-МАРШ"
+        "gather":
+            return "СБОР"
+        "build":
+            return "СТРОЙКА"
+        "repair":
+            return "РЕМОНТ"
+        _:
+            return "ДВИЖЕНИЕ"
+
+
 func _action(action: String) -> void:
     if action == "restart":
         get_tree().reload_current_scene()
@@ -1309,12 +1324,21 @@ func _action(action: String) -> void:
         for i in range(units.size()):
             if not bool(units[i]["enemy"]) and not bool(units[i].get("neutral", false)) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
                 selected.append(i)
-        _set_status("Выбрана армия: %d боевых отрядов." % selected.size())
+        _set_status("Выбрана армия: %d боевых отрядов. ПКМ — приказ, A — атака-марш." % selected.size())
+        _refresh_hud()
+        queue_redraw()
+        return
+    if action == "select_workers":
+        selected.clear()
+        for i in range(units.size()):
+            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) == "peasant":
+                selected.append(i)
+        _set_status("Выбраны крестьяне: %d. Режим сбора: кнопка «Собирать» или ПКМ по ресурсу." % selected.size())
         _refresh_hud()
         queue_redraw()
         return
     if selected.is_empty():
-        _set_status("Сначала выбери один или несколько своих отрядов.")
+        _set_status("Сначала выбери отряды: ЛКМ / рамка / «Армия». Затем ПКМ — приказ.")
         return
     if action == "stop":
         for index in selected:
@@ -1324,24 +1348,43 @@ func _action(action: String) -> void:
                 units[index]["combat_target_index"] = -1
                 units[index]["target_scan_ready"] = false
                 units[index]["target_scan_timer"] = 0.0
+                units[index].erase("target_building_id")
+                units[index].erase("gather_node")
         pending_order = "move"
-        _set_status("Отряды остановлены.")
+        _set_status("Стоп. Режим: ДВИЖЕНИЕ. ПКМ — идти в точку.")
     else:
         pending_order = action
         if action == "attack_move":
-            _set_status("Режим атаки-марша: нажми на точку карты.")
+            _set_status("Режим АТАКА-МАРШ: ЛКМ/ПКМ по карте — идти и атаковать врагов по пути. Esc — сброс.")
         elif action == "gather":
-            _set_status("Выбери крестьянина, затем нажми на месторождение.")
+            _set_status("Режим СБОР: укажи месторождение (еда/дерево/золото). Нужны крестьяне.")
         else:
-            _set_status("Режим движения: нажми на точку карты.")
+            _set_status("Режим ДВИЖЕНИЕ: ПКМ — идти. Двойной ПКМ или A — атака-марш.")
     _refresh_hud()
     queue_redraw()
 
 
+func _nearest_enemy_unit(world_position: Vector2, radius: float = 56.0) -> int:
+    var best := -1
+    var best_d := radius
+    for i in range(units.size()):
+        if not bool(units[i].get("enemy", false)) or bool(units[i].get("neutral", false)):
+            continue
+        if float(units[i].get("hp", 0.0)) <= 0.0:
+            continue
+        var d: float = Vector2(units[i]["pos"]).distance_to(world_position)
+        if d < best_d:
+            best_d = d
+            best = i
+    return best
+
+
 func _issue_order_at(world_position: Vector2) -> void:
     if selected.is_empty():
+        _set_status("Нет выбранных отрядов. ЛКМ — выбрать, «Армия» — все бойцы.")
         return
     var destination := _world_clamp(world_position)
+    # Smart context: enemy building → siege, enemy unit → focus, resource → gather for peasants.
     var clicked_building := _building_at(destination, 90.0)
     if clicked_building >= 0 and bool(buildings[clicked_building]["enemy"]) and float(buildings[clicked_building]["hp"]) > 0.0:
         var target_id := int(buildings[clicked_building]["id"])
@@ -1354,44 +1397,77 @@ func _issue_order_at(world_position: Vector2) -> void:
             units[index]["combat_target_index"] = -1
             units[index]["target_scan_ready"] = false
             units[index]["target_scan_timer"] = 0.0
+            units[index]["target"] = buildings[clicked_building]["pos"]
             attackers += 1
         if attackers > 0:
-            _set_status("Приказ: атаковать " + str(buildings[clicked_building]["name"]))
+            _set_status("Приказ: атаковать «%s» (%d отр.)." % [str(buildings[clicked_building].get("name", "здание")), attackers])
         else:
-            _set_status("Здание атакуют только боевые отряды.")
+            _set_status("Здание атакуют только боевые отряды (не крестьяне).")
         _refresh_hud()
         queue_redraw()
         return
+
+    var enemy_index := _nearest_enemy_unit(destination, 64.0)
+    if enemy_index >= 0 and pending_order in ["move", "attack_move"]:
+        var focus := 0
+        for index in selected:
+            if index < 0 or index >= units.size() or bool(units[index]["enemy"]) or str(units[index]["kind"]) == "peasant":
+                continue
+            if bool(units[index].get("morale_fleeing", false)):
+                continue
+            units[index]["order"] = "attack_move"
+            units[index]["combat_target_index"] = enemy_index
+            units[index]["target_scan_ready"] = true
+            units[index]["target_scan_timer"] = 0.0
+            units[index]["target"] = units[enemy_index]["pos"]
+            units[index].erase("target_building_id")
+            focus += 1
+        if focus > 0:
+            _set_status("Приказ: атаковать %s (%d отр.)." % [str(units[enemy_index].get("unit_name", "враг")), focus])
+            _refresh_hud()
+            queue_redraw()
+            return
+
     if pending_order == "build":
         _place_building(destination)
         return
+    if pending_order == "gather" or _selection_is_mostly_peasants():
+        var node_index := _nearest_resource_node(destination, 120.0)
+        if node_index >= 0 and (pending_order == "gather" or _selection_is_mostly_peasants()):
+            var assigned := 0
+            for index in selected:
+                if index < 0 or index >= units.size():
+                    continue
+                if units[index]["enemy"] or units[index]["kind"] != "peasant":
+                    continue
+                units[index]["order"] = "gather"
+                units[index]["combat_target_index"] = -1
+                units[index]["target_scan_ready"] = false
+                units[index]["target_scan_timer"] = 0.0
+                units[index]["gather_node"] = node_index
+                units[index]["gather_timer"] = 0.0
+                units[index]["target"] = resource_nodes[node_index]["pos"]
+                assigned += 1
+            if assigned > 0:
+                _set_status("Добыча: %s (%d крест.)." % [_resource_name(str(resource_nodes[node_index]["type"])), assigned])
+                if pending_order == "gather":
+                    pass  # keep gather mode for repeated clicks
+                _refresh_hud()
+                queue_redraw()
+                return
+            if pending_order == "gather":
+                _set_status("Ресурсы добывают только крестьяне. Выбери крестьян или нажми «Рабочие».")
+                return
+
     if pending_order == "gather":
-        var node_index := _nearest_resource_node(destination, 100.0)
-        if node_index < 0:
-            _set_status("Рядом нет месторождения. Выбери участок с едой, деревом или золотом.")
-            return
-        var assigned := 0
-        for index in selected:
-            if index < 0 or index >= units.size():
-                continue
-            if units[index]["enemy"] or units[index]["kind"] != "peasant":
-                continue
-            units[index]["order"] = "gather"
-            units[index]["combat_target_index"] = -1
-            units[index]["target_scan_ready"] = false
-            units[index]["target_scan_timer"] = 0.0
-            units[index]["gather_node"] = node_index
-            units[index]["gather_timer"] = 0.0
-            units[index]["target"] = resource_nodes[node_index]["pos"]
-            assigned += 1
-        if assigned == 0:
-            _set_status("Ресурсы добывают только крестьяне. Выбери крестьян.")
-        else:
-            _set_status("Крестьяне отправлены добывать: " + _resource_name(str(resource_nodes[node_index]["type"])))
-        _refresh_hud()
-        queue_redraw()
+        _set_status("Рядом нет месторождения. Укажи еду, дерево или золото на карте.")
         return
+
+    var order_name := pending_order
+    if order_name not in ["move", "attack_move"]:
+        order_name = "move"
     var count := selected.size()
+    var issued := 0
     for slot in range(count):
         var index := selected[slot]
         if index < 0 or index >= units.size() or bool(units[index].get("morale_fleeing", false)):
@@ -1404,13 +1480,26 @@ func _issue_order_at(world_position: Vector2) -> void:
             unit_formation = "line"
         var offset := _formation_offset(slot, count, 42.0, unit_formation)
         units[index]["target"] = _world_clamp(destination + offset)
-        units[index]["order"] = pending_order
+        units[index]["order"] = order_name
         units[index]["combat_target_index"] = -1
         units[index]["target_scan_ready"] = false
         units[index]["target_scan_timer"] = 0.0
-    _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
+        units[index].erase("target_building_id")
+        issued += 1
+    var mode := "атака-марш" if order_name == "attack_move" else "движение"
+    _set_status("Приказ «%s» (%d отр.) · режим: %s" % [mode, issued, _order_mode_label()])
     _refresh_hud()
     queue_redraw()
+
+
+func _selection_is_mostly_peasants() -> bool:
+    if selected.is_empty():
+        return false
+    var peasants := 0
+    for index in selected:
+        if index >= 0 and index < units.size() and str(units[index].get("kind", "")) == "peasant":
+            peasants += 1
+    return peasants * 2 >= selected.size()
 
 
 func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: String = "") -> Vector2:
@@ -1447,7 +1536,7 @@ func _friendly_unit_near(position: Vector2, radius: float) -> bool:
 
 func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> void:
     var nearest := -1
-    var nearest_distance := 46.0
+    var nearest_distance := 52.0
     for i in range(units.size()):
         if units[i]["enemy"] or bool(units[i].get("neutral", false)) or units[i]["hp"] <= 0:
             continue
@@ -1461,11 +1550,18 @@ func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> voi
             selected.clear()
         if not selected.has(nearest):
             selected.append(nearest)
-        _set_status("Выбран: " + str(units[nearest]["unit_name"]) + ". Выбери приказ.")
+        _set_status("Выбран: %s · HP %d/%d · ПКМ — приказ · режим: %s" % [
+            str(units[nearest].get("unit_name", units[nearest]["kind"])),
+            int(units[nearest]["hp"]), int(units[nearest]["max_hp"]), _order_mode_label()
+        ])
         _refresh_hud()
         queue_redraw()
-    elif not selected.is_empty():
+        return
+    # Empty ground: issue pending order if we have a selection (classic LMB order after mode button).
+    if not selected.is_empty():
         _issue_order_at(world_position)
+    else:
+        _set_status("ЛКМ — выбор отряда / рамка. «Армия» — бойцы, «Рабочие» — крестьяне. ПКМ — приказ.")
 
 
 func _select_rectangle(start: Vector2, finish: Vector2, add_to_selection: bool = false) -> void:
@@ -1605,19 +1701,35 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.keycode >= KEY_1 and event.keycode <= KEY_9:
             _handle_control_group_key(event.keycode, event.ctrl_pressed)
             return
-        var step := 60.0 / camera_zoom
-        if event.keycode == KEY_W:
-            camera_pos.y -= step
-        elif event.keycode == KEY_S:
-            camera_pos.y += step
-        elif event.keycode == KEY_A:
-            camera_pos.x -= step
-        elif event.keycode == KEY_D:
-            camera_pos.x += step
-        elif event.keycode == KEY_ESCAPE:
-            selected.clear()
-            _set_status("Выбор снят.")
+        # Order hotkeys (not held camera — camera uses is_key_pressed in process).
+        if event.keycode == KEY_A and not event.ctrl_pressed:
+            if selected.is_empty():
+                _set_status("A: сначала выбери отряды, затем укажи точку атаки-марша.")
+            else:
+                pending_order = "attack_move"
+                _set_status("Горячая клавиша A: режим АТАКА-МАРШ. Укажи точку на карте.")
             _refresh_hud()
+            return
+        if event.keycode == KEY_G:
+            pending_order = "gather"
+            _action("gather")
+            return
+        if event.keycode == KEY_H:
+            _action("select_workers")
+            return
+        if event.keycode == KEY_SPACE or event.keycode == KEY_F:
+            _action("stop")
+            return
+        if event.keycode == KEY_ESCAPE:
+            if pending_order != "move":
+                pending_order = "move"
+                _set_status("Режим сброшен → ДВИЖЕНИЕ.")
+            else:
+                selected.clear()
+                _set_status("Выбор снят.")
+            _refresh_hud()
+            queue_redraw()
+            return
         _clamp_camera()
         queue_redraw()
 
