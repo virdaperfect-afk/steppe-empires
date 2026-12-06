@@ -415,6 +415,8 @@ jobs:
           grep -q "CAMPAIGN DIRECTOR TESTS PASSED" logs/campaign-director-test.log
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/building_assets_test.gd 2>&1 | tee logs/building-assets-test.log
           grep -q "BUILDING ASSET TESTS PASSED" logs/building-assets-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/save_load_test.gd 2>&1 | tee logs/save-load-test.log
+          grep -q "SAVE/LOAD TESTS PASSED" logs/save-load-test.log
 
       - name: Run 3D RTS world smoke test
         shell: bash
