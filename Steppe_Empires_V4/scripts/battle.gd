@@ -1566,7 +1566,14 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
         var candidate: Dictionary = units[i]
         if not bool(candidate["enemy"]) or str(candidate["kind"]) != "peasant" or float(candidate["hp"]) <= 0.0:
             continue
-        if str(candidate["order"]) == "build" or int(candidate.get("build_id", -1)) >= 0:
+        var assigned_to_active_building := false
+        var assigned_build_id := int(candidate.get("build_id", -1))
+        if assigned_build_id >= 0:
+            for building in buildings:
+                if int(building["id"]) == assigned_build_id and not bool(building["completed"]) and float(building["hp"]) > 0.0:
+                    assigned_to_active_building = true
+                    break
+        if assigned_to_active_building:
             continue
         var gather_index := int(candidate.get("gather_node", -1))
         var gathering_food := str(candidate["order"]) == "gather" and gather_index >= 0 and gather_index < resource_nodes.size() and str(resource_nodes[gather_index]["type"]) == "food"
@@ -1574,14 +1581,21 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
             continue
         builder_index = i
         break
-    # Fallback: if every available worker gathers food, temporarily reassign
-    # one rather than leaving the stable permanently unbuildable.
+    # Fallback: if every eligible worker gathers food, temporarily reassign
+    # one. Stale "build" orders without a live construction site are reusable.
     if builder_index < 0:
         for i in range(units.size()):
             var candidate: Dictionary = units[i]
             if not bool(candidate["enemy"]) or str(candidate["kind"]) != "peasant" or float(candidate["hp"]) <= 0.0:
                 continue
-            if str(candidate["order"]) == "build" or int(candidate.get("build_id", -1)) >= 0:
+            var assigned_to_active_building := false
+            var assigned_build_id := int(candidate.get("build_id", -1))
+            if assigned_build_id >= 0:
+                for building in buildings:
+                    if int(building["id"]) == assigned_build_id and not bool(building["completed"]) and float(building["hp"]) > 0.0:
+                        assigned_to_active_building = true
+                        break
+            if assigned_to_active_building:
                 continue
             builder_index = i
             break
