@@ -12,6 +12,7 @@ func _run_tests() -> void:
     _test_tribe_destruction_penalty()
     _test_seasons_and_movement()
     _test_court_feast()
+    _test_court_penalties()
     _test_religion_and_blessing()
     if failed:
         quit(1)
@@ -71,5 +72,15 @@ func _test_religion_and_blessing() -> void:
     var tick: Dictionary = WorldRules.religion_tick({"islam":60.0,"sufism":60.0,"steppe":60.0,"respect_bonus":0.0},0.0,2.0)
     _expect(float(tick["religion"]["settled_loyalty_bonus"]) == 0.01 and is_equal_approx(float(tick["respect"]),0.1), "Religion thresholds must provide city loyalty and passive respect bonuses.")
     _expect(is_equal_approx(float(tick["religion"]["cavalry_speed_bonus"]),0.05) and is_equal_approx(float(tick["religion"]["settled_loyalty_penalty"]),0.005), "Steppe belief threshold must trade settled loyalty for cavalry speed.")
+    var capped: Dictionary = WorldRules.religion_tick({"sufism":60.0,"respect_bonus":9.99},0.0,10.0)
+    _expect(is_equal_approx(float(capped["religion"]["respect_bonus"]),10.0) and is_equal_approx(float(capped["respect"]),0.01), "Sufi passive respect must stop at a total +10 bonus.")
     var blessing: Dictionary = WorldRules.blessing({"gold":50},95.0)
     _expect(bool(blessing["accepted"]) and int(blessing["resources"]["gold"]) == 0 and is_equal_approx(float(blessing["morale"]),100.0), "A blessing must cost 50 gold and add 10 morale up to 100.")
+
+
+func _test_court_penalties() -> void:
+    var weak_court := {"military":14,"merchants":14,"nomad_nobility":14,"bureaucrats":14}
+    _expect(is_equal_approx(WorldRules.court_recruitment_multiplier(weak_court),0.9), "Military influence below 15 must slow recruitment by 10%.")
+    _expect(is_equal_approx(WorldRules.court_gold_multiplier(weak_court),0.9), "Merchant influence below 15 must reduce gold income by 10%.")
+    _expect(is_equal_approx(WorldRules.court_cavalry_multiplier(weak_court),0.95), "Nomad nobility below 15 must slow cavalry by 5%.")
+    _expect(is_equal_approx(WorldRules.court_building_cost_multiplier(weak_court),1.1), "Bureaucrat influence below 15 must raise building costs by 10%.")
