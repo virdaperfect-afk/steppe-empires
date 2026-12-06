@@ -15,6 +15,8 @@ const ExperienceRules = preload("res://scripts/experience.gd")
 const InternalEvents = preload("res://scripts/internal_events.gd")
 const FatigueRules = preload("res://scripts/fatigue.gd")
 const CoalitionRules = preload("res://scripts/coalitions.gd")
+const HorsesRules = preload("res://scripts/horses.gd")
+const FogRules = preload("res://scripts/fog_of_war.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -79,7 +81,8 @@ var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
-var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50}
+var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50, "horses": 8}
+var pasture_timer := 0.0
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -960,6 +963,29 @@ func _set_status(message: String) -> void:
         event_log_label.text = "\n".join(event_log)
 
 
+
+func _can_train_unit(kind: String) -> bool:
+    if HorsesRules.is_cavalry_kind(kind) and not HorsesRules.can_recruit_cavalry(kind, int(resources.get("horses", 0))):
+        _set_status("Нужна лошадь для конницы.")
+        return false
+    return true
+
+
+func _spend_unit_horses(kind: String) -> bool:
+    var result: Dictionary = HorsesRules.spend_on_recruit(kind, int(resources.get("horses", 0)))
+    if not bool(result.get("accepted", false)):
+        return false
+    resources["horses"] = int(result["horses"])
+    return true
+
+
+func _update_pastures(delta: float) -> void:
+    var has_pasture := true  # steppe start region counts as pasture for Phase 1 map
+    var tick: Dictionary = HorsesRules.pasture_tick(pasture_timer, delta, has_pasture)
+    pasture_timer = float(tick["timer"])
+    if int(tick["produced"]) > 0:
+        resources["horses"] = int(resources.get("horses", 0)) + int(tick["produced"])
+
 func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
     if not defs.has(kind):
         push_warning("Неизвестный тип юнита: " + kind)
@@ -1032,6 +1058,8 @@ func _hire(kind: String) -> void:
     if kind == "ram" and not _has_building("barracks"):
         _set_status("Для осадного тарана сначала построй казарму.")
         return
+    if not _can_train_unit(kind):
+        return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
         return
@@ -1039,6 +1067,12 @@ func _hire(kind: String) -> void:
     resources["food"] -= cost[0]
     resources["wood"] -= cost[1]
     resources["gold"] -= cost[2]
+    if not _spend_unit_horses(kind):
+        resources["food"] += cost[0]
+        resources["wood"] += cost[1]
+        resources["gold"] += cost[2]
+        _set_status("Нужна лошадь для конницы.")
+        return
     var training_time := float(data.get("train_time", 8.0))
     recruitment_queue.append({"kind": kind, "remaining": training_time})
     _set_status("Начато обучение: %s (%d сек.)" % [str(data.get("name", kind)), int(training_time)])
@@ -1864,6 +1898,7 @@ func _process(delta: float) -> void:
     _update_internal_events(delta)
     _update_coalition_ai(delta)
     _update_fatigue(delta)
+    _update_pastures(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
