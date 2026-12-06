@@ -30,6 +30,7 @@ var city_loyalty_timer := 0.0
 var city_rebellion_timer := 0.0
 var city_suppression_timer := 0.0
 var city_surrender_available := false
+var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_fear := 0.0
 var player_respect := 0.0
@@ -75,6 +76,7 @@ var city_label: Label
 var surrender_button: Button
 var governor_option: OptionButton
 var governor_button: Button
+var plunder_button: Button
 
 
 func _ready() -> void:
@@ -99,7 +101,7 @@ func _ready() -> void:
         {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
     ]
     _create_initial_buildings()
-    city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0}
+    city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
     _make_hud()
 
     _spawn("jigit", Vector2(650, 3000), false)
@@ -273,6 +275,12 @@ func _make_hud() -> void:
     governor_button.custom_minimum_size = Vector2(110, 48)
     governor_button.pressed.connect(_assign_selected_governor)
     hud.add_child(governor_button)
+    plunder_button = Button.new()
+    plunder_button.text = "Разграбить город"
+    plunder_button.position = Vector2(10, 414)
+    plunder_button.custom_minimum_size = Vector2(250, 48)
+    plunder_button.pressed.connect(_plunder_city)
+    hud.add_child(plunder_button)
 
     selected_label = Label.new()
     selected_label.position = Vector2(10, 278)
@@ -347,15 +355,17 @@ func _refresh_hud() -> void:
         governor_option.disabled = not bool(city_state.get("captured", false))
     if is_instance_valid(governor_button):
         governor_button.disabled = not bool(city_state.get("captured", false))
+    if is_instance_valid(plunder_button):
+        plunder_button.disabled = not bool(city_state.get("plunder_allowed", false)) or bool(city_state.get("plundered", false))
     if is_instance_valid(resource_label):
         var training_status := ""
         if not recruitment_queue.is_empty():
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Выбрано %d%s" % [
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
             resources["food"], resources["wood"], resources["gold"],
-            population, population_limit, selected.size(), training_status
+            population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
 
 
@@ -1238,6 +1248,8 @@ func _accept_honourable_surrender() -> void:
     city_state["captured"] = true
     city_state["owner_enemy"] = false
     city_surrender_available = false
+    city_state["plunder_allowed"] = false
+    city_state["honourable_surrender"] = true
     city_state["loyalty"] = int(terms.get("loyalty", 65))
     city_state["governor_type"] = ""
     city_state["governor_fidelity"] = 0.0
@@ -1257,11 +1269,32 @@ func _assign_selected_governor() -> void:
     _refresh_hud()
 
 
+func _plunder_city() -> void:
+    if not bool(city_state.get("captured", false)) or not bool(city_state.get("plunder_allowed", false)) or bool(city_state.get("plundered", false)):
+        _set_status("Грабёж невозможен после почётной сдачи или повторно.")
+        return
+    var terms := CityRules.surrender_terms(city_state, false, true)
+    city_state["loyalty"] = int(terms.get("loyalty", 10))
+    city_state["plundered"] = true
+    city_state["plunder_allowed"] = false
+    city_state["cruelty_penalty"] = 0.03
+    city_cruelty_timer = 180.0
+    resources["gold"] = mini(9999, int(resources["gold"]) + int(terms.get("gold_delta", 300)))
+    player_authority += float(terms.get("authority_delta", -25))
+    player_fear += float(terms.get("fear_delta", 10))
+    _set_status("Бухара разграблена: +300 золота, −25 авторитета, +10 страха. Лояльность упала до 10.")
+    _refresh_hud()
+
+
 func _update_city_governance(delta: float) -> void:
     if city_state.is_empty() or not bool(city_state.get("captured", false)):
         return
     city_loyalty_timer += delta
     city_rebellion_timer += delta
+    if city_cruelty_timer > 0.0:
+        city_cruelty_timer = maxf(0.0, city_cruelty_timer - delta)
+        if city_cruelty_timer <= 0.0:
+            city_state["cruelty_penalty"] = 0.0
     city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
     var snapshot: Dictionary = city_state.duplicate(true)
     var center := Vector2(3500.0, 900.0)
@@ -1327,6 +1360,8 @@ func _capture_city_by_conquest() -> void:
     city_state["captured"] = true
     city_state["owner_enemy"] = false
     city_surrender_available = false
+    city_state["plunder_allowed"] = true
+    city_state["honourable_surrender"] = false
     city_state["loyalty"] = 35
     city_state["governor_type"] = ""
     city_state["cruelty_penalty"] = 0.0
