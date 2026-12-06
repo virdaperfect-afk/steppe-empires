@@ -1650,6 +1650,7 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
     units[builder_index]["order"] = "build"
     units[builder_index]["target"] = build_position
     units[builder_index]["build_id"] = building_id
+    print("STABLE_ASSIGN_DEBUG index=", builder_index, " unit=", units[builder_index])
     _set_status("Бухара строит конюшню: противник расширяет армию.")
 
 
