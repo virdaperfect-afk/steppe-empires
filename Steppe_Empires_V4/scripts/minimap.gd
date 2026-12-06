@@ -17,6 +17,11 @@ func _gui_input(event: InputEvent) -> void:
         local_position = event.position
     if not clicked:
         return
+    _center_camera_at(local_position)
+    accept_event()
+
+
+func _center_camera_at(local_position: Vector2) -> void:
     var world := get_parent().get_parent()
     if world == null or size.x <= 0.0 or size.y <= 0.0:
         return
@@ -27,7 +32,6 @@ func _gui_input(event: InputEvent) -> void:
     world.set("camera_pos", target)
     world.call("_clamp_camera")
     world.queue_redraw()
-    accept_event()
 
 
 func _draw() -> void:
