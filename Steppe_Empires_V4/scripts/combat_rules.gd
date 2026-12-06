@@ -76,8 +76,8 @@ static func charge_damage_multiplier(charge_meter: float, is_cav: bool) -> float
 static func consume_charge_on_hit(charge_meter: float, is_cav: bool) -> float:
 	if not is_cav:
 		return 0.0
-	# After a charged hit the meter drops hard so the bonus is not permanent.
-	return maxf(0.0, charge_meter * 0.15)
+	# A successful charged hit consumes the accumulated momentum completely.
+	return 0.0
 
 
 static func has_flanking_ally(attacker_pos: Vector2, target_pos: Vector2, ally_positions: Array, max_distance: float = 90.0) -> bool:
