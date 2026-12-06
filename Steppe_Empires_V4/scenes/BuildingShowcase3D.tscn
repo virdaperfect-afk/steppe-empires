@@ -1,0 +1,68 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/nomad_yurt.glb" id="1_yurt"]
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/bukhara_palace.glb" id="2_palace"]
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/steppe_barracks.glb" id="3_barracks"]
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/steppe_stable.glb" id="4_stable"]
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/silk_road_market.glb" id="5_market"]
+[ext_resource type="PackedScene" path="res://assets/3d/buildings/fortress_watchtower.glb" id="6_tower"]
+
+[sub_resource type="Environment" id="Environment_showcase"]
+background_mode = 1
+background_color = Color(0.055, 0.075, 0.07, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.72, 0.76, 0.7, 1)
+ambient_light_energy = 0.8
+tonemap_mode = 2
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(30, 20)
+
+[sub_resource type="StandardMaterial3D" id="Material_ground"]
+albedo_color = Color(0.19, 0.22, 0.17, 1)
+roughness = 0.96
+
+[node name="BuildingShowcase3D" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_showcase")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, -32, 0)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(13, 12, 18)
+rotation_degrees = Vector3(-27, 35, 0)
+current = true
+fov = 52.0
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.08, 0)
+mesh = SubResource("PlaneMesh_ground")
+surface_material_override/0 = SubResource("Material_ground")
+
+[node name="Yurt" parent="." instance=ExtResource("1_yurt")]
+position = Vector3(-6, 0, -3.2)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="BukharaPalace" parent="." instance=ExtResource("2_palace")]
+position = Vector3(0, 0, -3.2)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="Barracks" parent="." instance=ExtResource("3_barracks")]
+position = Vector3(6, 0, -3.2)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="Stable" parent="." instance=ExtResource("4_stable")]
+position = Vector3(-6, 0, 3.2)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="Market" parent="." instance=ExtResource("5_market")]
+position = Vector3(0, 0, 3.2)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="Watchtower" parent="." instance=ExtResource("6_tower")]
+position = Vector3(6, 0, 3.2)
+scale = Vector3(0.72, 0.72, 0.72)
