@@ -448,6 +448,60 @@ func _refresh_hud() -> void:
             resources["food"], resources["wood"], resources["gold"],
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
+    _refresh_world_hud()
+
+
+func _add_world_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(82, 48)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.pressed.connect(callback)
+    parent.add_child(button)
+    return button
+
+
+func _selected_tribe_index() -> int:
+    if not is_instance_valid(tribe_option) or tribes.is_empty():
+        return -1
+    return clampi(tribe_option.get_selected_id(), 0, tribes.size() - 1)
+
+
+func _refresh_world_hud() -> void:
+    if not is_instance_valid(world_info_label):
+        return
+    world_info_label.text = "%s · Год %d | Двор: военные %d · купцы %d · духовенство %d · знать %d · чиновники %d | Вера: ислам %.0f · суфизм %.0f · степь %.0f" % [
+        str(season_state.get("name", "Зима")), int(season_state.get("year", 1)),
+        int(court_state.get("military", 50)), int(court_state.get("merchants", 50)),
+        int(court_state.get("clergy", 50)), int(court_state.get("nomad_nobility", 50)),
+        int(court_state.get("bureaucrats", 50)), float(religion_state.get("islam", 0.0)),
+        float(religion_state.get("sufism", 0.0)), float(religion_state.get("steppe", 0.0))
+    ]
+    var tribe_index := _selected_tribe_index()
+    if tribe_index < 0:
+        tribe_info_label.text = "Независимые племена не найдены."
+        return
+    var tribe: Dictionary = tribes[tribe_index]
+    var quest_names := {"deliver_food": "Привезти 200 еды", "hold_pasture": "Удержать пастбище 90 секунд"}
+    var status := "присоединено" if bool(tribe.get("joined", false)) else ("вассал" if bool(tribe.get("vassal", false)) else ("союзник" if bool(tribe.get("alliance", false)) else "независимое"))
+    var quest_status := "выполнен" if bool(tribe.get("quest_completed", false)) else str(quest_names.get(str(tribe.get("quest", "")), "нет задания"))
+    if str(tribe.get("quest", "")) == "hold_pasture" and not bool(tribe.get("quest_completed", false)):
+        quest_status += " · %.0f/90с" % float(tribe.get("quest_hold_progress", 0.0))
+    tribe_info_label.text = "%s · вождь %s · отношение %d · %d всадников · %s · Задание: %s" % [
+        str(tribe.get("name", "Племя")), str(tribe.get("leader", "Вождь")),
+        int(tribe.get("relation", 0)), int(tribe.get("riders", 0)), status, quest_status
+    ]
+    tribe_gift_button.disabled = bool(tribe.get("joined", false)) or int(resources.get("gold", 0)) < 100
+    tribe_alliance_button.disabled = not WorldRules.can_alliance(tribe) or bool(tribe.get("alliance", false))
+    tribe_vassal_button.disabled = not WorldRules.can_vassalize(tribe) or bool(tribe.get("vassal", false))
+    tribe_annex_button.disabled = not WorldRules.can_annex(tribe, player_authority, tribe_peace_seconds)
+    tribe_quest_button.disabled = str(tribe.get("quest", "")) != "deliver_food" or bool(tribe.get("quest_completed", false)) or int(resources.get("food", 0)) < 200
+    court_feast_button.disabled = int(resources.get("food", 0)) < 200 or int(resources.get("gold", 0)) < 100
+    religion_bless_button.disabled = int(resources.get("gold", 0)) < 50
+
+
+func _on_tribe_selected(_index: int) -> void:
+    _refresh_world_hud()
 
 
 func _set_status(message: String) -> void:
