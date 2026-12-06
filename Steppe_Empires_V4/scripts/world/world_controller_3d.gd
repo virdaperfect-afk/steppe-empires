@@ -35,6 +35,7 @@ var drag_select_mode := false
 var selection_rect: ColorRect
 var touch_points: Dictionary = {}
 var last_pinch_distance := 0.0
+var multi_touch_gesture := false
 var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
@@ -432,30 +433,63 @@ func _unhandled_input(event: InputEvent) -> void:
             camera.size = minf(82.0, camera.size + 4.0)
     elif event is InputEventScreenTouch:
         if event.pressed:
-            pointer_down = true
-            pointer_moved = false
-            pointer_start = event.position
-            pointer_current = event.position
+            var first_touch := touch_points.is_empty()
             touch_points[event.index] = event.position
-            drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
-        elif pointer_down:
-            if touch_points.has(event.index):
-                touch_points.erase(event.index)
-            if pointer_moved and drag_select_mode:
-                _select_units_in_screen_rect(pointer_start, event.position)
-            elif not pointer_moved:
-                _handle_tap(event.position)
-            pointer_down = false
-            selection_rect.visible = false
-            last_pinch_distance = 0.0
+            if first_touch:
+                pointer_down = true
+                pointer_moved = false
+                pointer_start = event.position
+                pointer_current = event.position
+                drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
+            else:
+                # A second finger changes the gesture into camera zoom. It must
+                # never fall through to unit selection or a movement order.
+                multi_touch_gesture = true
+                pointer_moved = true
+                pointer_down = false
+                selection_rect.visible = false
+                if touch_points.size() >= 2:
+                    var points: Array = touch_points.values()
+                    last_pinch_distance = points[0].distance_to(points[1])
+        elif touch_points.has(event.index):
+            touch_points.erase(event.index)
+            if multi_touch_gesture:
+                pointer_down = false
+                selection_rect.visible = false
+                last_pinch_distance = 0.0
+                if touch_points.is_empty():
+                    _reset_touch_gesture()
+            elif pointer_down:
+                if pointer_moved and drag_select_mode:
+                    _select_units_in_screen_rect(pointer_start, event.position)
+                elif not pointer_moved:
+                    _handle_tap(event.position)
+                pointer_down = false
+                selection_rect.visible = false
+                last_pinch_distance = 0.0
     elif event is InputEventMouseMotion and pointer_down:
         _update_pointer_drag(event.position, event.relative)
-    elif event is InputEventScreenDrag:
+    elif event is InputEventScreenDrag and touch_points.has(event.index):
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
+            multi_touch_gesture = true
+            pointer_moved = true
+            pointer_down = false
+            selection_rect.visible = false
             _update_pinch_zoom()
-        elif pointer_down:
+        elif pointer_down and not multi_touch_gesture:
             _update_pointer_drag(event.position, event.relative)
+
+
+func _reset_touch_gesture() -> void:
+    touch_points.clear()
+    pointer_down = false
+    pointer_moved = false
+    drag_select_mode = false
+    multi_touch_gesture = false
+    last_pinch_distance = 0.0
+    if is_instance_valid(selection_rect):
+        selection_rect.visible = false
 
 
 func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
