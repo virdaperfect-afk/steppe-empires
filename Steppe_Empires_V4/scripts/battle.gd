@@ -3281,11 +3281,12 @@ func _is_mountain(position: Vector2) -> bool:
 
 
 func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
-    # Preserve the established 15% friendly cavalry bonus on open steppe;
-    # regional terrain modifiers apply everywhere else.
+    # Combine the cavalry's steppe bonus with the regional road/terrain
+    # modifier instead of replacing the map modifier with a flat multiplier.
+    var terrain_multiplier := WorldMapRules.terrain_speed_at(position)
     if not is_enemy and _is_cavalry(kind) and _is_steppe(position):
-        return 1.15
-    return WorldMapRules.terrain_speed_at(position)
+        terrain_multiplier *= 1.15
+    return terrain_multiplier
 
 
 func _effective_armor(unit: Dictionary) -> float:
