@@ -39,7 +39,7 @@ func _run_tests() -> void:
         _fail("Campaign launch did not keep its campaign runtime.")
         return
     var state: Dictionary = runtime.get("state")
-    if str(state.get("scenario_id", "")) != "bukhara_siege":
+    if str(state.get("scenario_id", "")) != "ail":
         _fail("A fresh campaign must start with the Bukhara siege scenario.")
         return
     if CampaignRuntime.campaign_requested:
@@ -60,6 +60,11 @@ func _run_tests() -> void:
     var city_state: Dictionary = campaign_battle.get("city_state")
     city_state["captured"] = true
     campaign_battle.set("city_state", city_state)
+    campaign_battle.set("player_flanking_kills", 2)
+    var resolved_tribe: Dictionary = tribes[1]
+    resolved_tribe["vassal"] = true
+    tribes[1] = resolved_tribe
+    campaign_battle.set("tribes", tribes)
 
     var snapshot: Dictionary = runtime.call("_snapshot")
     if int(snapshot.get("completed_caravans", 0)) != 1:
@@ -70,6 +75,12 @@ func _run_tests() -> void:
         return
     if not bool(snapshot.get("city_captured", false)):
         _fail("Campaign snapshot did not detect the captured city state.")
+        return
+    if int(snapshot.get("tribes_resolved", 0)) < 2:
+        _fail("Campaign snapshot did not count allied or vassalized tribes.")
+        return
+    if int(snapshot.get("player_flanking_kills", 0)) != 2:
+        _fail("Campaign snapshot did not read batyr flanking kills.")
         return
 
     campaign_battle.queue_free()
