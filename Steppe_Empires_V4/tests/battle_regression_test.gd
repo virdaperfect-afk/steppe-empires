@@ -70,17 +70,6 @@ func _run_tests() -> void:
     if initial_group_selection.is_empty():
         _fail("Control group test could not select the starting player units.")
         return
-    battle.call("_select_rectangle", Vector2(640, 2990), Vector2(660, 3010))
-    battle.call("_select_rectangle", Vector2(700, 3050), Vector2(720, 3070), true)
-    var additive_selection: Array = battle.get("selected")
-    if additive_selection.size() != 2:
-        _fail("Shift-style additive selection did not preserve the first selected unit.")
-        return
-    battle.call("_action", "select_all")
-    if (battle.get("selected") as Array).size() != 2:
-        _fail("Select army button did not select all friendly combat units.")
-        return
-
     var grouped_units: Array = battle.get("units")
     var grouped_ids: Array[int] = []
     for selected_index in initial_group_selection:
@@ -101,6 +90,17 @@ func _run_tests() -> void:
         if int(battle.get("units")[restored_group[i]]["id"]) != grouped_ids[i]:
             _fail("Control group selection did not preserve stable unit identities.")
             return
+
+    battle.call("_select_rectangle", Vector2(640, 2990), Vector2(660, 3010))
+    battle.call("_select_rectangle", Vector2(700, 3050), Vector2(720, 3070), true)
+    var additive_selection: Array = battle.get("selected")
+    if additive_selection.size() != 2:
+        _fail("Shift-style additive selection did not preserve the first selected unit.")
+        return
+    battle.call("_action", "select_all")
+    if (battle.get("selected") as Array).size() != 2:
+        _fail("Select army button did not select all friendly combat units.")
+        return
 
     var worker_units: Array = battle.get("units")
     worker_units[2]["pos"] = Vector2(1000, 1000)
