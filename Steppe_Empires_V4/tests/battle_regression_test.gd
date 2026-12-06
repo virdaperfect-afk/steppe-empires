@@ -803,8 +803,9 @@ func _run_tests() -> void:
     if not stable_building_found or not stable_builder_found:
         _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
         return
+    print("STABLE DEBUG treasury after build: ", battle.get("enemy_resources"), " queue=", battle.get("enemy_recruitment_queue"), " units=", (battle.get("units") as Array).size())
     if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
-        _fail("Bukhara stable construction did not deduct its wood and gold costs.")
+        _fail("Bukhara stable construction did not deduct its wood and gold costs: " + str(battle.get("enemy_resources")))
         return
 
     var stable_buildings: Array = battle.get("buildings")
