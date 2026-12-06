@@ -12,6 +12,7 @@ func _run_tests() -> void:
     _test_loyalty_clamping_and_rates()
     _test_fractional_loyalty_accumulation()
     _test_production_thresholds()
+    _test_production_yield_and_remainders()
     _test_rebellion_thresholds()
     _test_surrender_conditions()
     _test_surrender_outcomes()
@@ -54,6 +55,15 @@ func _test_production_thresholds() -> void:
     _expect(is_equal_approx(Governance.production_multiplier(25), 0.7), "Loyalty 25-39 production multiplier should be 0.7.")
     _expect(is_equal_approx(Governance.production_multiplier(10), 0.5), "Loyalty 10-24 production multiplier should be 0.5.")
     _expect(is_equal_approx(Governance.production_multiplier(9), 0.0), "Loyalty below 10 must halt production.")
+
+
+func _test_production_yield_and_remainders() -> void:
+    var first: Dictionary = Governance.production_yield(0.25, 100.0, 2.0)
+    _expect(int(first["amount"]) == 0 and is_equal_approx(float(first["remainder"]), 0.6), "Fractional city production must be retained between production ticks.")
+    var second: Dictionary = Governance.production_yield(0.25, 100.0, 2.0, float(first["remainder"]))
+    _expect(int(second["amount"]) == 1 and is_equal_approx(float(second["remainder"]), 0.2), "Accumulated city production must eventually grant whole resources without losing fractions.")
+    var low_loyalty: Dictionary = Governance.production_yield(1.0, 9.0, 10.0)
+    _expect(int(low_loyalty["amount"]) == 0, "Production must stop below 10 loyalty.")
 
 
 func _test_rebellion_thresholds() -> void:
