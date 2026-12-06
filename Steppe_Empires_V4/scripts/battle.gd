@@ -1362,7 +1362,9 @@ func _update_city_governance(delta: float) -> void:
             var produced := int(yield_result.get("amount", 0))
             city_production_remainders[resource_type] = float(yield_result.get("remainder", 0.0))
             if produced > 0:
-                resources[resource_type] = mini(9999, int(resources.get(resource_type, 0)) + produced)
+                var production_result: Dictionary = CityRules.apply_production(city_state, resources, str(resource_type), produced)
+                city_state = production_result["city"]
+                resources = production_result["treasury"]
     var snapshot: Dictionary = city_state.duplicate(true)
     var center := Vector2(3500.0, 900.0)
     var garrison := 0.0
