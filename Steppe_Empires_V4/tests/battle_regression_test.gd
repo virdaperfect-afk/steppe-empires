@@ -14,6 +14,11 @@ func _run_tests() -> void:
     root.add_child(battle)
     await process_frame
 
+    var enemy_fame_multiplier := float(battle.call("_opening_fame_damage_multiplier", {"enemy": true}, 0.0))
+    if not is_equal_approx(enemy_fame_multiplier, 1.0):
+        _fail("Enemy units must not receive the player's Fame opening damage bonus.")
+        return
+
     if battle.get("units").size() != 22:
         _fail("Expected 22 starting units: 7 player units, 12 Bukhara defenders, and 3 Bukhara workers.")
         return

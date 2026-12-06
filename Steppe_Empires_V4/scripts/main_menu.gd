@@ -69,8 +69,8 @@ func _build_menu() -> void:
     frame.anchor_bottom = 0.5
     frame.offset_left = -230
     frame.offset_right = 230
-    frame.offset_top = -335
-    frame.offset_bottom = 335
+    frame.offset_top = -370
+    frame.offset_bottom = 370
     frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_panel(frame, PANEL, Color("#9b7945"), 22)
     add_child(frame)
@@ -120,6 +120,12 @@ func _build_menu() -> void:
     campaign.pressed.connect(_open_campaign)
     content.add_child(campaign)
 
+    var world_3d := _make_button("3D ПОЛЕ БОЯ", false)
+    world_3d.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    )
+    content.add_child(world_3d)
+
     var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
     free_play.pressed.connect(func() -> void:
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
@@ -128,7 +134,7 @@ func _build_menu() -> void:
 
     var help_dialog := AcceptDialog.new()
     help_dialog.title = "Как управлять"
-    help_dialog.dialog_text = "ПК: ЛКМ — выбрать отряд или протянуть рамку; Shift — добавить к выбору; ПКМ — приказ, двойной ПКМ — атака-марш; WASD — камера; колесо — масштаб.\n\nAndroid: кнопка «Армия» выбирает боевые отряды; касание — выбрать или отдать приказ; перетаскивание одним пальцем по свободному месту — двигать камеру; щипок двумя пальцами — масштабировать.\n\nСтройка: выбери крестьянина, нажми кнопку здания и укажи свободное место рядом с аилом. Для найма войск нужны казарма или конюшня.\n\nВыбери отряды и нажми «Атака-марш», затем укажи цель. Крестьяне добывают ресурсы через кнопку «Собирать»." 
+    help_dialog.dialog_text = "ПК: ЛКМ — выбор/рамка; ПКМ — умный приказ; A — атака-марш; G — сбор; H — рабочие; Esc — сброс режима/выбора; WASD — камера.\n\nAndroid: кнопка «Армия» выбирает боевые отряды; касание — выбрать или отдать приказ; перетаскивание одним пальцем по свободному месту — двигать камеру; щипок двумя пальцами — масштабировать.\n\nСтройка: выбери крестьянина, нажми кнопку здания и укажи свободное место рядом с аилом. Для найма войск нужны казарма или конюшня.\n\nВыбери отряды и нажми «Атака-марш», затем укажи цель. Крестьяне добывают ресурсы через кнопку «Собирать»." 
     add_child(help_dialog)
 
     var help_button := _make_button("КАК УПРАВЛЯТЬ", false)
@@ -152,7 +158,7 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.9  ✦"
+    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.91 · 3D  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)

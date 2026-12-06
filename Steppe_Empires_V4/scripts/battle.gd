@@ -2187,6 +2187,12 @@ func _effective_unit_speed(unit: Dictionary) -> float:
     return float(unit.get("speed", 0.0)) * multiplier
 
 
+func _opening_fame_damage_multiplier(unit: Dictionary, elapsed: float) -> float:
+    if bool(unit.get("enemy", false)) or not FameRules.feature_enabled(world_features):
+        return 1.0
+    return FameRules.damage_opening_bonus(player_epithet, elapsed)
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
@@ -2413,7 +2419,7 @@ func _process(delta: float) -> void:
                             projectile_damage *= NightRules.archer_accuracy(_is_night_time())
                         if FameRules.feature_enabled(world_features):
                             var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
-                            projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
+                            projectile_damage *= _opening_fame_damage_multiplier(unit, ranged_combat_seconds)
                         projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         projectile_damage *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
                         unit = UnitAnimState.on_deal_attack(unit)
@@ -2433,7 +2439,7 @@ func _process(delta: float) -> void:
                             target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
                             unit["ambush_timer"] = AmbushRules.consume_ambush(true)
                         if FameRules.feature_enabled(world_features):
-                            melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
+                            melee_hit *= _opening_fame_damage_multiplier(unit, combat_seconds)
                         melee_hit *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         melee_hit *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
                         unit["fatigue"] = FatigueRules.on_combat(float(unit.get("fatigue", 0.0)))

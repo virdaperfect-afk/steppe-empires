@@ -16,6 +16,7 @@ var camera: Camera3D
 var navigation_grid: AStarGrid2D
 var camera_focus := Vector3.ZERO
 var units: Array[Node3D] = []
+var structures: Array[Node3D] = []
 var projectiles: Array[Dictionary] = []
 var next_projectile_id := 1
 var selected_units: Array[Node3D] = []
@@ -35,6 +36,7 @@ func _ready() -> void:
     headless_test_mode = DisplayServer.get_name() == "headless"
     _build_world()
     _build_navigation_grid()
+    _build_settlement()
     _build_camera()
     _build_hud()
     _spawn_test_armies()
@@ -85,6 +87,64 @@ func _build_world() -> void:
     add_child(border)
     move_child(border, 0)
     _build_obstacle_visuals()
+
+
+func _build_settlement() -> void:
+    # Logical structures are always present (including headless CI); meshes are
+    # only created when a real renderer is available.
+    var plans: Array[Dictionary] = [
+        {"kind": "aul", "position": Vector3(-42.0, 0.0, -26.0), "size": Vector3(5.0, 2.8, 4.0), "color": Color("#a88a5c")},
+        {"kind": "aul", "position": Vector3(-34.0, 0.0, -26.0), "size": Vector3(5.0, 2.8, 4.0), "color": Color("#a88a5c")},
+        {"kind": "house", "position": Vector3(-42.0, 0.0, -17.0), "size": Vector3(5.0, 3.5, 5.0), "color": Color("#92734f")},
+        {"kind": "house", "position": Vector3(-34.0, 0.0, -17.0), "size": Vector3(5.0, 3.5, 5.0), "color": Color("#92734f")},
+        {"kind": "barracks", "position": Vector3(-43.0, 0.0, 17.0), "size": Vector3(9.0, 4.0, 6.0), "color": Color("#74634b")},
+        {"kind": "stable", "position": Vector3(-30.0, 0.0, 17.0), "size": Vector3(8.0, 3.6, 6.0), "color": Color("#806044")},
+        {"kind": "smithy", "position": Vector3(-43.0, 0.0, 27.0), "size": Vector3(7.0, 3.2, 5.0), "color": Color("#55504a")},
+        {"kind": "market", "position": Vector3(-30.0, 0.0, 27.0), "size": Vector3(8.0, 3.0, 5.0), "color": Color("#a17b48")},
+        {"kind": "palace", "position": Vector3(44.0, 0.0, -26.0), "size": Vector3(12.0, 6.0, 10.0), "color": Color("#c1a16a")},
+        {"kind": "wall", "position": Vector3(35.0, 0.0, -34.0), "size": Vector3(8.0, 3.0, 1.4), "color": Color("#777064")},
+        {"kind": "wall", "position": Vector3(53.0, 0.0, -34.0), "size": Vector3(8.0, 3.0, 1.4), "color": Color("#777064")},
+        {"kind": "watchtower", "position": Vector3(35.0, 0.0, -26.0), "size": Vector3(3.0, 7.0, 3.0), "color": Color("#8b7658")},
+        {"kind": "watchtower", "position": Vector3(53.0, 0.0, -26.0), "size": Vector3(3.0, 7.0, 3.0), "color": Color("#8b7658")}
+    ]
+    for plan in plans:
+        var structure := Node3D.new()
+        structure.name = String(plan["kind"]).capitalize() + "_" + str(structures.size() + 1)
+        structure.set_meta("kind", plan["kind"])
+        structure.position = plan["position"]
+        add_child(structure)
+        structures.append(structure)
+        if not headless_test_mode:
+            _build_structure_visual(structure, plan)
+    # Reserve the palace footprint in navigation without blocking the central
+    # test corridor or the playable starting area.
+    _mark_obstacle_cells(Vector4(38.0, -31.0, 12.0, 10.0))
+
+
+func _build_structure_visual(structure: Node3D, plan: Dictionary) -> void:
+    var footprint: Vector3 = plan["size"]
+    var body := MeshInstance3D.new()
+    var body_mesh := BoxMesh.new()
+    body_mesh.size = footprint
+    body.mesh = body_mesh
+    body.position.y = footprint.y * 0.5
+    var material := StandardMaterial3D.new()
+    material.albedo_color = plan["color"]
+    material.roughness = 0.92
+    body.material_override = material
+    structure.add_child(body)
+    if String(plan["kind"]) in ["aul", "house", "barracks", "stable", "smithy", "market", "palace"]:
+        var roof := MeshInstance3D.new()
+        var roof_mesh := PrismMesh.new()
+        roof_mesh.size = Vector3(footprint.x * 1.12, footprint.y * 0.42, footprint.z * 1.12)
+        roof.mesh = roof_mesh
+        roof.position.y = footprint.y * 1.08
+        var roof_material := StandardMaterial3D.new()
+        roof_material.albedo_color = Color("#594332") if String(plan["kind"]) != "palace" else Color("#8b3f32")
+        roof_material.roughness = 0.88
+        roof.material_override = roof_material
+        structure.add_child(roof)
+
 
 func _build_navigation_grid() -> void:
     navigation_grid = AStarGrid2D.new()
