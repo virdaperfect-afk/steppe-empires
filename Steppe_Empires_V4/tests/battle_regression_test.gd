@@ -295,6 +295,13 @@ func _run_tests() -> void:
         _fail("Cavalry received repeated charge damage without rebuilding momentum.")
         return
 
+    var touch_fixture: Array = battle.get("units")
+    touch_fixture[0]["pos"] = Vector2(650, 3000)
+    touch_fixture[1]["pos"] = Vector2(710, 3060)
+    for worker_index in range(2, 7):
+        touch_fixture[worker_index]["pos"] = Vector2(470 + (worker_index - 2) * 28, 3160)
+    battle.set("units", touch_fixture)
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
