@@ -1573,37 +1573,21 @@ func _enemy_formation_target(kind: String, unit_index: int) -> Vector2:
 
 
 func _choose_enemy_recruit() -> String:
-    var player_cavalry := 0
-    var player_spears := 0
-    var player_archers := 0
     var enemy_spears := 0
     var enemy_archers := 0
-    var enemy_cavalry := 0
     for unit in units:
-        if float(unit["hp"]) <= 0.0:
+        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
             continue
-        var kind := str(unit["kind"])
-        if bool(unit["enemy"]):
-            if kind == "spear":
-                enemy_spears += 1
-            elif kind == "archer":
-                enemy_archers += 1
-            elif _is_cavalry(kind):
-                enemy_cavalry += 1
-        else:
-            if _is_cavalry(kind):
-                player_cavalry += 1
-            elif kind == "spear":
-                player_spears += 1
-            elif kind == "archer":
-                player_archers += 1
+        if str(unit["kind"]) == "spear":
+            enemy_spears += 1
+        elif str(unit["kind"]) == "archer":
+            enemy_archers += 1
 
-    if player_cavalry > enemy_spears:
+    # Bukhara's Phase 1 field army is fixed: eight spearmen and four archers.
+    if enemy_spears < 8:
         return "spear"
-    if player_spears > enemy_archers:
+    if enemy_archers < 4:
         return "archer"
-    if player_archers > enemy_cavalry:
-        return "jigit"
     return "spear"
 
 
