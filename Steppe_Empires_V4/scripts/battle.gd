@@ -27,6 +27,8 @@ var recent_casualties: Array[Dictionary] = []
 var leader_death_events: Array[Dictionary] = []
 var city_state: Dictionary = {}
 var city_loyalty_timer := 0.0
+var city_production_timer := 0.0
+var city_production_remainders := {"food": 0.0, "wood": 0.0, "gold": 0.0}
 var city_rebellion_timer := 0.0
 var city_suppression_timer := 0.0
 var city_surrender_available := false
@@ -1345,6 +1347,22 @@ func _update_city_governance(delta: float) -> void:
         if city_cruelty_timer <= 0.0:
             city_state["cruelty_penalty"] = 0.0
     city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
+    city_production_timer += delta
+    while city_production_timer >= 10.0:
+        city_production_timer -= 10.0
+        var loyalty_for_production := float(city_state.get("loyalty", 50.0))
+        var production_rates := {"food": 0.6, "wood": 0.25, "gold": 0.15}
+        for resource_type in production_rates:
+            var yield_result: Dictionary = CityRules.production_yield(
+                float(production_rates[resource_type]),
+                loyalty_for_production,
+                10.0,
+                float(city_production_remainders.get(resource_type, 0.0))
+            )
+            var produced := int(yield_result.get("amount", 0))
+            city_production_remainders[resource_type] = float(yield_result.get("remainder", 0.0))
+            if produced > 0:
+                resources[resource_type] = mini(9999, int(resources.get(resource_type, 0)) + produced)
     var snapshot: Dictionary = city_state.duplicate(true)
     var center := Vector2(3500.0, 900.0)
     var garrison := 0.0
