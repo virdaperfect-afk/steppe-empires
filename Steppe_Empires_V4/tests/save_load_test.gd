@@ -17,6 +17,14 @@ func _run_tests() -> void:
     var battle: Node = packed.instantiate()
     root.add_child(battle)
     await process_frame
+    var campaign_runtime: Node = battle.get_node_or_null("CampaignRuntime")
+    if campaign_runtime == null or (campaign_runtime.get("state") as Dictionary).is_empty():
+        _fail("Campaign runtime state was not initialized before saving.")
+        return
+    campaign_runtime.set("completed_caravans", {4242: true})
+    var campaign_state: Dictionary = campaign_runtime.get("state").duplicate(true)
+    campaign_state["save_test_marker"] = 77
+    campaign_runtime.set("state", campaign_state)
 
     var original_position := Vector2(1234.0, 2345.0)
     var original_food := 777
@@ -35,6 +43,10 @@ func _run_tests() -> void:
     battle.get("resources")["gold"] = 2
     battle.get("units")[0]["pos"] = Vector2.ZERO
     battle.get("city_state")["loyalty"] = 1
+    campaign_runtime.set("completed_caravans", {})
+    campaign_state = campaign_runtime.get("state").duplicate(true)
+    campaign_state.erase("save_test_marker")
+    campaign_runtime.set("state", campaign_state)
     battle.call("_load_game")
 
     if int(battle.get("resources").get("food", 0)) != original_food:
@@ -50,9 +62,13 @@ func _run_tests() -> void:
         _fail("City governance state was not restored from the save.")
         return
 
-    var runtime: Node = battle.get_node("CampaignRuntime")
-    if runtime == null or runtime.get("state").is_empty():
-        _fail("Campaign runtime state was not available during save/load test.")
+    var runtime: Node = battle.get_node_or_null("CampaignRuntime")
+    if runtime == null or (runtime.get("state") as Dictionary).get("save_test_marker", 0) != 77:
+        _fail("Campaign runtime objective state was not restored from the save.")
+        return
+    var restored_caravans: Dictionary = runtime.get("completed_caravans")
+    if not restored_caravans.has(4242):
+        _fail("Completed caravan objective progress was not restored from the save.")
         return
 
     var absolute_path := ProjectSettings.globalize_path(SAVE_PATH)
