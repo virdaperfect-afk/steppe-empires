@@ -1733,7 +1733,7 @@ func _update_fatigue(delta: float) -> void:
         var order := str(unit.get("order", "idle"))
         if order in ["move", "attack_move", "retreat", "attack_building"]:
             unit["fatigue"] = FatigueRules.on_march(float(unit.get("fatigue", 0.0)), delta)
-         for building in buildings:
+        for building in buildings:
             if bool(building.get("enemy", true)) or str(building.get("kind", "")) != "aul":
                 continue
             if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(Vector2(building.get("pos", Vector2.ZERO))) < 160.0:
