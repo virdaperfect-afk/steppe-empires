@@ -14,9 +14,6 @@ on:
       - "tools/blender/**"
       - ".github/workflows/build-3d-assets.yml"
 
-permissions:
-  contents: write
-
 jobs:
   generate-and-validate:
     runs-on: ubuntu-latest
@@ -59,19 +56,6 @@ jobs:
       - name: Import generated assets with Godot
         run: |
           godot --headless --editor --path Steppe_Empires_V4 --quit
-
-      - name: Commit validated GLB assets to the PR branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Steppe_Empires_V4/assets/3d/buildings/*.glb
-          if git diff --cached --quiet; then
-            echo "No generated asset changes to commit."
-          else
-            git commit -m "Add generated and Godot-validated 3D building models"
-            git push origin HEAD:${{ github.head_ref }}
-          fi
 
       - name: Upload generated models
         uses: actions/upload-artifact@v4
