@@ -73,9 +73,9 @@ func _ready() -> void:
     _spawn("batyr", Vector2(710, 3060), false)
     for i in range(5):
         _spawn("peasant", Vector2(470 + i * 28, 3160), false)
-    for i in range(7):
+    for i in range(8):
         _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
-    for i in range(3):
+    for i in range(4):
         _spawn("archer", Vector2(3500 + i * 25, 1100), true)
 
     _refresh_hud()
@@ -1110,7 +1110,7 @@ func _ai_tick() -> void:
                 unit["order"] = "attack_move"
         units[unit_index] = unit
 
-    if enemy_army < 8:
+    if enemy_army < 12:
         var recruit_kind := _choose_enemy_recruit()
         var recruit_data: Dictionary = defs[recruit_kind]
         var cost: Array = recruit_data.get("cost", [0, 0, 0])
