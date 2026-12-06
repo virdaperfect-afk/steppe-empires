@@ -695,6 +695,75 @@ func _run_tests() -> void:
         _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
         return
 
+    var morale_battle: Node = packed.instantiate()
+    root.add_child(morale_battle)
+    await process_frame
+    var morale_units: Array = morale_battle.get("units")
+    morale_units[0]["pos"] = Vector2(1000.0, 1000.0)
+    morale_units[1]["pos"] = Vector2(1050.0, 1000.0)
+    morale_units[1]["hp"] = 0.0
+    morale_units[2]["pos"] = Vector2(1080.0, 1000.0)
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_remove_dead_units")
+    morale_units = morale_battle.get("units")
+    var commander_index := -1
+    for i in range(morale_units.size()):
+        if bool(morale_units[i].get("commander", false)):
+            commander_index = i
+            break
+    if commander_index < 0:
+        _fail("Player commander was not marked for morale leadership effects.")
+        return
+    morale_battle.call("_update_morale", commander_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not is_equal_approx(float(morale_units[commander_index]["morale"]), 92.0):
+        _fail("Nearby allied casualty did not reduce morale by eight points exactly once.")
+        return
+
+    morale_battle.set("recent_casualties", [])
+    morale_units[commander_index]["hp"] = 0.0
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_remove_dead_units")
+    morale_units = morale_battle.get("units")
+    var morale_peasant_index := -1
+    for i in range(morale_units.size()):
+        if not bool(morale_units[i]["enemy"]) and str(morale_units[i]["kind"]) == "peasant":
+            morale_peasant_index = i
+            morale_units[i]["morale"] = 100.0
+            morale_units[i]["pos"] = Vector2(1080.0, 1000.0)
+            break
+    if morale_peasant_index < 0:
+        _fail("Could not find a nearby allied unit for commander-death morale test.")
+        return
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_update_morale", morale_peasant_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not is_equal_approx(float(morale_units[morale_peasant_index]["morale"]), 75.0):
+        _fail("Commander death did not reduce nearby allied morale by twenty-five points.")
+        return
+
+    morale_units[morale_peasant_index]["morale"] = 20.0
+    morale_units[morale_peasant_index]["morale_fleeing"] = false
+    morale_units[morale_peasant_index]["morale_flee_timer"] = 0.0
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_update_morale", morale_peasant_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not bool(morale_units[morale_peasant_index]["morale_fleeing"]) or str(morale_units[morale_peasant_index]["order"]) != "retreat":
+        _fail("Unit below 25 morale did not begin its six-second rout.")
+        return
+    morale_battle.set("selected", [morale_peasant_index])
+    morale_battle.call("_action", "stop")
+    morale_units = morale_battle.get("units")
+    if str(morale_units[morale_peasant_index]["order"]) != "retreat":
+        _fail("Player stop command incorrectly interrupted a morale rout.")
+        return
+    morale_battle.call("_process", 6.1)
+    morale_units = morale_battle.get("units")
+    if bool(morale_units[morale_peasant_index]["morale_fleeing"]):
+        _fail("Morale rout did not end after six seconds.")
+        return
+    morale_battle.queue_free()
+
     var ai_battle: Node = packed.instantiate()
     root.add_child(ai_battle)
     await process_frame
