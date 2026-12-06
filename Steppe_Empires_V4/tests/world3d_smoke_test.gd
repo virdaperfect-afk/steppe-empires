@@ -33,6 +33,16 @@ func _run_tests() -> void:
     if friendly_count != 6 or enemy_count != 6 or roster_counts["spear"] != 4 or roster_counts["archer"] != 4 or roster_counts["cavalry"] != 4:
         _fail("Both armies should contain two spearmen, two archers, and two cavalry units.")
         return
+
+    var enemy_scout: Node3D = units[1]
+    var distant_enemy_target = world.call("_find_combat_target", enemy_scout)
+    if not is_instance_valid(distant_enemy_target):
+        _fail("Enemy AI did not detect a player unit across the battlefield.")
+        return
+    var detection_distance := Vector2(distant_enemy_target.position.x - enemy_scout.position.x, distant_enemy_target.position.z - enemy_scout.position.z).length()
+    if detection_distance <= 22.0:
+        _fail("Enemy long-range detection test did not place the target outside the normal combat radius.")
+        return
     if not is_instance_valid(world.get("camera")):
         _fail("3D RTS camera was not initialized.")
         return
@@ -164,6 +174,13 @@ func _run_tests() -> void:
     combat_world.call("_process_combat", 0.1)
     if bool(melee_attacker.get_meta("moving", false)) or not (melee_attacker.get_meta("move_path", []) as Array).is_empty():
         _fail("Melee unit did not stop its approach order after reaching attack range.")
+        return
+    var archer_pursuer: Node3D = combat_world.call("_spawn_unit", "archer", Vector3(10.0, 0.0, 10.0), false)
+    var distant_archer_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(10.0, 0.0, 40.0), true)
+    archer_pursuer.set_meta("attack_target", distant_archer_target)
+    combat_world.call("_process_combat", 0.1)
+    if not bool(archer_pursuer.get_meta("moving", false)):
+        _fail("Archer did not advance into firing range when its target was too far away.")
         return
     var archer: Node3D = combat_world.call("_spawn_unit", "archer", Vector3(0.0, 0.0, 12.0), false)
     var arrow_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(0.0, 0.0, 17.0), true)
