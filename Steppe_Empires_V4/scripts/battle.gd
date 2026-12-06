@@ -235,9 +235,14 @@ func _set_formation(formation: String) -> void:
 
 func _refresh_hud() -> void:
     if is_instance_valid(resource_label):
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Выбрано %d" % [
+        var training_status := ""
+        if not recruitment_queue.is_empty():
+            var queued_kind := str(recruitment_queue[0]["kind"])
+            var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
+            training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Выбрано %d%s" % [
             resources["food"], resources["wood"], resources["gold"],
-            population, population_limit, selected.size()
+            population, population_limit, selected.size(), training_status
         ]
 
 
