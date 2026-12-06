@@ -22,6 +22,75 @@ func _run_tests() -> void:
     if not is_instance_valid(world.get("camera")):
         _fail("3D RTS camera was not initialized.")
         return
+
+    var camera: Camera3D = world.get("camera")
+    var zoom_before := camera.size
+    world.call("_zoom_in")
+    if camera.size >= zoom_before:
+        _fail("Camera zoom-in control did not reduce the orthographic size.")
+        return
+    world.call("_zoom_out")
+    if camera.size <= zoom_before - 5.1:
+        _fail("Camera zoom-out control did not increase the orthographic size.")
+        return
+    world.set("camera_focus", Vector3(15.0, 0.0, 12.0))
+    world.call("_center_camera")
+    if (world.get("camera_focus") as Vector3).distance_to(Vector3.ZERO) > 0.01:
+        _fail("Camera center control did not return to the battlefield center without a selection.")
+        return
+
+    var camera_buttons := world.find_children("*", "Button", true, false)
+    var camera_button_labels: Array[String] = []
+    for camera_button in camera_buttons:
+        camera_button_labels.append((camera_button as Button).text)
+    for expected_button in ["−", "+", "◎"]:
+        if not camera_button_labels.has(expected_button):
+            _fail("Missing touch camera control button: " + expected_button)
+            return
+
+    var selection_before_pinch: int = (world.get("selected_units") as Array).size()
+    var touch_first := InputEventScreenTouch.new()
+    touch_first.index = 10
+    touch_first.position = Vector2(30.0, 30.0)
+    touch_first.pressed = true
+    world.call("_unhandled_input", touch_first)
+    var touch_second := InputEventScreenTouch.new()
+    touch_second.index = 11
+    touch_second.position = Vector2(130.0, 30.0)
+    touch_second.pressed = true
+    world.call("_unhandled_input", touch_second)
+    if bool(world.get("pointer_down")):
+        _fail("Second touch should switch from selection to pinch mode.")
+        return
+    var pinch_first := InputEventScreenDrag.new()
+    pinch_first.index = 11
+    pinch_first.position = Vector2(150.0, 30.0)
+    pinch_first.relative = Vector2(20.0, 0.0)
+    world.call("_unhandled_input", pinch_first)
+    var pinch_second := InputEventScreenDrag.new()
+    pinch_second.index = 11
+    pinch_second.position = Vector2(170.0, 30.0)
+    pinch_second.relative = Vector2(20.0, 0.0)
+    world.call("_unhandled_input", pinch_second)
+    if is_equal_approx(camera.size, zoom_before):
+        _fail("Two-finger pinch gesture did not change camera zoom.")
+        return
+    var release_first := InputEventScreenTouch.new()
+    release_first.index = 10
+    release_first.position = Vector2(30.0, 30.0)
+    release_first.pressed = false
+    world.call("_unhandled_input", release_first)
+    var release_second := InputEventScreenTouch.new()
+    release_second.index = 11
+    release_second.position = Vector2(170.0, 30.0)
+    release_second.pressed = false
+    world.call("_unhandled_input", release_second)
+    if (world.get("selected_units") as Array).size() != selection_before_pinch:
+        _fail("Pinch gesture accidentally changed unit selection.")
+        return
+    if bool(world.get("pointer_down")):
+        _fail("Touch state remained stuck after releasing a pinch gesture.")
+        return
     if bool(world.get("headless_test_mode")):
         var headless_unit: Node3D = units[0]
         if headless_unit.get_node_or_null("HealthBar") != null:
