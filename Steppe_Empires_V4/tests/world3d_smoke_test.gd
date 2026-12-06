@@ -101,7 +101,8 @@ func _run_tests() -> void:
     var initial_wood := int(economy_resources["wood"])
     var wood_node: Dictionary = economy_world.get("resource_nodes")[0]
     worker.position = wood_node["position"]
-    economy_world.call("_set_selection", [worker])
+    var worker_selection: Array[Node3D] = [worker]
+    economy_world.call("_set_selection", worker_selection)
     economy_world.call("_command_gather")
     worker.set_meta("moving", false)
     economy_world.call("_process_economy", 2.1)
