@@ -18,13 +18,10 @@ func _run_tests() -> void:
     var starting_food := int(battle.get("resources")["food"])
     var starting_wood := int(battle.get("resources")["wood"])
     var starting_limit := int(battle.get("population_limit"))
-    battle.set("selected", [2])
-
-    print("BUILD TEST preflight kind=", battle.get("units")[2]["kind"], " selected=", battle.get("selected"))
+    var builder_selection: Array[int] = [2]
+    battle.set("selected", builder_selection)
     battle.call("_begin_build", "house")
-    print("BUILD TEST after begin pending=", battle.get("pending_order"), " placement=", battle.get("building_placement_kind"))
     battle.call("_issue_order_at", Vector2(760, 2920))
-    print("BUILD TEST after placement pending=", battle.get("pending_order"), " placement=", battle.get("building_placement_kind"), " status=", battle.get("status_label").text)
 
     var buildings: Array = battle.get("buildings")
     var house_index := -1
@@ -50,7 +47,8 @@ func _run_tests() -> void:
         _fail("Completed house did not increase population capacity by ten.")
         return
 
-    battle.set("selected", [2])
+    builder_selection = [2]
+    battle.set("selected", builder_selection)
     battle.call("_begin_build", "barracks")
     battle.call("_issue_order_at", Vector2(980, 2920))
     buildings = battle.get("buildings")
