@@ -63,6 +63,14 @@ func _run_tests() -> void:
     if not is_equal_approx(float(enemy_nodes[3]["amount"]), enemy_food_node_before - 10.0):
         _fail("Bukhara worker did not deplete the food field while gathering.")
         return
+    enemy_nodes[3]["amount"] = 0.0
+    battle.set("resource_nodes", enemy_nodes)
+    battle.call("_assign_enemy_workers")
+    var reassigned_workers: Array = battle.get("units")
+    var reassigned_node := int(reassigned_workers[enemy_food_worker].get("gather_node", -1))
+    if str(reassigned_workers[enemy_food_worker]["order"]) != "gather" or reassigned_node < 3 or reassigned_node >= enemy_nodes.size() or float(enemy_nodes[reassigned_node]["amount"]) <= 0.0 or str(enemy_nodes[reassigned_node]["type"]) == "food":
+        _fail("Bukhara worker did not switch to a remaining resource after its food field was exhausted.")
+        return
 
 
     battle.call("_select_rectangle", Vector2(400, 2900), Vector2(800, 3220))
