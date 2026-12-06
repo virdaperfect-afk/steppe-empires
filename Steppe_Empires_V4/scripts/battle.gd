@@ -1613,6 +1613,54 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+func _update_ambush_and_disease(delta: float) -> void:
+    var ambush_on := AmbushRules.feature_enabled(world_features)
+    var disease_on := DiseaseRules.feature_enabled(world_features)
+    if not ambush_on and not disease_on:
+        return
+
+    var do_disease_check := false
+    if disease_on:
+        _disease_check_timer += delta
+        if _disease_check_timer >= DiseaseRules.CHECK_INTERVAL:
+            _disease_check_timer = 0.0
+            do_disease_check = true
+
+    var food_low := int(resources.get("food", 0)) < 80
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+
+        if disease_on and bool(unit.get("sick", false)):
+            unit = DiseaseRules.tick_sickness(unit, delta)
+
+        if ambush_on:
+            var order := str(unit.get("order", "idle"))
+            var moving := order in ["move", "attack_move", "retreat", "gather", "build", "repair", "attack_building"]
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var on_ambush_terrain := _is_mountain(pos) or (pos.x >= 1800.0 and pos.x <= 2100.0)
+            unit["ambush_timer"] = AmbushRules.update_hidden_timer(float(unit.get("ambush_timer", 0.0)), moving, on_ambush_terrain, delta)
+
+        if disease_on and do_disease_check and food_low and not bool(unit.get("sick", false)):
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var nearby := 0
+            for other in units:
+                if float(other.get("hp", 0.0)) <= 0.0:
+                    continue
+                if Vector2(other.get("pos", Vector2.ZERO)).distance_to(pos) <= DiseaseRules.CLUSTER_RADIUS:
+                    nearby += 1
+            if DiseaseRules.cluster_risk(nearby, float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL, true):
+                unit["disease_exposure_timer"] = float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL
+                if DiseaseRules.infection_roll(randf()):
+                    unit = DiseaseRules.apply_sickness(unit)
+                    unit["disease_exposure_timer"] = 0.0
+            else:
+                unit["disease_exposure_timer"] = 0.0
+
+        units[i] = unit
+
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
