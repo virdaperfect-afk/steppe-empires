@@ -393,7 +393,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
     elif event is InputEventKey and event.pressed and not event.echo:
         if event.keycode >= KEY_1 and event.keycode <= KEY_9:
-            var group_id := event.keycode - KEY_0
+            var group_id: int = int(event.keycode - KEY_0)
             if event.ctrl_pressed:
                 var saved_ids: Array[int] = []
                 for unit_index in selected:
