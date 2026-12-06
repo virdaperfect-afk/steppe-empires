@@ -32,6 +32,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender
 
+      - name: Install NumPy into Blender's bundled Python
+        run: |
+          blender --background --python-expr "import ensurepip, subprocess, sys; ensurepip.bootstrap(); subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--user', 'numpy'])"
+
       - name: Generate six GLB building models
         run: blender --background --python tools/blender/generate_buildings.py
 
