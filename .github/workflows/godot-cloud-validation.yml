@@ -163,6 +163,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run Phase 3 tribal raider AI integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/tribal_ai_test.gd 2>&1 | tee logs/tribal-ai-test.log
+          if grep -E "TRIBAL AI TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "TRIBAL AI TESTS PASSED" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
