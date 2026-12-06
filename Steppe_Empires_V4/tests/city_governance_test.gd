@@ -68,8 +68,14 @@ func _test_surrender_conditions() -> void:
     _expect(Governance.surrender_eligible(city), "Citadel below 40% HP must enable surrender.")
     city["citadel_hp"] = 100
     city["breached_segments"] = 3
-    _expect(Governance.surrender_eligible(city), "Three breached wall segments must enable surrender even while the citadel stands.")
+    _expect(Governance.surrender_eligible(city), "Three breached wall segments must enable surrender for the legacy four-section perimeter.")
+    city["breached_segments"] = 8
+    city["wall_segments_total"] = 12
+    _expect(not Governance.surrender_eligible(city), "Eight breaches in a twelve-section perimeter must not trigger surrender before three quarters are lost.")
+    city["breached_segments"] = 9
+    _expect(Governance.surrender_eligible(city), "Nine breaches in a twelve-section perimeter must trigger surrender at the three-quarter breach threshold.")
     city["breached_segments"] = 0
+    city.erase("wall_segments_total")
     city["food"] = 0
     _expect(Governance.surrender_eligible(city), "No food must enable surrender.")
     city["food"] = 100
