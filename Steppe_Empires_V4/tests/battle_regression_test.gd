@@ -363,6 +363,14 @@ func _run_tests() -> void:
                 _fail("Square formation assigned overlapping destinations.")
                 return
     battle.call("_set_formation", "line")
+    var ford_waypoint: Vector2 = battle.call("_terrain_waypoint", Vector2(1200, 1800), Vector2(3000, 1800))
+    if ford_waypoint.distance_to(Vector2(1930, 2065)) > 1.0:
+        _fail("Cross-river movement did not route units through the ford.")
+        return
+    var same_bank_waypoint: Vector2 = battle.call("_terrain_waypoint", Vector2(1200, 1800), Vector2(1500, 1800))
+    if same_bank_waypoint.distance_to(Vector2(1500, 1800)) > 1.0:
+        _fail("Same-bank movement was incorrectly diverted to the ford.")
+        return
     var morale_unit: Dictionary = battle.get("units")[0]
     morale_unit["morale"] = 100.0
     var high_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
