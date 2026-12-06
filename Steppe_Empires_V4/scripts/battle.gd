@@ -1546,25 +1546,21 @@ func _issue_order_at(world_position: Vector2) -> void:
         return
     if pending_order == "gather" or _selection_is_mostly_peasants():
         var node_index := _nearest_resource_node(destination, 120.0)
-        if node_index < 0:
-            if pending_order == "gather":
-                _set_status("Рядом нет месторождения. Укажи еду, дерево или золото на карте.")
-                return
-        else:
-        var assigned := 0
-        for index in selected:
-            if index < 0 or index >= units.size():
-                continue
-            if units[index]["enemy"] or units[index]["kind"] != "peasant":
-                continue
-            units[index]["order"] = "gather"
-            units[index]["combat_target_index"] = -1
-            units[index]["target_scan_ready"] = false
-            units[index]["target_scan_timer"] = 0.0
-            units[index]["gather_node"] = node_index
-            units[index]["gather_timer"] = 0.0
-            units[index]["target"] = resource_nodes[node_index]["pos"]
-            assigned += 1
+        if node_index >= 0:
+            var assigned := 0
+            for index in selected:
+                if index < 0 or index >= units.size():
+                    continue
+                if bool(units[index].get("enemy", false)) or str(units[index].get("kind", "")) != "peasant":
+                    continue
+                units[index]["order"] = "gather"
+                units[index]["combat_target_index"] = -1
+                units[index]["target_scan_ready"] = false
+                units[index]["target_scan_timer"] = 0.0
+                units[index]["gather_node"] = node_index
+                units[index]["gather_timer"] = 0.0
+                units[index]["target"] = resource_nodes[node_index]["pos"]
+                assigned += 1
             if assigned > 0:
                 _set_status("Добыча: %s (%d крест.)." % [_resource_name(str(resource_nodes[node_index]["type"])), assigned])
                 _refresh_hud()
@@ -1573,6 +1569,9 @@ func _issue_order_at(world_position: Vector2) -> void:
             if pending_order == "gather":
                 _set_status("Добывать могут только крестьяне. Нажми «Рабочие».")
                 return
+        elif pending_order == "gather":
+            _set_status("Рядом нет месторождения. Укажи еду, дерево или золото на карте.")
+            return
     if pending_order == "gather":
         _set_status("Рядом нет месторождения. Укажи ресурс или сбрось режим через Esc.")
         return
