@@ -1,4 +1,6 @@
 """Generate production-ready stylized Central Asian RTS building assets.
+
+The CI pipeline bootstraps NumPy inside Blender before invoking this script.
 Run with: blender --background --python tools/blender/generate_buildings.py
 Exports one GLB per building into Steppe_Empires_V4/assets/3d/buildings/.
 """
