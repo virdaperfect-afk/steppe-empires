@@ -255,7 +255,7 @@ func _make_hud() -> void:
 
     var panel := PanelContainer.new()
     panel.position = Vector2(10, 10)
-    panel.custom_minimum_size = Vector2(550, 112)
+    panel.custom_minimum_size = Vector2(720, 120)
     hud.add_child(panel)
 
     var column := VBoxContainer.new()
@@ -596,9 +596,14 @@ func _refresh_hud() -> void:
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Лошади %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
-            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0), resources.get("horses", 0),
-            population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
+        var night_tag := ""
+        if NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed):
+            night_tag = " · НОЧЬ"
+        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Авторитет %d  |  %s%s  |  Плен %d%s" % [
+            int(resources.get("food", 0)), int(resources.get("wood", 0)), int(resources.get("gold", 0)),
+            int(resources.get("stone", 0)), int(resources.get("horses", 0)),
+            population, population_limit, int(player_fear), int(player_respect), int(player_authority),
+            str(season_state.get("name", "")), night_tag, player_prisoners, training_status
         ]
     _refresh_world_hud()
     _refresh_diplomacy_hud()
@@ -1708,26 +1713,33 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process_mouse_edge_scroll(delta: float) -> void:
-    if not mouse_edge_scroll_enabled:
-        return
-    var display_name := DisplayServer.get_name()
-    if display_name not in ["windows", "macos", "x11", "wayland"]:
-        return
-    var mouse_position := get_viewport().get_mouse_position()
-    var viewport_size := get_viewport_rect().size
     var direction := Vector2.ZERO
-    var edge_margin := 18.0
-    if mouse_position.x <= edge_margin:
-        direction.x -= 1.0
-    elif mouse_position.x >= viewport_size.x - edge_margin:
-        direction.x += 1.0
-    if mouse_position.y <= edge_margin:
+    # Keyboard camera movement works on desktop and Android keyboards.
+    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
         direction.y -= 1.0
-    elif mouse_position.y >= viewport_size.y - edge_margin:
+    if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
         direction.y += 1.0
+    if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+        direction.x -= 1.0
+    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+        direction.x += 1.0
+    var display_name := DisplayServer.get_name()
+    if mouse_edge_scroll_enabled and display_name in ["windows", "macos", "x11", "wayland"]:
+        var mouse_position := get_viewport().get_mouse_position()
+        var viewport_size := get_viewport_rect().size
+        var edge_margin := 18.0
+        if mouse_position.x <= edge_margin:
+            direction.x -= 1.0
+        elif mouse_position.x >= viewport_size.x - edge_margin:
+            direction.x += 1.0
+        if mouse_position.y <= edge_margin:
+            direction.y -= 1.0
+        elif mouse_position.y >= viewport_size.y - edge_margin:
+            direction.y += 1.0
     if direction.length_squared() > 0.0:
-        camera_pos += direction.normalized() * (520.0 / camera_zoom) * delta
+        camera_pos += direction.normalized() * (560.0 / camera_zoom) * delta
         _clamp_camera()
+        queue_redraw()
 
 
 func _update_ambush_and_disease(delta: float) -> void:
