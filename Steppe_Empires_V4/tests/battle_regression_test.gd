@@ -777,7 +777,17 @@ func _run_tests() -> void:
         battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
         fixture_enemy_combat += 1
     stable_fixture_units = (battle.get("units") as Array).duplicate(true)
-    var stable_fixture_buildings: Array = saved_ai_buildings.duplicate(true)
+    var removed_stable_ids: Array[int] = []
+    var stable_fixture_buildings: Array = []
+    for fixture_building in saved_ai_buildings:
+        if bool(fixture_building["enemy"]) and str(fixture_building["kind"]) == "stable":
+            removed_stable_ids.append(int(fixture_building["id"]))
+        else:
+            stable_fixture_buildings.append(fixture_building)
+    for fixture_unit_index in range(stable_fixture_units.size()):
+        if int(stable_fixture_units[fixture_unit_index].get("build_id", -1)) in removed_stable_ids:
+            stable_fixture_units[fixture_unit_index].erase("build_id")
+            stable_fixture_units[fixture_unit_index]["order"] = "gather"
     var stable_fixture_treasury: Dictionary = {"food": 500, "wood": 400, "gold": 300}
     battle.set("units", stable_fixture_units)
     battle.set("buildings", stable_fixture_buildings)
@@ -803,7 +813,6 @@ func _run_tests() -> void:
     if not stable_building_found or not stable_builder_found:
         _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
         return
-    print("STABLE DEBUG treasury after build: ", battle.get("enemy_resources"), " queue=", battle.get("enemy_recruitment_queue"), " units=", (battle.get("units") as Array).size())
     if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
         _fail("Bukhara stable construction did not deduct its wood and gold costs: " + str(battle.get("enemy_resources")))
         return
@@ -856,10 +865,8 @@ func _run_tests() -> void:
     battle.call("_action", "gather")
     battle.call("_issue_order_at", Vector2(900, 3450))
     units = battle.get("units")
-    print("GATHER DEBUG before: selected=", battle.get("selected"), " peasant=", units[peasant_index], " pending=", battle.get("pending_order"))
     battle.call("_process", 1.6)
     units = battle.get("units")
-    print("GATHER DEBUG after: food=", battle.get("resources")["food"], " peasant=", units[peasant_index], " node=", battle.get("resource_nodes")[0])
     if int(battle.get("resources")["food"]) != food_before_gather + 10:
         _fail("Peasant did not gather food from the resource node.")
         return
