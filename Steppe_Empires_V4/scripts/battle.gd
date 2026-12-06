@@ -1512,10 +1512,12 @@ func _update_defensive_towers(delta: float) -> void:
 
 func _siege_cover_damage_multiplier(unit: Dictionary) -> float:
     var position := Vector2(unit.get("pos", Vector2.ZERO))
-    for building in buildings:
-        if str(building.get("kind", "")) != "siege_tower" or bool(building.get("enemy", false)) != bool(unit.get("enemy", false)) or float(building.get("hp", 0.0)) <= 0.0:
+    for tower in units:
+        if str(tower.get("kind", "")) != "siege_tower" or bool(tower.get("enemy", false)) != bool(unit.get("enemy", false)) or float(tower.get("hp", 0.0)) <= 0.0:
             continue
-        if position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 78.0:
+        if int(tower.get("id", -1)) == int(unit.get("id", -2)):
+            continue
+        if position.distance_to(Vector2(tower.get("pos", Vector2.ZERO))) <= 78.0:
             return 0.85
     return 1.0
 
