@@ -559,7 +559,7 @@ func _run_tests() -> void:
         "pos": Vector2(350, 300),
         "target_id": projectile_target_id,
         "damage": 20.0,
-        "speed": 460.0
+        "speed": 280.0
     })
     if stable_projectiles.size() != 1:
         _fail("Could not prepare the stable projectile target regression fixture.")
