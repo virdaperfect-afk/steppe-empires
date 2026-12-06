@@ -271,8 +271,7 @@ func _begin_build(kind: String) -> void:
 func _create_initial_buildings() -> void:
     buildings.clear()
     _add_building("aul", Vector2(560, 2920), false, true)
-    _add_building("barracks", Vector2(820, 2920), false, true)
-    _add_building("stable", Vector2(820, 3150), false, true)
+    _add_building("barracks", Vector2(3370, 900), true, true)
     _add_building("palace", Vector2(3500, 900), true, true)
     for offset in [Vector2(-130, -130), Vector2(130, -130), Vector2(-130, 130), Vector2(130, 130)]:
         _add_building("wall", Vector2(3500, 900) + offset, true, true)
@@ -536,11 +535,11 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             _issue_order_at(_screen_to_world(event.position))
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-            camera_zoom = minf(1.8, camera_zoom + 0.1)
+            camera_zoom = minf(1.6, camera_zoom + 0.1)
             _clamp_camera()
             queue_redraw()
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-            camera_zoom = maxf(0.55, camera_zoom - 0.1)
+            camera_zoom = maxf(0.6, camera_zoom - 0.1)
             _clamp_camera()
             queue_redraw()
 
