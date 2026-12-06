@@ -2189,32 +2189,63 @@ func _process(delta: float) -> void:
             else:
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif order == "gather":
-            var node_index := int(unit["gather_node"])
-            if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
+            if str(unit.get("kind", "")) != "peasant":
                 unit["order"] = "idle"
                 unit["gather_node"] = -1
             else:
-                var node: Dictionary = resource_nodes[node_index]
-                var node_distance: float = unit["pos"].distance_to(node["pos"])
-                if node_distance > float(node["radius"]):
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
-                else:
-                    unit["gather_timer"] = float(unit["gather_timer"]) + delta
-                    if float(unit["gather_timer"]) >= 1.5:
+                var node_index := int(unit.get("gather_node", -1))
+                if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
+                    # Auto-retask to nearest node with remaining amount (prefer same type).
+                    var preferred := ""
+                    if node_index >= 0 and node_index < resource_nodes.size():
+                        preferred = str(resource_nodes[node_index].get("type", ""))
+                    var next_node := _find_gather_node(Vector2(unit["pos"]), preferred)
+                    if next_node >= 0:
+                        unit["gather_node"] = next_node
                         unit["gather_timer"] = 0.0
-                        var resource_type: String = str(node["type"])
-                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) if resource_type == "food" else 10.0
-                        var amount := mini(int(floor(gather_amount)), int(node["amount"]))
-                        if bool(unit["enemy"]):
-                            enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
+                        unit["target"] = resource_nodes[next_node]["pos"]
+                        node_index = next_node
+                    else:
+                        unit["order"] = "idle"
+                        unit["gather_node"] = -1
+                        unit["target"] = unit["pos"]
+                if str(unit.get("order", "")) == "gather":
+                    node_index = int(unit.get("gather_node", -1))
+                    if node_index >= 0 and node_index < resource_nodes.size():
+                        var node: Dictionary = resource_nodes[node_index]
+                        var node_distance: float = Vector2(unit["pos"]).distance_to(Vector2(node["pos"]))
+                        var reach := maxf(float(node.get("radius", 40.0)), 36.0)
+                        if node_distance > reach:
+                            var before: Vector2 = unit["pos"]
+                            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
+                            # Fallback if pathfinding left the peasant stuck.
+                            if Vector2(unit["pos"]).distance_to(before) < 0.05:
+                                unit["pos"] = _world_clamp(Vector2(unit["pos"]).move_toward(Vector2(node["pos"]), _effective_unit_speed(unit) * delta))
+                            unit["target"] = node["pos"]
                         else:
-                            resources[resource_type] = mini(9999, int(resources[resource_type]) + amount)
-                        node["amount"] = float(node["amount"]) - amount
-                        resource_nodes[node_index] = node
-                        if float(node["amount"]) <= 0.0:
-                            unit["order"] = "idle"
-                            unit["gather_node"] = -1
-        elif target_index >= 0:
+                            unit["gather_timer"] = float(unit.get("gather_timer", 0.0)) + delta
+                            if float(unit["gather_timer"]) >= 1.5:
+                                unit["gather_timer"] = 0.0
+                                var resource_type: String = str(node["type"])
+                                var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) if resource_type == "food" else 10.0
+                                var amount := mini(int(floor(gather_amount)), int(node["amount"]))
+                                if amount > 0:
+                                    if bool(unit["enemy"]):
+                                        enemy_resources[resource_type] = mini(9999, int(enemy_resources.get(resource_type, 0)) + amount)
+                                    else:
+                                        resources[resource_type] = mini(9999, int(resources.get(resource_type, 0)) + amount)
+                                    node["amount"] = float(node["amount"]) - float(amount)
+                                    resource_nodes[node_index] = node
+                                if float(node["amount"]) <= 0.0:
+                                    var next_node2 := _find_gather_node(Vector2(unit["pos"]), resource_type)
+                                    if next_node2 >= 0:
+                                        unit["gather_node"] = next_node2
+                                        unit["target"] = resource_nodes[next_node2]["pos"]
+                                    else:
+                                        unit["order"] = "idle"
+                                        unit["gather_node"] = -1
+                                        unit["target"] = unit["pos"]
+        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant":
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if str(unit["kind"]) == "archer" and distance <= _archer_retreat_distance():
@@ -2283,12 +2314,36 @@ func _process(delta: float) -> void:
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
+            var before_move: Vector2 = unit["pos"]
             unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
+            if Vector2(unit["pos"]).distance_to(before_move) < 0.05 and Vector2(unit["pos"]).distance_to(Vector2(unit["target"])) > 12.0:
+                unit["pos"] = _world_clamp(Vector2(unit["pos"]).move_toward(Vector2(unit["target"]), _effective_unit_speed(unit) * delta))
             if unit["pos"].distance_to(unit["target"]) < 9.0:
-                unit["order"] = "idle"
-                unit["combat_target_index"] = -1
-                unit["target_scan_ready"] = false
-                unit["target_scan_timer"] = 0.0
+                # Attack-move holds if enemies remain nearby.
+                if order == "attack_move" and str(unit.get("kind", "")) != "peasant":
+                    var near_enemy := _nearest_enemy(i, 180.0)
+                    if near_enemy >= 0:
+                        unit["combat_target_index"] = near_enemy
+                        unit["target"] = units[near_enemy]["pos"]
+                        unit["target_scan_ready"] = true
+                    else:
+                        unit["order"] = "idle"
+                        unit["combat_target_index"] = -1
+                        unit["target_scan_ready"] = false
+                        unit["target_scan_timer"] = 0.0
+                else:
+                    unit["order"] = "idle"
+                    unit["combat_target_index"] = -1
+                    unit["target_scan_ready"] = false
+                    unit["target_scan_timer"] = 0.0
+        elif order == "idle" and str(unit.get("kind", "")) == "peasant" and not bool(unit.get("enemy", false)):
+            # Player workers near a node start gathering without an extra click.
+            var auto_node := _nearest_resource_node(Vector2(unit["pos"]), 55.0)
+            if auto_node >= 0:
+                unit["order"] = "gather"
+                unit["gather_node"] = auto_node
+                unit["gather_timer"] = 0.0
+                unit["target"] = resource_nodes[auto_node]["pos"]
 
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
@@ -2818,6 +2873,25 @@ func _remove_dead_units() -> void:
     for unit in units:
         if not unit["enemy"] and not bool(unit.get("neutral", false)):
             population += 1
+
+
+
+func _find_gather_node(from_pos: Vector2, preferred_type: String = "") -> int:
+    var best := -1
+    var best_d := INF
+    for i in range(resource_nodes.size()):
+        if float(resource_nodes[i].get("amount", 0.0)) <= 0.0:
+            continue
+        if preferred_type != "" and str(resource_nodes[i].get("type", "")) != preferred_type:
+            continue
+        var d: float = from_pos.distance_to(Vector2(resource_nodes[i]["pos"]))
+        if d < best_d:
+            best_d = d
+            best = i
+    if best >= 0 or preferred_type == "":
+        return best
+    # Fallback: any resource type.
+    return _find_gather_node(from_pos, "")
 
 
 func _nearest_resource_node(position: Vector2, radius: float) -> int:
@@ -3793,7 +3867,8 @@ func _move_with_terrain(position: Vector2, target_position: Vector2, speed: floa
         return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var path := _find_path(position, target_position)
     if path.is_empty():
-        return position
+        # Direct step prevents units freezing when A* has no path.
+        return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var waypoint: Vector2 = path[path.size() - 1] if target_blocked else target_position
     for candidate in path:
         if position.distance_to(candidate) > 18.0:
