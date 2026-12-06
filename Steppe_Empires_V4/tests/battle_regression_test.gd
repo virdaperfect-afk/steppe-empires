@@ -383,6 +383,32 @@ func _run_tests() -> void:
         _fail("Cavalry received repeated charge damage without rebuilding momentum.")
         return
 
+    var flank_units: Array = battle.get("units")
+    flank_units[1]["pos"] = Vector2(1000, 1000)
+    flank_units[7]["pos"] = Vector2(1050, 1000)
+    flank_units[0]["pos"] = Vector2(1100, 1000)
+    battle.set("units", flank_units)
+    if not bool(battle.call("_is_flanking_position", 1, 7)):
+        _fail("Batyr flanking detection did not recognize an ally on the far side of the target.")
+        return
+    var batyr_attack := {"kind": "batyr", "attack": 22.0, "armor": 3.0, "enemy": false, "pos": Vector2(1000, 1000), "charge_meter": 0.0, "charge_cooldown": 0.0}
+    var flank_target := {"kind": "spear", "armor": 2.0, "enemy": true, "pos": Vector2(1050, 1000)}
+    var normal_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, false))
+    var flanked_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, true))
+    if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
+        _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
+        return
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
+        _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
+        return
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(3500, 1000), false)), 1.0):
+        _fail("Kyrgyz cavalry incorrectly received steppe speed bonus in the desert.")
+        return
+    var mountain_rider := {"kind": "batyr", "armor": 3.0, "enemy": false, "pos": Vector2(2500, 1200)}
+    if not is_equal_approx(float(battle.call("_effective_armor", mountain_rider)), 3.3):
+        _fail("Kyrgyz cavalry did not receive ten-percent armor protection in mountains.")
+        return
+
     var touch_fixture: Array = battle.get("units")
     touch_fixture[0]["pos"] = Vector2(650, 3000)
     touch_fixture[1]["pos"] = Vector2(710, 3060)
