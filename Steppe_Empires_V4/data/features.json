@@ -14,11 +14,11 @@
   "seasons": true,
   "fame": true,
   "spies": true,
-  "fertility": false,
+  "fertility": true,
   "coalitions": true,
   "disease": true,
   "night": true,
   "ambush": true,
   "prisoners": true,
-  "slaves": false
+  "slaves": true
 }

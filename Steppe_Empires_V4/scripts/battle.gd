@@ -10,6 +10,8 @@ const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
+const FertilityRules = preload("res://scripts/fertility.gd")
+const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -49,6 +51,9 @@ var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
 var night_elapsed := 0.0
+var region_fertility := 80.0
+var irrigation_timer := 0.0
+var slaves_on_mine := 0
 var player_slaves := 0
 var battle_captures := 0
 var player_fear := 0.0
@@ -323,6 +328,24 @@ func _make_hud() -> void:
     menu_button.custom_minimum_size = Vector2(85, 48)
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
+
+    var util_row := HBoxContainer.new()
+    util_row.position = Vector2(10, 278)
+    util_row.add_theme_constant_override("separation", 6)
+    hud.add_child(util_row)
+    var repair_button := Button.new()
+    repair_button.text = "Ремонт"
+    repair_button.custom_minimum_size = Vector2(110, 48)
+    if has_method("_begin_repair_nearest"):
+        repair_button.pressed.connect(_begin_repair_nearest)
+    util_row.add_child(repair_button)
+    for prisoner_action in [["Казнь", "execute"], ["Отпустить", "release"], ["Рабы", "enslave"], ["Вербовать", "recruit"]]:
+        var pb := Button.new()
+        pb.text = str(prisoner_action[0])
+        pb.custom_minimum_size = Vector2(110, 48)
+        if has_method("_resolve_prisoners"):
+            pb.pressed.connect(_resolve_prisoners.bind(str(prisoner_action[1])))
+        util_row.add_child(pb)
 
     city_label = Label.new()
     city_label.position = Vector2(10, 330)
@@ -1830,6 +1853,9 @@ func _process(delta: float) -> void:
         units[i] = unit
 
     _update_construction(delta)
+    _update_slave_economy(delta)
+    _update_fertility(delta)
+    _update_building_repairs(delta)
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
@@ -2946,6 +2972,28 @@ func _is_inside_enemy_city(position: Vector2) -> bool:
 
 
 
+
+func _update_slave_economy(delta: float) -> void:
+    if not SlavesRules.feature_enabled(world_features):
+        return
+    if slaves_on_mine <= 0 and player_slaves > 0:
+        slaves_on_mine = mini(player_slaves, player_slaves)
+    var gps := SlavesRules.mine_gold_per_second(slaves_on_mine)
+    if gps > 0.0:
+        resources["gold"] = int(resources.get("gold", 0)) + int(floor(gps * delta))
+        # remainder ignored for simplicity in this slice
+
+
+func _update_fertility(delta: float) -> void:
+    if not FertilityRules.feature_enabled(world_features):
+        return
+    if irrigation_timer > 0.0:
+        var step: Dictionary = FertilityRules.tick_irrigation(irrigation_timer, region_fertility, delta)
+        irrigation_timer = float(step["timer"])
+        region_fertility = float(step["fertility"])
+        if bool(step.get("completed", false)):
+            _set_status("Ирригация завершена. Плодородие: %d" % int(region_fertility))
+
 func _is_night_time() -> bool:
     return NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed)
 
@@ -2982,6 +3030,89 @@ func _on_city_capture_fame() -> void:
         return
     player_fame = FameRules.add_city_capture(player_fame)
     player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+
+
+func _begin_repair_nearest() -> void:
+    if game_over or selected.is_empty():
+        _set_status("Выбери крестьянина для ремонта.")
+        return
+    var target_index := -1
+    var best_dist := INF
+    var ref_pos := Vector2(units[selected[0]]["pos"]) if selected[0] < units.size() else START_POSITION
+    for i in range(buildings.size()):
+        var b: Dictionary = buildings[i]
+        if bool(b.get("enemy", true)):
+            continue
+        if not bool(b.get("completed", false)):
+            continue
+        if float(b.get("hp", 0.0)) <= 0.0 or float(b.get("hp", 0.0)) >= float(b.get("max_hp", 1.0)) - 0.5:
+            continue
+        var d := Vector2(b["pos"]).distance_to(ref_pos)
+        if d < best_dist:
+            best_dist = d
+            target_index = i
+    if target_index < 0:
+        _set_status("Нет повреждённых зданий для ремонта.")
+        return
+    var building: Dictionary = buildings[target_index]
+    var cost := maxi(1, int(float(building_defs.get(str(building.get("kind", "")), {}).get("cost", [0, 40, 0])[1]) * 0.2))
+    if int(resources.get("wood", 0)) < cost:
+        _set_status("Нужно %d дерева для ремонта." % cost)
+        return
+    resources["wood"] = int(resources.get("wood", 0)) - cost
+    var assigned := 0
+    for index in selected:
+        if index < 0 or index >= units.size():
+            continue
+        if bool(units[index]["enemy"]) or str(units[index]["kind"]) != "peasant":
+            continue
+        units[index]["order"] = "repair"
+        units[index]["target"] = building["pos"]
+        units[index]["repair_id"] = int(building["id"])
+        assigned += 1
+    if assigned == 0:
+        resources["wood"] = int(resources.get("wood", 0)) + cost
+        _set_status("Чинить могут только крестьяне.")
+        return
+    _set_status("Крестьяне чинят: %s (−%d дерева)" % [str(building.get("name", "здание")), cost])
+    _refresh_hud()
+    queue_redraw()
+
+
+func _update_building_repairs(delta: float) -> void:
+    for i in range(buildings.size()):
+        var building: Dictionary = buildings[i]
+        if bool(building.get("enemy", true)) or not bool(building.get("completed", false)):
+            continue
+        if float(building.get("hp", 0.0)) <= 0.0 or float(building.get("hp", 0.0)) >= float(building.get("max_hp", 1.0)) - 0.5:
+            continue
+        var worker_index := -1
+        for j in range(units.size()):
+            var u: Dictionary = units[j]
+            if bool(u.get("enemy", false)) or str(u.get("kind", "")) != "peasant":
+                continue
+            if str(u.get("order", "")) != "repair":
+                continue
+            if int(u.get("repair_id", -1)) != int(building.get("id", -1)):
+                continue
+            if float(u.get("hp", 0.0)) <= 0.0:
+                continue
+            worker_index = j
+            break
+        if worker_index < 0:
+            continue
+        var worker: Dictionary = units[worker_index]
+        if Vector2(worker["pos"]).distance_to(Vector2(building["pos"])) > 48.0:
+            worker["pos"] = _move_with_terrain(Vector2(worker["pos"]), Vector2(building["pos"]), float(worker["speed"]), delta, str(worker["kind"]), false)
+            units[worker_index] = worker
+            continue
+        building["hp"] = minf(float(building["max_hp"]), float(building["hp"]) + 25.0 * delta)
+        buildings[i] = building
+        if float(building["hp"]) >= float(building["max_hp"]) - 0.01:
+            worker["order"] = "idle"
+            worker.erase("repair_id")
+            units[worker_index] = worker
+            _set_status("Отремонтировано: " + str(building.get("name", "здание")))
 
 func _prisoners_enabled() -> bool:
     return PrisonersRules.feature_enabled(world_features)
