@@ -1480,7 +1480,65 @@ func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
     return false
 
 
+func _assign_enemy_workers() -> void:
+    # Reassign idle workers when a field, grove, or mine is exhausted.
+    # Resource priorities react to the treasury while a worker-load penalty
+    # prevents all available workers from abandoning one resource for another.
+    var worker_counts := {"food": 0, "wood": 0, "gold": 0}
+    for unit in units:
+        if not bool(unit.get("enemy", false)) or str(unit.get("kind", "")) != "peasant" or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var node_index := int(unit.get("gather_node", -1))
+        if str(unit.get("order", "idle")) == "gather" and node_index >= 3 and node_index < resource_nodes.size() and float(resource_nodes[node_index]["amount"]) > 0.0:
+            var active_type := str(resource_nodes[node_index]["type"])
+            worker_counts[active_type] = int(worker_counts.get(active_type, 0)) + 1
+
+    for worker_index in range(units.size()):
+        var worker: Dictionary = units[worker_index]
+        if not bool(worker.get("enemy", false)) or str(worker.get("kind", "")) != "peasant" or float(worker.get("hp", 0.0)) <= 0.0 or str(worker.get("order", "idle")) == "build":
+            continue
+        var current_node := int(worker.get("gather_node", -1))
+        var current_valid := str(worker.get("order", "idle")) == "gather" and current_node >= 3 and current_node < resource_nodes.size() and float(resource_nodes[current_node]["amount"]) > 0.0
+        if current_valid:
+            continue
+
+        var best_type := ""
+        var best_score := INF
+        for resource_type in ["food", "wood", "gold"]:
+            var target_stock := 360.0 if resource_type == "food" else (240.0 if resource_type == "wood" else 180.0)
+            var score := float(enemy_resources[resource_type]) / target_stock + float(worker_counts[resource_type]) * 0.5
+            var source_available := false
+            for node_index in range(3, resource_nodes.size()):
+                if str(resource_nodes[node_index]["type"]) == resource_type and float(resource_nodes[node_index]["amount"]) > 0.0:
+                    source_available = true
+                    break
+            if source_available and score < best_score:
+                best_score = score
+                best_type = resource_type
+
+        if best_type == "":
+            continue
+        var best_node := -1
+        var best_distance := INF
+        for node_index in range(3, resource_nodes.size()):
+            var node: Dictionary = resource_nodes[node_index]
+            if str(node["type"]) != best_type or float(node["amount"]) <= 0.0:
+                continue
+            var distance: float = Vector2(worker["pos"]).distance_to(Vector2(node["pos"]))
+            if distance < best_distance:
+                best_distance = distance
+                best_node = node_index
+        if best_node >= 0:
+            worker["order"] = "gather"
+            worker["gather_node"] = best_node
+            worker["gather_timer"] = 0.0
+            worker["target"] = resource_nodes[best_node]["pos"]
+            units[worker_index] = worker
+            worker_counts[best_type] = int(worker_counts[best_type]) + 1
+
+
 func _ai_tick() -> void:
+    _assign_enemy_workers()
     _try_enemy_rebuild_barracks()
     var palace_threat_index := _nearest_player_to(Vector2(3500.0, 900.0), 520.0)
     var enemy_army := 0
