@@ -10,6 +10,7 @@ func _initialize() -> void:
 
 func _run_tests() -> void:
     _test_loyalty_clamping_and_rates()
+    _test_fractional_loyalty_accumulation()
     _test_production_thresholds()
     _test_rebellion_thresholds()
     _test_surrender_conditions()
@@ -35,6 +36,14 @@ func _test_loyalty_clamping_and_rates() -> void:
     _expect(int(city["loyalty"]) == 99, "Advancing loyalty must not mutate the source city.")
     var starving := {"loyalty": 50, "food": 0, "garrison_strength": 0, "recommended_garrison": 150}
     _expect(Governance.loyalty_delta(starving) < -0.02, "Starvation and a critically weak garrison must reduce loyalty.")
+
+
+func _test_fractional_loyalty_accumulation() -> void:
+    var city := {"loyalty": 50.0, "food": 100, "garrison_strength": 0, "recommended_garrison": 150, "culture_penalty": 0.0, "mosque_intact": false}
+    var advanced: Dictionary = Governance.advance_loyalty(city, 0.0, 1.0)
+    _expect(float(advanced["loyalty"]) > 50.0 and float(advanced["loyalty"]) < 51.0, "Sub-point per-second loyalty gains must accumulate instead of being rounded away.")
+    var accumulated: Dictionary = Governance.advance_loyalty(advanced, 0.0, 10.0)
+    _expect(float(accumulated["loyalty"]) > float(advanced["loyalty"]), "Fractional loyalty progress must persist between update ticks.")
 
 
 func _test_production_thresholds() -> void:
