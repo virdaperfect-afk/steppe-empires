@@ -1134,7 +1134,6 @@ func _process(delta: float) -> void:
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
-                        projectile_damage *= _wall_defense_multiplier(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
                         projectiles.append({
@@ -1443,9 +1442,9 @@ func _unit_index_by_id(unit_id: int) -> int:
     return -1
 
 
-func _wall_defense_multiplier(unit: Dictionary) -> float:
-    # Archers fighting from behind an intact friendly wall gain a modest defensive
-    # advantage; the bonus disappears immediately when the wall is breached.
+func _wall_incoming_damage_multiplier(unit: Dictionary) -> float:
+    # Archers holding position behind an intact friendly wall take 25% less
+    # incoming projectile damage. A destroyed wall immediately removes cover.
     if str(unit.get("kind", "")) != "archer":
         return 1.0
     var unit_position := Vector2(unit.get("pos", Vector2.ZERO))
@@ -1455,9 +1454,8 @@ func _wall_defense_multiplier(unit: Dictionary) -> float:
         if float(building.get("hp", 0.0)) <= 0.0 or not bool(building.get("completed", false)):
             continue
         if unit_position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 82.0:
-            return 1.25
+            return 0.75
     return 1.0
-
 
 func _update_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
@@ -1472,7 +1470,9 @@ func _update_projectiles(delta: float) -> void:
         var distance := projectile_position.distance_to(target_position)
         var travel := float(projectile["speed"]) * delta
         if distance <= travel + 8.0:
-            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
+            var incoming_damage := maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
+            incoming_damage *= _wall_incoming_damage_multiplier(target)
+            target["hp"] = float(target["hp"]) - incoming_damage
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
