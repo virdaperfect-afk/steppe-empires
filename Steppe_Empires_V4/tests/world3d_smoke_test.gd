@@ -182,6 +182,11 @@ func _run_tests() -> void:
     if not bool(archer_pursuer.get_meta("moving", false)):
         _fail("Archer did not advance into firing range when its target was too far away.")
         return
+    archer_pursuer.position = Vector3(10.0, 0.0, 20.0)
+    combat_world.call("_process_combat", 0.1)
+    if bool(archer_pursuer.get_meta("moving", false)) or not (archer_pursuer.get_meta("move_path", []) as Array).is_empty():
+        _fail("Archer did not stop at its effective firing range.")
+        return
     var archer: Node3D = combat_world.call("_spawn_unit", "archer", Vector3(0.0, 0.0, 12.0), false)
     var arrow_target: Node3D = combat_world.call("_spawn_unit", "spear", Vector3(0.0, 0.0, 17.0), true)
     var arrow_health := float(arrow_target.get_meta("health"))
