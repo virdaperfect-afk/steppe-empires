@@ -1164,6 +1164,19 @@ func _run_tests() -> void:
     var ai_battle: Node = packed.instantiate()
     root.add_child(ai_battle)
     await process_frame
+    ai_battle.call("_ai_tick")
+    var ai_units: Array = ai_battle.get("units")
+    var wall_garrison_archers := 0
+    for ai_unit in ai_units:
+        if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) == "archer":
+            if str(ai_unit["order"]) != "idle" or float(ai_battle.call("_wall_incoming_damage_multiplier", ai_unit)) != 0.75:
+                _fail("Bukhara archers must hold their protected wall positions until the city is threatened.")
+                return
+            wall_garrison_archers += 1
+    if wall_garrison_archers != 4:
+        _fail("Bukhara must maintain four archers in its wall garrison.")
+        return
+
     var palace_threat_position := Vector2(3470.0, 930.0)
     ai_battle.call("_spawn", "jigit", palace_threat_position, false)
     ai_battle.call("_ai_tick")
