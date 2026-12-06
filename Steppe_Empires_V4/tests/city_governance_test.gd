@@ -17,6 +17,7 @@ func _run_tests() -> void:
     _test_rebellion_thresholds()
     _test_surrender_conditions()
     _test_surrender_outcomes()
+    _test_unconditional_surrender_terms()
     _test_governor_assignment()
     if failed:
         quit(1)
@@ -125,6 +126,13 @@ func _test_surrender_outcomes() -> void:
     _expect(not bool(honourable["plunder_allowed"]), "Honourable surrender must prohibit plunder.")
     var plundered: Dictionary = Governance.surrender_terms({}, false, true)
     _expect(int(plundered["loyalty"]) == 10 and int(plundered["gold_delta"]) == 300 and int(plundered["authority_delta"]) == -25, "Plunder outcome values mismatch.")
+
+
+func _test_unconditional_surrender_terms() -> void:
+    var ordinary: Dictionary = Governance.unconditional_surrender_terms({"food_and_morale_below_threshold": false})
+    _expect(int(ordinary["loyalty"]) == 20 and int(ordinary["authority_delta"]) == 0 and not bool(ordinary["plunder_allowed"]), "Unconditional surrender must transfer the city at 20 loyalty without plunder.")
+    var starving: Dictionary = Governance.unconditional_surrender_terms({"food_and_morale_below_threshold": true})
+    _expect(int(starving["loyalty"]) == 20 and int(starving["authority_delta"]) == -15, "A city surrendering below both food and morale thresholds must cost 15 authority.")
 
 
 func _test_governor_assignment() -> void:
