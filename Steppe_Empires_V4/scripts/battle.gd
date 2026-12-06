@@ -478,7 +478,7 @@ func _update_construction(delta: float) -> void:
             continue
         var builder: Dictionary = units[builder_index]
         if Vector2(builder["pos"]).distance_to(Vector2(building["pos"])) > 42.0:
-            builder["pos"] = _move_with_terrain(Vector2(builder["pos"]), Vector2(building["pos"]), float(builder["speed"]), delta)
+            builder["pos"] = _move_with_terrain(Vector2(builder["pos"]), Vector2(building["pos"]), float(builder["speed"]), delta, str(builder["kind"]), bool(builder["enemy"]))
             units[builder_index] = builder
         else:
             var construction_time := maxf(1.0, float(building.get("build_time", 18.0)))
@@ -893,7 +893,7 @@ func _process(delta: float) -> void:
                 var building_distance := Vector2(unit["pos"]).distance_to(Vector2(target_building["pos"]))
                 var attack_range := maxf(34.0, float(unit["range"]))
                 if building_distance > attack_range:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     target_building["hp"] = maxf(0.0, float(target_building["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[target_building_index] = target_building
@@ -919,7 +919,7 @@ func _process(delta: float) -> void:
                 var node: Dictionary = resource_nodes[node_index]
                 var node_distance: float = unit["pos"].distance_to(node["pos"])
                 if node_distance > float(node["radius"]):
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), float(unit["speed"]), delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 else:
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
@@ -957,14 +957,14 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.4
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target) * _morale_damage_factor(unit)
+                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
                 var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), float(unit["speed"]), delta)
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
             for b in range(buildings.size()):
@@ -975,13 +975,13 @@ func _process(delta: float) -> void:
                 var aul: Dictionary = buildings[aul_index]
                 var aul_distance := Vector2(unit["pos"]).distance_to(Vector2(aul["pos"]))
                 if aul_distance > 54.0:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), float(unit["speed"]), delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     aul["hp"] = maxf(0.0, float(aul["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
-            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta)
+            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
                 unit["combat_target_index"] = -1
@@ -1057,7 +1057,7 @@ func _update_projectiles(delta: float) -> void:
         var distance := projectile_position.distance_to(target_position)
         var travel := float(projectile["speed"]) * delta
         if distance <= travel + 8.0:
-            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - float(target["armor"]))
+            target["hp"] = float(target["hp"]) - maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
@@ -1271,13 +1271,59 @@ func _prune_morale_events() -> void:
             leader_death_events.remove_at(i)
 
 
-func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary) -> float:
-    var base_damage: float = maxf(1.0, float(attacker["attack"]) - float(defender["armor"]))
+func _is_flanking_position(attacker_index: int, defender_index: int) -> bool:
+    if attacker_index < 0 or attacker_index >= units.size() or defender_index < 0 or defender_index >= units.size():
+        return false
+    if str(units[attacker_index]["kind"]) != "batyr":
+        return false
+    var attacker_position: Vector2 = units[attacker_index]["pos"]
+    var defender_position: Vector2 = units[defender_index]["pos"]
+    var attack_direction := (defender_position - attacker_position).normalized()
+    for ally_index in range(units.size()):
+        if ally_index == attacker_index or ally_index == defender_index:
+            continue
+        var ally: Dictionary = units[ally_index]
+        if bool(ally["enemy"]) != bool(units[attacker_index]["enemy"]) or float(ally["hp"]) <= 0.0:
+            continue
+        var relative_position: Vector2 = Vector2(ally["pos"]) - defender_position
+        if relative_position.length() <= 120.0 and relative_position.dot(attack_direction) > 0.0:
+            return true
+    return false
+
+
+func _is_steppe(position: Vector2) -> bool:
+    return (position.x <= 1750.0 and position.y >= 1800.0) or (position.x >= 2110.0 and position.x <= 2420.0)
+
+
+func _is_mountain(position: Vector2) -> bool:
+    return Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0)).has_point(position) and not Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0)).has_point(position)
+
+
+func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
+    if not is_enemy and _is_cavalry(kind) and _is_steppe(position):
+        return 1.15
+    return 1.0
+
+
+func _effective_armor(unit: Dictionary) -> float:
+    var armor := float(unit.get("armor", 0.0))
+    if not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))) and _is_mountain(Vector2(unit.get("pos", Vector2.ZERO))):
+        armor *= 1.10
+    return armor
+
+
+func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary, flank_bonus: bool = false) -> float:
+    var defender_armor := _effective_armor(defender)
+    var damage: float = maxf(1.0, float(attacker["attack"]) - defender_armor)
+    if str(attacker["kind"]) == "batyr" and flank_bonus:
+        damage *= 1.30
     if _is_cavalry(str(attacker["kind"])) and float(attacker.get("charge_meter", 0.0)) >= 90.0 and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
         attacker["charge_meter"] = 0.0
         attacker["charge_cooldown"] = 4.0
-        return maxf(1.0, float(attacker["attack"]) * 1.75 - float(defender["armor"]))
-    return base_damage
+        damage = maxf(1.0, float(attacker["attack"]) * 1.75 - defender_armor)
+        if str(attacker["kind"]) == "batyr" and flank_bonus:
+            damage *= 1.30
+    return damage
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
@@ -1635,9 +1681,10 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
     return world_path
 
 
-func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float) -> Vector2:
+func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float, unit_kind: String = "", is_enemy: bool = false) -> Vector2:
+    var effective_speed := speed * _terrain_speed_multiplier(unit_kind, position, is_enemy)
     if _world_to_grid(position) == _world_to_grid(target_position):
-        return _world_clamp(position.move_toward(target_position, speed * delta))
+        return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var path := _find_path(position, target_position)
     if path.is_empty():
         return position
@@ -1648,7 +1695,7 @@ func _move_with_terrain(position: Vector2, target_position: Vector2, speed: floa
             break
     if waypoint.distance_to(target_position) < 48.0:
         waypoint = target_position
-    return _world_clamp(position.move_toward(waypoint, speed * delta))
+    return _world_clamp(position.move_toward(waypoint, effective_speed * delta))
 
 
 func _world_clamp(position: Vector2) -> Vector2:
