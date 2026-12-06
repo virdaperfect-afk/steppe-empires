@@ -1368,7 +1368,7 @@ func _process(delta: float) -> void:
                 if str(unit.get("kind", "")) == "siege_tower":
                     attack_range = 112.0
                 if building_distance > attack_range:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     var previous_building_hp := float(target_building["hp"])
                     var building_damage := maxf(1.0, float(unit["attack"]) - 1.0)
@@ -1393,7 +1393,7 @@ func _process(delta: float) -> void:
                 unit["order"] = "idle"
                 unit.erase("build_id")
             else:
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
@@ -1403,13 +1403,14 @@ func _process(delta: float) -> void:
                 var node: Dictionary = resource_nodes[node_index]
                 var node_distance: float = unit["pos"].distance_to(node["pos"])
                 if node_distance > float(node["radius"]):
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 else:
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
                         var resource_type: String = str(node["type"])
-                        var amount := mini(10, int(node["amount"]))
+                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) if resource_type == "food" else 10.0
+                        var amount := mini(int(floor(gather_amount)), int(node["amount"]))
                         if bool(unit["enemy"]):
                             enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
                         else:
@@ -1426,7 +1427,7 @@ func _process(delta: float) -> void:
                 var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
                 if retreat_direction.length_squared() < 0.001:
                     retreat_direction = Vector2.RIGHT
-                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * float(unit["speed"]) * delta)
+                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * _effective_unit_speed(unit) * delta)
             elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
@@ -1445,10 +1446,10 @@ func _process(delta: float) -> void:
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
-                var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
+                var movement_step: float = minf(distance - float(unit["range"]), _effective_unit_speed(unit) * delta)
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
             for b in range(buildings.size()):
@@ -1459,13 +1460,13 @@ func _process(delta: float) -> void:
                 var aul: Dictionary = buildings[aul_index]
                 var aul_distance := Vector2(unit["pos"]).distance_to(Vector2(aul["pos"]))
                 if aul_distance > 54.0:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     aul["hp"] = maxf(0.0, float(aul["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
-            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
                 unit["combat_target_index"] = -1
