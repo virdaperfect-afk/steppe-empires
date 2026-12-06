@@ -289,6 +289,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run fatigue system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fatigue_test.gd 2>&1 | tee logs/fatigue-test.log
+          if grep -E "FATIGUE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fatigue-test.log; then
+            echo "Fatigue system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FATIGUE TESTS PASSED" logs/fatigue-test.log; then
+            echo "Fatigue system tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |

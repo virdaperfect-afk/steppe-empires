@@ -13,6 +13,8 @@ const DiseaseRules = preload("res://scripts/disease.gd")
 const AmbushRules = preload("res://scripts/ambush.gd")
 const ExperienceRules = preload("res://scripts/experience.gd")
 const InternalEvents = preload("res://scripts/internal_events.gd")
+const FatigueRules = preload("res://scripts/fatigue.gd")
+const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
@@ -56,6 +58,9 @@ var field_victory_awarded := false
 var _disease_check_timer := 0.0
 var event_timer := 0.0
 var pending_event: Dictionary = {}
+var coalition_state := {"active": false, "members": [], "attack_in": 0.0}
+var tribes_destroyed_count := 0
+var event_choice_buttons: Array[Button] = []
 var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
@@ -354,25 +359,38 @@ func _make_hud() -> void:
         prisoner_button.pressed.connect(_resolve_prisoners.bind(str(prisoner_action[1])))
         utility_row.add_child(prisoner_button)
 
+    var event_row := HBoxContainer.new()
+    event_row.position = Vector2(10, 330)
+    event_row.add_theme_constant_override("separation", 6)
+    hud.add_child(event_row)
+    for i in range(2):
+        var event_button := Button.new()
+        event_button.text = "Выбор %d" % (i + 1)
+        event_button.custom_minimum_size = Vector2(220, 44)
+        event_button.disabled = true
+        event_button.pressed.connect(_event_choice.bind(i))
+        event_row.add_child(event_button)
+        event_choice_buttons.append(event_button)
+
     city_label = Label.new()
-    city_label.position = Vector2(10, 330)
+    city_label.position = Vector2(10, 382)
     city_label.custom_minimum_size = Vector2(550, 28)
     city_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(city_label)
     surrender_button = Button.new()
     surrender_button.text = "Принять почётную сдачу"
-    surrender_button.position = Vector2(10, 360)
+    surrender_button.position = Vector2(10, 412)
     surrender_button.custom_minimum_size = Vector2(250, 48)
     surrender_button.pressed.connect(_accept_honourable_surrender)
     hud.add_child(surrender_button)
     unconditional_surrender_button = Button.new()
     unconditional_surrender_button.text = "Принять безоговорочную сдачу"
-    unconditional_surrender_button.position = Vector2(10, 414)
+    unconditional_surrender_button.position = Vector2(10, 466)
     unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
     unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
     hud.add_child(unconditional_surrender_button)
     governor_option = OptionButton.new()
-    governor_option.position = Vector2(270, 360)
+    governor_option.position = Vector2(270, 412)
     governor_option.custom_minimum_size = Vector2(170, 48)
     governor_option.add_item("Родственник", 0)
     governor_option.add_item("Местный знатный", 1)
@@ -382,19 +400,19 @@ func _make_hud() -> void:
     hud.add_child(governor_option)
     governor_button = Button.new()
     governor_button.text = "Назначить"
-    governor_button.position = Vector2(445, 360)
+    governor_button.position = Vector2(445, 412)
     governor_button.custom_minimum_size = Vector2(110, 48)
     governor_button.pressed.connect(_assign_selected_governor)
     hud.add_child(governor_button)
     plunder_button = Button.new()
     plunder_button.text = "Разграбить город"
-    plunder_button.position = Vector2(10, 468)
+    plunder_button.position = Vector2(10, 520)
     plunder_button.custom_minimum_size = Vector2(250, 48)
     plunder_button.pressed.connect(_plunder_city)
     hud.add_child(plunder_button)
 
     selected_label = Label.new()
-    selected_label.position = Vector2(10, 278)
+    selected_label.position = Vector2(10, 580)
     selected_label.custom_minimum_size = Vector2(550, 32)
     selected_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(selected_label)
@@ -978,6 +996,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "sick_timer": 0.0,
         "disease_exposure_timer": 0.0,
         "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"],
+        "fatigue": 0.0,
         "kills": 0,
         "xp_level": 0
     })
@@ -1669,6 +1688,87 @@ func _update_ambush_and_disease(delta: float) -> void:
         units[i] = unit
 
 
+func _update_coalition_ai(delta: float) -> void:
+    if not CoalitionRules.feature_enabled(world_features):
+        return
+    coalition_state = CoalitionRules.tick(coalition_state, delta)
+    if bool(coalition_state.get("active", false)):
+        if CoalitionRules.is_attack_due(coalition_state):
+            var member_names := ", ".join(coalition_state.get("members", []))
+            _set_status("Коалиция начинает совместный поход: %s" % member_names)
+            for i in range(4):
+                _spawn("tribal_rider", Vector2(3450.0 + float(i) * 28.0, 1000.0 + float(i % 2) * 35.0), true)
+                var raider_index := units.size() - 1
+                units[raider_index]["order"] = "attack_move"
+                units[raider_index]["target"] = START_POSITION
+                units[raider_index]["tribe_raider"] = true
+                units[raider_index]["coalition_raider"] = true
+            coalition_state["attack_in"] = 90.0
+        return
+
+    tribes_destroyed_count = 0
+    for tribe in tribes:
+        if bool(tribe.get("destroyed", false)):
+            tribes_destroyed_count += 1
+    var player_settlements := 1
+    for building in buildings:
+        if not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and str(building.get("kind", "")) in ["aul", "palace", "house"]:
+            player_settlements += 1
+    if not CoalitionRules.should_consider(player_settlements, player_fear, tribes_destroyed_count):
+        return
+    var members: Array = []
+    for nation in nations:
+        if CoalitionRules.nation_joins(float(nation.get("relation", 0.0)), randf()):
+            members.append(str(nation.get("id", nation.get("name", "khan"))))
+    if members.size() >= 2:
+        coalition_state = CoalitionRules.form_coalition(members)
+        _set_status("Против вас сложилась коалиция: %s" % ", ".join(members))
+
+
+func _update_fatigue(delta: float) -> void:
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var order := str(unit.get("order", "idle"))
+        if order in ["move", "attack_move", "retreat", "attack_building"]:
+            unit["fatigue"] = FatigueRules.on_march(float(unit.get("fatigue", 0.0)), delta)
+        for building in buildings:
+            if bool(building.get("enemy", true)) or str(building.get("kind", "")) != "aul":
+                continue
+            if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(Vector2(building.get("pos", Vector2.ZERO))) < 160.0:
+                unit["fatigue"] = FatigueRules.rest_in_city(float(unit.get("fatigue", 0.0)), delta)
+                break
+        units[i] = unit
+
+
+func _event_choice(choice_index: int) -> void:
+    if pending_event.is_empty():
+        _set_status("Нет активного события.")
+        return
+    var choices: Array = pending_event.get("choices", [])
+    if choice_index < 0 or choice_index >= choices.size():
+        return
+    _resolve_pending_event(str(choices[choice_index]))
+
+
+func _event_choice_label(choice: String) -> String:
+    match choice:
+        "spend_food": return "Заплатить 150 еды"
+        "lose_food": return "Потерять урожай"
+        "burn_fields": return "Сжечь поля (50 дерева)"
+        "lose_half_food": return "Потерять половину еды"
+        "accept_sufism": return "Принять суфизм"
+        "refuse": return "Отказаться"
+        "pay": return "Уплатить 200 золота"
+        "war": return "Отказать — война"
+        "accept_quest": return "Принять защиту"
+        "refuse_relation": return "Отказать племени"
+        "give_riders": return "Дать 4 всадника"
+        "military_anger": return "Отказать военным"
+        _: return choice
+
+
 func _update_internal_events(delta: float) -> void:
     var phase3_enabled := bool(world_features.get("court", false)) or bool(world_features.get("tribes", false))
     event_timer += delta
@@ -1679,6 +1779,15 @@ func _update_internal_events(delta: float) -> void:
     event_timer = 0.0
     pending_event = InternalEvents.pick(randi())
     _set_status("Событие: %s" % str(pending_event.get("title", pending_event.get("id", ""))))
+    var choices: Array = pending_event.get("choices", [])
+    for i in range(event_choice_buttons.size()):
+        var event_button: Button = event_choice_buttons[i]
+        if i < choices.size():
+            event_button.text = _event_choice_label(str(choices[i]))
+            event_button.disabled = false
+        else:
+            event_button.text = "—"
+            event_button.disabled = true
     _refresh_hud()
 
 
@@ -1707,6 +1816,9 @@ func _resolve_pending_event(choice: String) -> void:
     court_state["military"] = float(result.get("military_influence", court_state.get("military", 50.0)))
     _set_status(str(result.get("message", "Событие обработано.")))
     pending_event = {}
+    for event_button in event_choice_buttons:
+        event_button.disabled = true
+        event_button.text = "Выбор"
     _refresh_hud()
 
 
@@ -1845,6 +1957,8 @@ func _process(delta: float) -> void:
     _update_phase3(delta)
     _update_ambush_and_disease(delta)
     _update_internal_events(delta)
+    _update_coalition_ai(delta)
+    _update_fatigue(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2022,6 +2136,7 @@ func _process(delta: float) -> void:
                             var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
                             projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
+                        projectile_damage *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -2040,6 +2155,10 @@ func _process(delta: float) -> void:
                         if FameRules.feature_enabled(world_features):
                             melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
                         melee_hit *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
+                        melee_hit *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
+                        unit["fatigue"] = FatigueRules.on_combat(float(unit.get("fatigue", 0.0)))
+                        if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80:
+                            unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
                         target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
                         if float(target["hp"]) <= 0.0:
                             var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
@@ -2699,6 +2818,7 @@ func _update_morale(unit_index: int, delta: float) -> void:
 
     var morale := float(unit.get("morale", 100.0))
     var morale_loss_multiplier := ExperienceRules.morale_loss_multiplier(int(unit.get("xp_level", 0)))
+    var fatigue_morale_penalty := FatigueRules.morale_penalty(float(unit.get("fatigue", 0.0)))
     var seen_events: Array = unit.get("morale_seen_events", [])
     var seen_leader_events: Array = unit.get("morale_seen_leader_events", [])
     var unit_position: Vector2 = unit["pos"]
@@ -2731,6 +2851,8 @@ func _update_morale(unit_index: int, delta: float) -> void:
         enemy_nearby = _nearest_enemy(unit_index, 160.0) >= 0
     if not enemy_nearby:
         morale += 10.0 * maxf(0.0, delta)
+    if fatigue_morale_penalty > 0.0:
+        morale -= fatigue_morale_penalty * maxf(0.0, delta) / 10.0
 
     unit["morale_seen_events"] = seen_events
     unit["morale_seen_leader_events"] = seen_leader_events
