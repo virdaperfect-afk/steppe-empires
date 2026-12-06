@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func _run_tests() -> void:
 	_test_scenario_briefs()
+	_test_campaign_lifecycle_and_rewards()
 	_test_pasture_and_migration()
 	_test_subject_obedience()
 	_test_migration_routes()
@@ -59,6 +60,20 @@ func _test_subject_obedience() -> void:
 	_expect(Director.follows_migration(loyal), "Loyal subjects should follow migration.")
 	_expect(not Director.follows_migration(disloyal), "Disloyal subjects should remain behind.")
 	_expect(Director.subject_obedience_score(100.0, 100.0, true, 100.0) <= 100.0, "Obedience score must be capped.")
+
+func _test_campaign_lifecycle_and_rewards() -> void:
+	var state := Director.create_campaign_state("steppe_alliance")
+	_expect(not state.is_empty() and not bool(state.get("victory", true)), "Known scenario must create an active campaign state.")
+	var partial := Director.advance_campaign_state(state, {"resources": {"food": 200, "wood": 100, "gold": 100}, "friendly_completed_buildings": 1})
+	_expect(not bool(partial.get("victory", false)), "Campaign must remain active while objectives are incomplete.")
+	var complete := Director.advance_campaign_state(partial, {"resources": {"food": 200, "wood": 150, "gold": 100}, "friendly_completed_buildings": 3, "elapsed_seconds": 50})
+	_expect(bool(complete.get("victory", false)), "Campaign must complete when every objective is fulfilled.")
+	var claim := Director.claim_campaign_rewards(complete)
+	_expect(bool(claim.state.get("rewards_claimed", false)), "Victory rewards must be marked claimed.")
+	_expect(int(claim.rewards.get("gold", 0)) == 120, "Claim must return the scenario's configured reward.")
+	var second_claim := Director.claim_campaign_rewards(claim.state)
+	_expect(second_claim.rewards.is_empty(), "Campaign rewards must not be claimable twice.")
+	_expect(Director.create_campaign_state("not_a_scenario").is_empty(), "Unknown scenario must not create campaign state.")
 
 func _test_scenario_briefs() -> void:
 	var bukhara := Director.scenario_definition("bukhara_siege")
