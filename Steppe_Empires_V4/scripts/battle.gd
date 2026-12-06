@@ -79,7 +79,7 @@ var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
-var resources := {"food": 400, "wood": 300, "gold": 200}
+var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -355,6 +355,16 @@ func _make_hud() -> void:
     e2.custom_minimum_size = Vector2(120, 48)
     e2.pressed.connect(_event_choice.bind(1))
     event_row.add_child(e2)
+    var spy_btn := Button.new()
+    spy_btn.text = "Шпион"
+    spy_btn.custom_minimum_size = Vector2(110, 48)
+    spy_btn.pressed.connect(_hire_spy)
+    event_row.add_child(spy_btn)
+    var irr_btn := Button.new()
+    irr_btn.text = "Ирригация"
+    irr_btn.custom_minimum_size = Vector2(120, 48)
+    irr_btn.pressed.connect(_begin_irrigation)
+    event_row.add_child(irr_btn)
 
     util_row.add_theme_constant_override("separation", 6)
     hud.add_child(util_row)
@@ -3207,6 +3217,33 @@ func _update_fertility(delta: float) -> void:
 func _is_night_time() -> bool:
     return NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed)
 
+
+
+func _begin_irrigation() -> void:
+    if not FertilityRules.feature_enabled(world_features):
+        _set_status("Плодородие/ирригация выключены.")
+        return
+    if irrigation_timer > 0.0:
+        _set_status("Ирригация уже идёт (%.0f с)." % irrigation_timer)
+        return
+    var wood := int(resources.get("wood", 0))
+    var stone := int(resources.get("stone", resources.get("gold", 0)))  # stone may alias until resource expanded
+    # Prefer explicit stone if present; else allow gold as temporary stand-in is wrong — use wood only fallback
+    if "stone" not in resources:
+        resources["stone"] = int(resources.get("stone", 50))
+        stone = int(resources["stone"])
+    if not FertilityRules.can_irrigate(wood, stone, irrigation_timer > 0.0):
+        _set_status("Нужно 400 дерева и 200 камня для ирригации.")
+        return
+    var started: Dictionary = FertilityRules.start_irrigation(wood, stone)
+    if not bool(started.get("accepted", false)):
+        _set_status("Не удалось начать ирригацию.")
+        return
+    resources["wood"] = int(started["wood"])
+    resources["stone"] = int(started["stone"])
+    irrigation_timer = float(started["timer"])
+    _set_status("Ирригация начата (40 с).")
+    _refresh_hud()
 
 func _hire_spy() -> void:
     if not SpiesRules.feature_enabled(world_features):
