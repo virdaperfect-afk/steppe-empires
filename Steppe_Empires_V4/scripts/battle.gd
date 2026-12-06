@@ -2277,7 +2277,7 @@ func _process(delta: float) -> void:
             # Archers must react immediately to a nearby melee threat, even
             # while their normal target-scan cache is still valid.
             if str(unit.get("kind", "")) == "archer":
-                var close_threat := _nearest_enemy(i, _archer_retreat_distance() + 1.0)
+                var close_threat := _nearest_contact_enemy(i, _archer_retreat_distance() + 1.0)
                 if close_threat >= 0:
                     target_index = close_threat
                     unit["combat_target_index"] = close_threat
@@ -3131,6 +3131,26 @@ func _nearest_enemy(index: int, radius: float) -> int:
         tactical_score -= _focus_fire_bonus(units[j])
         if tactical_score < best_score:
             best_score = tactical_score
+            best = j
+    return best
+
+
+func _nearest_contact_enemy(index: int, radius: float) -> int:
+    # Contact-range threats are detectable even before fog-of-war visibility
+    # updates, so archers can evade a melee unit that has reached their line.
+    if index < 0 or index >= units.size():
+        return -1
+    var best := -1
+    var best_distance := radius
+    var side: bool = bool(units[index].get("enemy", false))
+    for j in range(units.size()):
+        if j == index or bool(units[j].get("neutral", false)):
+            continue
+        if bool(units[j].get("enemy", false)) == side or float(units[j].get("hp", 0.0)) <= 0.0:
+            continue
+        var distance := Vector2(units[index].get("pos", Vector2.ZERO)).distance_to(Vector2(units[j].get("pos", Vector2.ZERO)))
+        if distance <= best_distance:
+            best_distance = distance
             best = j
     return best
 
