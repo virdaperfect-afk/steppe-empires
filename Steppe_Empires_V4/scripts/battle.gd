@@ -1,5 +1,6 @@
 extends Node2D
 
+const CityRules = preload("res://scripts/city_governance.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -24,6 +25,13 @@ var game_time := 0.0
 var commander_unit_id := -1
 var recent_casualties: Array[Dictionary] = []
 var leader_death_events: Array[Dictionary] = []
+var city_state: Dictionary = {}
+var city_loyalty_timer := 0.0
+var city_rebellion_timer := 0.0
+var city_suppression_timer := 0.0
+var player_authority := 0.0
+var player_fear := 0.0
+var player_respect := 0.0
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -62,6 +70,10 @@ var status_label: Label
 var selected_label: Label
 var event_log_label: Label
 var event_log: Array[String] = []
+var city_label: Label
+var surrender_button: Button
+var governor_option: OptionButton
+var governor_button: Button
 
 
 func _ready() -> void:
@@ -86,6 +98,7 @@ func _ready() -> void:
         {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
     ]
     _create_initial_buildings()
+    city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0}
     _make_hud()
 
     _spawn("jigit", Vector2(650, 3000), false)
@@ -233,6 +246,33 @@ func _make_hud() -> void:
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    city_label = Label.new()
+    city_label.position = Vector2(10, 330)
+    city_label.custom_minimum_size = Vector2(550, 28)
+    city_label.add_theme_font_size_override("font_size", 14)
+    hud.add_child(city_label)
+    surrender_button = Button.new()
+    surrender_button.text = "Предложить почётную сдачу"
+    surrender_button.position = Vector2(10, 360)
+    surrender_button.custom_minimum_size = Vector2(250, 48)
+    surrender_button.pressed.connect(_accept_honourable_surrender)
+    hud.add_child(surrender_button)
+    governor_option = OptionButton.new()
+    governor_option.position = Vector2(270, 360)
+    governor_option.custom_minimum_size = Vector2(170, 48)
+    governor_option.add_item("Родственник", 0)
+    governor_option.add_item("Местный знатный", 1)
+    governor_option.add_item("Военный батыр", 2)
+    governor_option.add_item("Жёсткий", 3)
+    governor_option.add_item("Справедливый", 4)
+    hud.add_child(governor_option)
+    governor_button = Button.new()
+    governor_button.text = "Назначить"
+    governor_button.position = Vector2(445, 360)
+    governor_button.custom_minimum_size = Vector2(110, 48)
+    governor_button.pressed.connect(_assign_selected_governor)
+    hud.add_child(governor_button)
+
     selected_label = Label.new()
     selected_label.position = Vector2(10, 278)
     selected_label.custom_minimum_size = Vector2(550, 32)
@@ -297,6 +337,15 @@ func _refresh_hud() -> void:
             selected_label.text = "Выбрано: " + "   ".join(selected_details)
     if is_instance_valid(event_log_label) and not event_log.is_empty():
         event_log_label.text = "\n".join(event_log)
+    if is_instance_valid(city_label) and not city_state.is_empty():
+        var owner_text := "под контролем Бухары" if bool(city_state.get("owner_enemy", true)) else "под вашим контролем"
+        city_label.text = "БУХАРА · %s · Лояльность %d · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), str(city_state.get("governor_type", "нет"))]
+    if is_instance_valid(surrender_button):
+        surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not _city_surrender_eligible()
+    if is_instance_valid(governor_option):
+        governor_option.disabled = not bool(city_state.get("captured", false))
+    if is_instance_valid(governor_button):
+        governor_button.disabled = not bool(city_state.get("captured", false))
     if is_instance_valid(resource_label):
         var training_status := ""
         if not recruitment_queue.is_empty():
@@ -934,6 +983,12 @@ func _process(delta: float) -> void:
         var unit: Dictionary = units[i]
         if unit["hp"] <= 0:
             continue
+        if bool(unit.get("neutral", false)):
+            unit["neutral_escape_timer"] = maxf(0.0, float(unit.get("neutral_escape_timer", 0.0)) - delta)
+            if float(unit["neutral_escape_timer"]) <= 0.0:
+                unit["hp"] = 0.0
+                units[i] = unit
+                continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
         var morale_timer := float(unit.get("morale_update_timer", 0.0)) + delta
@@ -1108,9 +1163,171 @@ func _process(delta: float) -> void:
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
+    _update_city_governance(delta)
     _check_end()
     _refresh_hud()
     queue_redraw()
+
+
+func _city_siege_snapshot() -> Dictionary:
+    var snapshot: Dictionary = city_state.duplicate(true)
+    var center := Vector2(3500.0, 900.0)
+    for building in buildings:
+        if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
+            snapshot["citadel_hp"] = float(building.get("hp", 0.0))
+            snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
+            break
+    var defenders := 0
+    var attack_power := 0.0
+    var defense_power := 0.0
+    var morale_total := 0.0
+    for unit in units:
+        if float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) == "peasant":
+            continue
+        if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) > 520.0:
+            continue
+        var strength := maxf(0.5, float(unit.get("max_hp", 50.0)) / 90.0)
+        if bool(unit.get("enemy", false)):
+            defenders += 1
+            defense_power += strength
+            morale_total += float(unit.get("morale", 100.0))
+        elif not bool(unit.get("neutral", false)):
+            attack_power += strength
+    snapshot["defenders"] = float(defenders)
+    snapshot["garrison_strength"] = defense_power
+    snapshot["attacker_strength"] = attack_power
+    snapshot["morale"] = morale_total / float(defenders) if defenders > 0 else 0.0
+    snapshot["food"] = float(enemy_resources.get("food", 0))
+    snapshot["food_and_morale_below_threshold"] = snapshot["food"] <= 0.0 and float(snapshot["morale"]) < 30.0
+    return snapshot
+
+
+func _city_surrender_eligible() -> bool:
+    return not city_state.is_empty() and not bool(city_state.get("captured", false)) and CityRules.surrender_eligible(_city_siege_snapshot())
+
+
+func _accept_honourable_surrender() -> void:
+    if not _city_surrender_eligible():
+        _set_status("Бухара ещё не готова к капитуляции. Ослабь гарнизон, цитадель или запасы города.")
+        return
+    var snapshot := _city_siege_snapshot()
+    var terms := CityRules.surrender_terms(snapshot, true, false)
+    var escape_count := int(round(float(snapshot.get("defenders", 0.0)) * float(terms.get("neutral_escape_fraction", 0.5))))
+    var escaped := 0
+    for i in range(units.size()):
+        if not bool(units[i].get("enemy", false)) or str(units[i].get("kind", "")) == "peasant" or float(units[i].get("hp", 0.0)) <= 0.0:
+            continue
+        if Vector2(units[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) > 520.0:
+            continue
+        if escaped < escape_count:
+            units[i]["enemy"] = false
+            units[i]["neutral"] = true
+            units[i]["order"] = "retreat"
+            units[i]["target"] = Vector2(4050.0, 900.0)
+            units[i]["neutral_escape_timer"] = 20.0
+            escaped += 1
+        else:
+            units[i]["enemy"] = false
+            units[i]["order"] = "idle"
+            units[i]["target"] = units[i]["pos"]
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_state["loyalty"] = int(terms.get("loyalty", 65))
+    city_state["governor_type"] = ""
+    city_state["governor_fidelity"] = 0.0
+    city_state["held_timer"] = 0.0
+    player_respect += float(terms.get("respect_delta", 10))
+    _set_status("Бухара приняла почётную сдачу. Половина гарнизона уходит под нейтральным флагом; грабёж запрещён.")
+    _refresh_hud()
+
+
+func _assign_selected_governor() -> void:
+    if not bool(city_state.get("captured", false)):
+        _set_status("Сначала возьми Бухару под контроль.")
+        return
+    var types := ["relative", "local_noble", "warrior", "strict", "just"]
+    city_state = CityRules.assign_governor(city_state, types[governor_option.selected])
+    _set_status("Наместник назначен. Лояльность снижена за смену власти.")
+    _refresh_hud()
+
+
+func _update_city_governance(delta: float) -> void:
+    if city_state.is_empty() or not bool(city_state.get("captured", false)):
+        return
+    city_loyalty_timer += delta
+    city_rebellion_timer += delta
+    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
+    var snapshot: Dictionary = city_state.duplicate(true)
+    var center := Vector2(3500.0, 900.0)
+    var garrison := 0.0
+    for unit in units:
+        if bool(unit.get("enemy", false)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) == "peasant":
+            continue
+        if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) <= 520.0:
+            garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 90.0)
+    snapshot["garrison_strength"] = garrison
+    snapshot["recommended_garrison"] = 150.0
+    snapshot["culture_penalty"] = 0.012
+    if city_loyalty_timer >= 1.0:
+        var elapsed := city_loyalty_timer
+        city_loyalty_timer = 0.0
+        city_state = CityRules.advance_loyalty(snapshot, player_authority, elapsed)
+        if float(city_state.get("loyalty", 50)) < 30.0:
+            city_state["low_loyalty_timer"] = float(city_state.get("low_loyalty_timer", 0.0)) + elapsed
+        else:
+            city_state["low_loyalty_timer"] = 0.0
+        if float(city_state.get("governor_fidelity", 0.0)) > 0.0 and float(city_state.get("low_loyalty_timer", 0.0)) >= 60.0:
+            city_state["governor_fidelity"] = maxf(0.0, float(city_state["governor_fidelity"]) - 5.0 * elapsed / 60.0)
+        _refresh_hud()
+    if city_rebellion_timer >= CityRules.REBELLION_CHECK_INTERVAL:
+        city_rebellion_timer = 0.0
+        if CityRules.should_rebel(float(city_state.get("loyalty", 50)), randf(), player_respect, str(city_state.get("governor_type", ""))) and int(city_state.get("rebellion_wave", 0)) < 3:
+            _start_city_rebellion()
+    if bool(city_state.get("rebellion_active", false)):
+        var rebels_alive := 0
+        for unit in units:
+            if bool(unit.get("enemy", false)) and bool(unit.get("rebel", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                rebels_alive += 1
+        if rebels_alive == 0:
+            city_suppression_timer += delta
+            if city_suppression_timer >= 15.0:
+                city_state["rebellion_active"] = false
+                city_state["rebellion_wave"] = 0
+                city_state["loyalty"] = mini(60, int(city_state.get("loyalty", 0)) + 20)
+                city_suppression_timer = 0.0
+                _set_status("Восстание подавлено. Лояльность Бухары восстановлена.")
+        else:
+            city_suppression_timer = 0.0
+
+
+func _start_city_rebellion() -> void:
+    var loyalty := float(city_state.get("loyalty", 50))
+    var cruelty := 1.6 if float(city_state.get("cruelty_penalty", 0.0)) > 0.0 else 1.0
+    var wave_size := clampi(roundi(6.0 * maxf(0.2, (40.0 - loyalty) / 40.0) * cruelty), 1, 10)
+    city_state["rebellion_wave"] = int(city_state.get("rebellion_wave", 0)) + 1
+    city_state["rebellion_active"] = true
+    for i in range(wave_size):
+        _spawn("spear", Vector2(3500.0 + randf_range(-90.0, 90.0), 900.0 + randf_range(-90.0, 90.0)), true)
+        units[units.size() - 1]["rebel"] = true
+        units[units.size() - 1]["order"] = "attack_move"
+        units[units.size() - 1]["target"] = Vector2(3500.0, 900.0)
+    _set_status("Восстание в Бухаре! Волна %d." % int(city_state["rebellion_wave"]))
+
+
+func _capture_city_by_conquest() -> void:
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_state["loyalty"] = 35
+    city_state["governor_type"] = ""
+    city_state["cruelty_penalty"] = 0.0
+    _set_status("Бухара завоёвана штурмом. Лояльность — 35. Назначь наместника и удерживай дворец.")
+    _refresh_hud()
 
 
 func _should_retreat(unit: Dictionary) -> bool:
@@ -1837,11 +2054,10 @@ func _check_end() -> void:
     else:
         var palace_destroyed := true
         for building in buildings:
-            if str(building["kind"]) == "palace" and float(building["hp"]) > 0.0:
+            if str(building["kind"]) == "palace" and bool(building.get("enemy", false)) and float(building["hp"]) > 0.0:
                 palace_destroyed = false
-        if palace_destroyed and not enemy_combat_in_city:
-            game_over = true
-            _set_status("Победа! Дворец Бухары разрушен, город очищен от боевого гарнизона.")
+        if palace_destroyed and not enemy_combat_in_city and not bool(city_state.get("captured", false)):
+            _capture_city_by_conquest()
 
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
