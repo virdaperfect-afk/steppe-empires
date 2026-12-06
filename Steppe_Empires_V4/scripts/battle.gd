@@ -1583,6 +1583,7 @@ func _campaign_runtime_snapshot() -> Dictionary:
         "progression": runtime.get("progression"),
         "seen_enemies": runtime.get("seen_enemies"),
         "defeated_enemies": runtime.get("defeated_enemies"),
+        "completed_caravans": runtime.get("completed_caravans"),
         "timer": runtime.get("timer"),
         "finished": runtime.get("finished")
     }
@@ -1664,7 +1665,7 @@ func _load_game() -> void:
     var runtime_data: Variant = saved.get("campaign_runtime", {})
     var runtime := get_node_or_null("CampaignRuntime")
     if runtime != null and runtime_data is Dictionary and not runtime_data.is_empty():
-        for key in ["state", "progression", "seen_enemies", "defeated_enemies"]:
+        for key in ["state", "progression", "seen_enemies", "defeated_enemies", "completed_caravans"]:
             if runtime_data.has(key):
                 runtime.set(key, runtime_data[key].duplicate(true) if runtime_data[key] is Dictionary else runtime_data[key])
         if runtime_data.has("timer"):
