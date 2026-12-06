@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _run_tests() -> void:
 	_test_scenario_briefs()
 	_test_campaign_lifecycle_and_rewards()
+	_test_campaign_progression()
 	_test_pasture_and_migration()
 	_test_subject_obedience()
 	_test_migration_routes()
@@ -62,6 +63,31 @@ func _test_subject_obedience() -> void:
 	_expect(Director.follows_migration(loyal), "Loyal subjects should follow migration.")
 	_expect(not Director.follows_migration(disloyal), "Disloyal subjects should remain behind.")
 	_expect(Director.subject_obedience_score(100.0, 100.0, true, 100.0) <= 100.0, "Obedience score must be capped.")
+
+func _test_campaign_progression() -> void:
+	var progression := Director.create_campaign_progression()
+	_expect(Director.is_scenario_unlocked("bukhara_siege"), "The opening Bukhara scenario must be unlocked.")
+	_expect(not Director.is_scenario_unlocked("silk_road_caravan"), "Caravan scenario must require Bukhara victory.")
+	_expect(Director.create_campaign_state("silk_road_caravan", progression).is_empty(), "Locked scenarios must not start.")
+	var failed_campaign := {"scenario_id": "bukhara_siege", "victory": false}
+	var unchanged := Director.complete_campaign_scenario(progression, failed_campaign)
+	_expect(not Director.is_scenario_unlocked("silk_road_caravan", _string_array_for_test(unchanged.get("completed_scenarios", []))), "Defeat must not unlock the next scenario.")
+	var victory := {"scenario_id": "bukhara_siege", "victory": true}
+	progression = Director.complete_campaign_scenario(progression, victory)
+	_expect(Director.is_scenario_unlocked("silk_road_caravan", _string_array_for_test(progression.get("completed_scenarios", []))), "Bukhara victory must unlock the Silk Road caravan.")
+	_expect(not Director.is_scenario_unlocked("steppe_alliance", _string_array_for_test(progression.get("completed_scenarios", []))), "Steppe alliance must remain locked until caravan victory.")
+	var caravan := Director.create_campaign_state("silk_road_caravan", progression)
+	_expect(not caravan.is_empty(), "Unlocked caravan scenario must start.")
+	progression = Director.complete_campaign_scenario(progression, {"scenario_id": "silk_road_caravan", "victory": true})
+	_expect(Director.is_scenario_unlocked("steppe_alliance", _string_array_for_test(progression.get("completed_scenarios", []))), "Caravan victory must unlock the steppe alliance.")
+	var repeated := Director.complete_campaign_scenario(progression, victory)
+	_expect((repeated.get("completed_scenarios", []) as Array).size() == 2, "Repeated victories must not duplicate completed scenarios.")
+
+func _string_array_for_test(values: Array) -> Array[String]:
+	var result: Array[String] = []
+	for value in values:
+		result.append(str(value))
+	return result
 
 func _test_campaign_lifecycle_and_rewards() -> void:
 	var state := Director.create_campaign_state("steppe_alliance")
