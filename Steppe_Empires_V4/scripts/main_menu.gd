@@ -172,6 +172,12 @@ func _open_campaign() -> void:
     for m in missions:
         lines.append("%s — %s" % [str(m.get("title", "")), str(m.get("summary", ""))])
     lines.append("")
-    lines.append("Сейчас миссии запускают ту же карту боя (заготовка). Полные сценарии — следующие PR.")
-    # For now start battle; mission-specific scripts later
-    get_tree().change_scene_to_file("res://scenes/Battle.tscn")
+    lines.append("Сейчас доступна общая карта боя; отдельные условия победы миссий будут подключены следующим этапом.")
+    var dialog := AcceptDialog.new()
+    dialog.title = "Кампания"
+    dialog.dialog_text = "\n".join(lines)
+    add_child(dialog)
+    dialog.confirmed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/Battle.tscn")
+    )
+    dialog.popup_centered(Vector2i(760, 560))
