@@ -92,9 +92,9 @@ func _string_array_for_test(values: Array) -> Array[String]:
 func _test_campaign_lifecycle_and_rewards() -> void:
 	var state := Director.create_campaign_state("steppe_alliance")
 	_expect(not state.is_empty() and not bool(state.get("victory", true)), "Known scenario must create an active campaign state.")
-	var partial := Director.advance_campaign_state(state, {"resources": {"food": 200, "wood": 100, "gold": 100}, "friendly_completed_buildings": 1})
-	_expect(not bool(partial.get("victory", false)), "Campaign must remain active while objectives are incomplete.")
-	var complete := Director.advance_campaign_state(partial, {"resources": {"food": 200, "wood": 150, "gold": 100}, "friendly_completed_buildings": 3, "elapsed_seconds": 50})
+	var partial := Director.advance_campaign_state(state, {"resources": {"food": 200, "wood": 100, "gold": 100}, "tribe_alliances": 1})
+	_expect(not bool(partial.get("victory", false)), "Alliance campaign must remain active with only one allied tribe.")
+	var complete := Director.advance_campaign_state(partial, {"resources": {"food": 200, "wood": 150, "gold": 100}, "tribe_alliances": 2, "elapsed_seconds": 50})
 	_expect(bool(complete.get("victory", false)), "Campaign must complete when every objective is fulfilled.")
 	var claim := Director.claim_campaign_rewards(complete)
 	_expect(bool(claim.state.get("rewards_claimed", false)), "Victory rewards must be marked claimed.")
@@ -106,7 +106,11 @@ func _test_campaign_lifecycle_and_rewards() -> void:
 func _test_scenario_briefs() -> void:
 	var bukhara := Director.scenario_definition("bukhara_siege")
 	_expect(str(bukhara.get("title", "")) == "Осада Бухары", "Bukhara siege brief must be available.")
-	_expect((bukhara.get("objectives", []) as Array).size() == 3, "Bukhara scenario must define three objectives.")
+	_expect((bukhara.get("objectives", []) as Array).size() == 4, "Bukhara scenario must include supply, army, camp and city-capture objectives.")
+	var caravan := Director.scenario_definition("silk_road_caravan")
+	_expect(str(caravan.get("objectives", [])[0].get("kind", "")) == "complete_caravans", "Caravan chapter must require an actually returned caravan.")
+	var alliance := Director.scenario_definition("steppe_alliance")
+	_expect(str(alliance.get("objectives", [])[0].get("kind", "")) == "tribe_alliances", "Alliance chapter must count real tribal alliances.")
 	_expect(int(bukhara.get("rewards", {}).get("gold", 0)) == 250, "Scenario rewards must be explicit.")
 	var unknown := Director.scenario_definition("missing_scenario")
 	_expect(unknown.is_empty(), "Unknown scenario must return an empty definition.")
@@ -126,6 +130,12 @@ func _test_objective_progress() -> void:
 	_expect(int(done["progress"]) == 500 and bool(done["completed"]), "Stockpile objective must cap at target and complete.")
 	var buildings := Director.objective_progress(Director.create_objective("own_buildings", 3), {"friendly_completed_buildings": 2})
 	_expect(int(buildings["progress"]) == 2, "Building objective must count completed friendly buildings only.")
+	var caravan := Director.objective_progress(Director.create_objective("complete_caravans", 1), {"completed_caravans": 1})
+	_expect(bool(caravan["completed"]), "Caravan objective must complete only from a returned-caravan snapshot.")
+	var alliances := Director.objective_progress(Director.create_objective("tribe_alliances", 2), {"tribe_alliances": 1})
+	_expect(int(alliances["progress"]) == 1 and not bool(alliances["completed"]), "Alliance objective must count actual allied tribes.")
+	var city := Director.objective_progress(Director.create_objective("capture_city", 1), {"city_captured": true})
+	_expect(bool(city["completed"]), "City objective must require the city-captured state.")
 
 func _test_campaign_completion() -> void:
 	var objectives: Array[Dictionary] = [
