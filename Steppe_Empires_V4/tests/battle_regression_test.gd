@@ -622,6 +622,11 @@ func _run_tests() -> void:
     if battle.get("event_log_label") == null or battle.get("selected_label") == null:
         _fail("2D RTS HUD is missing the event log or selected-unit details.")
         return
+    var minimap_control: Control = hud_layer.get_node("Minimap")
+    minimap_control.call("_center_camera_at", minimap_control.size * 0.5)
+    if Vector2(battle.get("camera_pos")).distance_to(Vector2(2048.0, 2048.0)) > 2.0:
+        _fail("Minimap click did not center the camera on the selected map location.")
+        return
     var hud_events: Array = battle.get("event_log")
     hud_events.clear()
     for event_index in range(10):
