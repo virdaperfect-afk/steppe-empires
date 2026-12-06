@@ -810,7 +810,7 @@ func _run_tests() -> void:
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     var enemy_count_before_ai := 0
     for unit in units_before_recruitment:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count_before_ai += 1
     var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
     if enemy_count_before_ai >= 12:
@@ -824,7 +824,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai:
         _fail("Enemy AI spawned a combat unit before its training timer finished.")
@@ -839,7 +839,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     enemy_count = 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai + 1:
         _fail("Enemy AI did not finish one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
