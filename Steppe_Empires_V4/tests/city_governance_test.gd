@@ -30,7 +30,7 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _test_loyalty_clamping_and_rates() -> void:
-    var city := {"loyalty": 99, "food": 100, "garrison_strength": 200, "recommended_garrison": 150, "governor_type": "just", "mosque_intact": true}
+    var city := {"loyalty": 99.99, "food": 100, "garrison_strength": 200, "recommended_garrison": 150, "governor_type": "just", "mosque_intact": true}
     var advanced: Dictionary = Governance.advance_loyalty(city, 50.0, 10.0)
     _expect(int(advanced["loyalty"]) == 100, "Loyalty must clamp at 100.")
     _expect(int(city["loyalty"]) == 99, "Advancing loyalty must not mutate the source city.")
