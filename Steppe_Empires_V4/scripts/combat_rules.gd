@@ -3,7 +3,7 @@ class_name SteppeCombatRules
 ## Pure combat rules for formations, cavalry charge and flank (Role C).
 ## Keeps battle.gd thinner and makes the behaviour regression-testable.
 
-const FORMATIONS := ["line", "wedge", "square"]
+const FORMATIONS := ["line", "wedge", "square", "column", "skirmish", "crescent", "loose"]
 const CHARGE_METER_MAX := 180.0
 const CHARGE_BONUS_THRESHOLD := 90.0
 const CHARGE_DAMAGE_MULTIPLIER := 1.35
@@ -43,6 +43,28 @@ static func formation_slot_offset(formation: String, index: int, total: int, spa
 			var x := (float(col) - float(side - 1) * 0.5) * spacing
 			var y := (float(row) - float(side - 1) * 0.5) * spacing
 			return Vector2(x, y)
+		"column":
+			# Narrow marching column, trailing behind the lead unit.
+			return Vector2(-float(i) * spacing * 0.85, 0.0)
+		"skirmish":
+			# Wide, loose ranks for ranged troops.
+			var skirmish_cols := maxi(3, ceili(sqrt(float(total))))
+			var skirmish_row := int(i / skirmish_cols)
+			var skirmish_col := i % skirmish_cols
+			var skirmish_x := (float(skirmish_col) - float(skirmish_cols - 1) * 0.5) * spacing * 1.35
+			var skirmish_y := float(skirmish_row) * spacing * 1.1
+			return Vector2(skirmish_x, skirmish_y)
+		"crescent":
+			# Arc with the wings pushed forward.
+			var t := 0.0 if total <= 1 else float(i) / float(total - 1)
+			var angle := lerpf(-1.1, 1.1, t)
+			var radius := spacing * float(total) * 0.28
+			return Vector2(sin(angle) * radius, -cos(angle) * radius * 0.35)
+		"loose":
+			var loose_cols := maxi(2, ceili(sqrt(float(total))))
+			var loose_row := int(i / loose_cols)
+			var loose_col := i % loose_cols
+			return Vector2((float(loose_col) - float(loose_cols - 1) * 0.5) * spacing * 1.5, (float(loose_row) - 0.5) * spacing * 1.3)
 		_:
 			# Default line perpendicular to facing.
 			var lateral := (float(i) - float(total - 1) * 0.5) * spacing
