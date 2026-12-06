@@ -1023,7 +1023,6 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "target": Vector2.ZERO,
         "gather_node": -1,
         "gather_timer": 0.0,
-        "gather_node": -1,
         "last_move_pos": position,
         "stuck_timer": 0.0,
         "charge_meter": 0.0,
