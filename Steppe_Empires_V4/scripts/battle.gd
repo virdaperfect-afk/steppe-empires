@@ -18,6 +18,8 @@ const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
+const HorsesRules = preload("res://scripts/horses.gd")
+const FogRules = preload("res://scripts/fog_of_war.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
@@ -84,7 +86,8 @@ var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
-var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50}
+var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50, "horses": 8}
+var pasture_timer := 0.0
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -588,8 +591,8 @@ func _refresh_hud() -> void:
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
-            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0),
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Лошади %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
+            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0), resources.get("horses", 0),
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
     _refresh_world_hud()
@@ -1036,6 +1039,8 @@ func _hire(kind: String) -> void:
     if kind == "ram" and not _has_building("barracks"):
         _set_status("Для осадного тарана сначала построй казарму.")
         return
+    if not _can_train_unit(kind):
+        return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
         return
@@ -1043,6 +1048,12 @@ func _hire(kind: String) -> void:
     resources["food"] -= cost[0]
     resources["wood"] -= cost[1]
     resources["gold"] -= cost[2]
+    if not _spend_unit_horses(kind):
+        resources["food"] += cost[0]
+        resources["wood"] += cost[1]
+        resources["gold"] += cost[2]
+        _set_status("Нужна лошадь для конницы.")
+        return
     var training_time := float(data.get("train_time", 8.0))
     recruitment_queue.append({"kind": kind, "remaining": training_time})
     _set_status("Начато обучение: %s (%d сек.)" % [str(data.get("name", kind)), int(training_time)])
@@ -1971,6 +1982,7 @@ func _process(delta: float) -> void:
     _update_internal_events(delta)
     _update_coalition_ai(delta)
     _update_fatigue(delta)
+    _update_pastures(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
