@@ -763,6 +763,65 @@ func _run_tests() -> void:
         _fail("Enemy recruitment did not deduct resources from the enemy treasury.")
         return
 
+    # Bukhara expands to cavalry only after completing its original 12-unit field army.
+    var saved_ai_units: Array = (battle.get("units") as Array).duplicate(true)
+    var saved_ai_buildings: Array = (battle.get("buildings") as Array).duplicate(true)
+    var saved_ai_treasury: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
+    var saved_ai_queue: Array = (battle.get("enemy_recruitment_queue") as Array).duplicate(true)
+    var stable_fixture_units: Array = saved_ai_units.duplicate(true)
+    var fixture_enemy_combat := 0
+    for fixture_unit in stable_fixture_units:
+        if bool(fixture_unit["enemy"]) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
+            fixture_enemy_combat += 1
+    while fixture_enemy_combat < 12:
+        battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
+        fixture_enemy_combat += 1
+    stable_fixture_units = (battle.get("units") as Array).duplicate(true)
+    var stable_fixture_buildings: Array = saved_ai_buildings.duplicate(true)
+    var stable_fixture_treasury: Dictionary = {"food": 500, "wood": 400, "gold": 300}
+    battle.set("units", stable_fixture_units)
+    battle.set("buildings", stable_fixture_buildings)
+    battle.set("enemy_resources", stable_fixture_treasury)
+    battle.set("enemy_recruitment_queue", [])
+    battle.call("_ai_tick")
+    var stable_building_found := false
+    var stable_builder_found := false
+    for fixture_building in battle.get("buildings"):
+        if bool(fixture_building["enemy"]) and str(fixture_building["kind"]) == "stable":
+            stable_building_found = true
+            if bool(fixture_building["completed"]):
+                _fail("Enemy stable must enter construction before becoming operational.")
+                return
+    for fixture_unit in battle.get("units"):
+        if bool(fixture_unit["enemy"]) and str(fixture_unit["kind"]) == "peasant" and str(fixture_unit["order"]) == "build" and fixture_unit.has("build_id"):
+            stable_builder_found = true
+    if not stable_building_found or not stable_builder_found:
+        _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
+        return
+    if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
+        _fail("Bukhara stable construction did not deduct its wood and gold costs.")
+        return
+
+    var stable_buildings: Array = battle.get("buildings")
+    for fixture_building_index in range(stable_buildings.size()):
+        if bool(stable_buildings[fixture_building_index]["enemy"]) and str(stable_buildings[fixture_building_index]["kind"]) == "stable":
+            stable_buildings[fixture_building_index]["completed"] = true
+    battle.set("buildings", stable_buildings)
+    var adaptive_units: Array = battle.get("units")
+    var player_archer_slots := 0
+    for fixture_unit_index in range(adaptive_units.size()):
+        if not bool(adaptive_units[fixture_unit_index]["enemy"]) and str(adaptive_units[fixture_unit_index]["kind"]) != "peasant" and player_archer_slots < 4:
+            adaptive_units[fixture_unit_index]["kind"] = "archer"
+            player_archer_slots += 1
+    battle.set("units", adaptive_units)
+    if player_archer_slots < 4 or str(battle.call("_choose_enemy_recruit")) != "jigit":
+        _fail("Bukhara did not adapt its recruitment with cavalry against a ranged-heavy player army.")
+        return
+    battle.set("units", saved_ai_units)
+    battle.set("buildings", saved_ai_buildings)
+    battle.set("enemy_resources", saved_ai_treasury)
+    battle.set("enemy_recruitment_queue", saved_ai_queue)
+
     # The dense-collision fixture intentionally moved the first five units
     # into one cluster. Restore a known peasant position before testing tap
     # selection so the old jigit selection cannot silently remain active.
