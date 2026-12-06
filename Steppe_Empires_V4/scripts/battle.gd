@@ -1559,10 +1559,16 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
     if int(enemy_resources["wood"]) < int(stable_cost[1]) or int(enemy_resources["gold"]) < int(stable_cost[2]):
         return
     var builder_index := -1
+    # Keep the food supply running: prefer a wood/gold worker over the food gatherer.
     for i in range(units.size()):
-        if bool(units[i]["enemy"]) and str(units[i]["kind"]) == "peasant" and float(units[i]["hp"]) > 0.0 and str(units[i]["order"]) != "build":
-            builder_index = i
-            break
+        var candidate: Dictionary = units[i]
+        if not bool(candidate["enemy"]) or str(candidate["kind"]) != "peasant" or float(candidate["hp"]) <= 0.0 or str(candidate["order"]) == "build":
+            continue
+        var gather_index := int(candidate.get("gather_node", -1))
+        if str(candidate["order"]) == "gather" and gather_index >= 0 and gather_index < resource_nodes.size() and str(resource_nodes[gather_index]["type"]) == "food":
+            continue
+        builder_index = i
+        break
     if builder_index < 0:
         return
     var build_position := Vector2(3220.0, 1260.0)
