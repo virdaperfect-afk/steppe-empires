@@ -1180,7 +1180,7 @@ func _run_tests() -> void:
     var palace_threat_position := Vector2(3470.0, 930.0)
     ai_battle.call("_spawn", "jigit", palace_threat_position, false)
     ai_battle.call("_ai_tick")
-    var ai_units: Array = ai_battle.get("units")
+    ai_units = ai_battle.get("units")
     var palace_defense_assigned := false
     for ai_unit in ai_units:
         if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) != "peasant":
