@@ -1333,6 +1333,11 @@ func _run_tests() -> void:
     if not bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
         _fail("A deployed siege tower did not open an assault bridge through the nearby intact enemy wall.")
         return
+    var bridge_position: Vector2 = siege_battle.call("_move_with_terrain", bridge_approach, bridge_destination, 80.0, 1.0, "spear", false)
+    bridge_position = siege_battle.call("_move_with_terrain", bridge_position, bridge_destination, 80.0, 1.0, "spear", false)
+    if bridge_position.y >= siege_wall_position.y:
+        _fail("Friendly infantry could not cross the intact wall using the deployed siege tower assault bridge.")
+        return
     var bridge_spear := {"id": -9001, "kind": "spear", "enemy": false, "pos": bridge_approach}
     if not is_equal_approx(float(siege_battle.call("_siege_cover_damage_multiplier", bridge_spear)), 0.85):
         _fail("Friendly infantry near the mobile siege tower did not receive its cover bonus.")
