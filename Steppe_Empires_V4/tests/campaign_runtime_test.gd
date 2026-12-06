@@ -85,6 +85,24 @@ func _run_tests() -> void:
 
     campaign_battle.queue_free()
     await process_frame
+
+    config.set_value("campaign", "completed_scenarios", ["ail", "two_tribes", "gorge"])
+    if config.save(SAVE_PATH) != OK:
+        _fail("Could not prepare the council chapter progression fixture.")
+        return
+    CampaignRuntime.campaign_requested = true
+    var council_battle: Node = packed.instantiate()
+    root.add_child(council_battle)
+    await process_frame
+    var council_runtime: Node = council_battle.get_node_or_null("CampaignRuntime")
+    if council_runtime == null or str((council_runtime.get("state") as Dictionary).get("scenario_id", "")) != "council":
+        _fail("Completing the first three chapters must unlock the council chapter.")
+        return
+    if not is_equal_approx(float(council_battle.get("campaign_truce_until")), 90.0):
+        _fail("Council chapter must activate the 90-second combat truce.")
+        return
+    council_battle.queue_free()
+    await process_frame
     CampaignRuntime.campaign_requested = false
     print("CAMPAIGN RUNTIME TESTS PASSED")
     quit(0)
