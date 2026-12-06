@@ -13,6 +13,7 @@ func _run_tests() -> void:
     _test_fractional_loyalty_accumulation()
     _test_production_thresholds()
     _test_production_yield_and_remainders()
+    _test_production_updates_city_and_treasury()
     _test_rebellion_thresholds()
     _test_surrender_conditions()
     _test_surrender_outcomes()
@@ -64,6 +65,19 @@ func _test_production_yield_and_remainders() -> void:
     _expect(int(second["amount"]) == 1 and is_equal_approx(float(second["remainder"]), 0.2), "Accumulated city production must eventually grant whole resources without losing fractions.")
     var low_loyalty: Dictionary = Governance.production_yield(1.0, 9.0, 10.0)
     _expect(int(low_loyalty["amount"]) == 0, "Production must stop below 10 loyalty.")
+
+
+func _test_production_updates_city_and_treasury() -> void:
+    var city := {"food": 20.0}
+    var treasury := {"food": 100, "wood": 40, "gold": 10}
+    var food_result: Dictionary = Governance.apply_production(city, treasury, "food", 6)
+    _expect(is_equal_approx(float(food_result["city"]["food"]), 26.0), "Food production must replenish the captured city's local food reserve.")
+    _expect(int(food_result["treasury"]["food"]) == 100, "Local food reserves must not be double-counted as treasury food.")
+    var wood_result: Dictionary = Governance.apply_production(city, treasury, "wood", 5)
+    _expect(int(wood_result["treasury"]["wood"]) == 45, "Wood production must enter the player's treasury.")
+    var gold_result: Dictionary = Governance.apply_production(city, treasury, "gold", 7)
+    _expect(int(gold_result["treasury"]["gold"]) == 17, "Gold production must enter the player's treasury.")
+    _expect(is_equal_approx(float(city["food"]), 20.0) and int(treasury["wood"]) == 40, "Applying production must not mutate source city or treasury dictionaries.")
 
 
 func _test_rebellion_thresholds() -> void:
