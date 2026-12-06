@@ -97,5 +97,7 @@
     ],
     "train_time": 42,
     "range": 110
-  }
+  },
+  "tribal_rider": {"name":"Всадник союзного племени","hp":82,"attack":11,"speed":145,"armor":1,"cost":[0,0,0],"train_time":0,"range":36}
 }
+
