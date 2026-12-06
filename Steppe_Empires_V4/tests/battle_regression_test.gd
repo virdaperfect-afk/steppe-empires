@@ -70,6 +70,17 @@ func _run_tests() -> void:
     if initial_group_selection.is_empty():
         _fail("Control group test could not select the starting player units.")
         return
+    battle.call("_select_rectangle", Vector2(640, 2990), Vector2(660, 3010))
+    battle.call("_select_rectangle", Vector2(700, 3050), Vector2(720, 3070), true)
+    var additive_selection: Array = battle.get("selected")
+    if additive_selection.size() != 2:
+        _fail("Shift-style additive selection did not preserve the first selected unit.")
+        return
+    battle.call("_action", "select_all")
+    if (battle.get("selected") as Array).size() != 2:
+        _fail("Select army button did not select all friendly combat units.")
+        return
+
     var grouped_units: Array = battle.get("units")
     var grouped_ids: Array[int] = []
     for selected_index in initial_group_selection:
@@ -400,6 +411,36 @@ func _run_tests() -> void:
     if group_selection.size() < 3:
         _fail("Android touch-drag did not select a group of nearby friendly units.")
         return
+
+    var zoom_before_pinch := float(battle.get("camera_zoom"))
+    var first_pinch_down := InputEventScreenTouch.new()
+    first_pinch_down.index = 0
+    first_pinch_down.pressed = true
+    first_pinch_down.position = Vector2(300, 300)
+    battle.call("_unhandled_input", first_pinch_down)
+    var second_pinch_down := InputEventScreenTouch.new()
+    second_pinch_down.index = 1
+    second_pinch_down.pressed = true
+    second_pinch_down.position = Vector2(500, 300)
+    battle.call("_unhandled_input", second_pinch_down)
+    var pinch_drag := InputEventScreenDrag.new()
+    pinch_drag.index = 1
+    pinch_drag.position = Vector2(600, 300)
+    pinch_drag.relative = Vector2(100, 0)
+    battle.call("_unhandled_input", pinch_drag)
+    if float(battle.get("camera_zoom")) <= zoom_before_pinch:
+        _fail("Android two-finger pinch did not zoom the camera in.")
+        return
+    var first_pinch_up := InputEventScreenTouch.new()
+    first_pinch_up.index = 0
+    first_pinch_up.pressed = false
+    first_pinch_up.position = Vector2(300, 300)
+    battle.call("_unhandled_input", first_pinch_up)
+    var second_pinch_up := InputEventScreenTouch.new()
+    second_pinch_up.index = 1
+    second_pinch_up.pressed = false
+    second_pinch_up.position = Vector2(600, 300)
+    battle.call("_unhandled_input", second_pinch_up)
 
     var formation_units: Array = battle.get("units")
     var formation_offsets: Array[Vector2] = []
