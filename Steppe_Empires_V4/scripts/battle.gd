@@ -88,6 +88,10 @@ var blessing_timer := 0.0
 
 var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50, "horses": 8}
 var pasture_timer := 0.0
+var fog_refresh_timer := 0.0
+var _player_vision_observers: Array = []
+var _visible_enemy_ids: Dictionary = {}
+var _known_enemy_building_ids: Dictionary = {}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -1983,6 +1987,10 @@ func _process(delta: float) -> void:
     _update_coalition_ai(delta)
     _update_fatigue(delta)
     _update_pastures(delta)
+    fog_refresh_timer += delta
+    if fog_refresh_timer >= 0.25:
+        fog_refresh_timer = 0.0
+        _refresh_fog_visibility()
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2795,6 +2803,8 @@ func _nearest_enemy(index: int, radius: float) -> int:
     var is_cavalry := _is_cavalry(str(units[index]["kind"]))
     for j in range(units.size()):
         if j == index or bool(units[j].get("neutral", false)) or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
+            continue
+        if not side and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(units[j].get("id", -1))):
             continue
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
@@ -3750,7 +3760,11 @@ func _draw() -> void:
     for building in buildings:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
+        if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _known_enemy_building_ids.has(int(building.get("id", -1))):
+            continue
         var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _is_position_visible_to_player(p):
+            tint = Color("#77736b")
         if kind == "watchtower":
             draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
             draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
@@ -3836,6 +3850,8 @@ func _draw() -> void:
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
+        if bool(unit.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(unit.get("id", -1))):
+            continue
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
         if str(unit["kind"]) == "siege_tower":
