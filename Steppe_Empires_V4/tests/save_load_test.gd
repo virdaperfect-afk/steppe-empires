@@ -1,0 +1,63 @@
+extends SceneTree
+
+const SAVE_PATH := "user://steppe_battle_save.dat"
+
+
+func _initialize() -> void:
+    call_deferred("_run_tests")
+
+
+func _run_tests() -> void:
+    var packed: PackedScene = load("res://scenes/Battle.tscn")
+    if packed == null:
+        _fail("Battle scene could not be loaded for save/load testing.")
+        return
+    var battle: Node = packed.instantiate()
+    root.add_child(battle)
+    await process_frame
+
+    var original_position := Vector2(1234.0, 2345.0)
+    var original_food := 777
+    var original_gold := 333
+    battle.get("resources")["food"] = original_food
+    battle.get("resources")["gold"] = original_gold
+    battle.get("units")[0]["pos"] = original_position
+    battle.get("city_state")["loyalty"] = 73
+    battle.call("_save_game")
+
+    if not FileAccess.file_exists(SAVE_PATH):
+        _fail("Save button did not create a local save file.")
+        return
+
+    battle.get("resources")["food"] = 1
+    battle.get("resources")["gold"] = 2
+    battle.get("units")[0]["pos"] = Vector2.ZERO
+    battle.get("city_state")["loyalty"] = 1
+    battle.call("_load_game")
+
+    if int(battle.get("resources").get("food", 0)) != original_food:
+        _fail("Food stockpile was not restored from the save.")
+        return
+    if int(battle.get("resources").get("gold", 0)) != original_gold:
+        _fail("Gold stockpile was not restored from the save.")
+        return
+    if Vector2(battle.get("units")[0]["pos"]) != original_position:
+        _fail("Unit position was not restored from the save.")
+        return
+    if int(battle.get("city_state").get("loyalty", 0)) != 73:
+        _fail("City governance state was not restored from the save.")
+        return
+
+    var absolute_path := ProjectSettings.globalize_path(SAVE_PATH)
+    if FileAccess.file_exists(SAVE_PATH):
+        DirAccess.remove_absolute(absolute_path)
+    print("SAVE/LOAD TESTS PASSED")
+    quit(0)
+
+
+func _fail(message: String) -> void:
+    push_error("SAVE/LOAD TEST FAILED: " + message)
+    var absolute_path := ProjectSettings.globalize_path(SAVE_PATH)
+    if FileAccess.file_exists(SAVE_PATH):
+        DirAccess.remove_absolute(absolute_path)
+    quit(1)
