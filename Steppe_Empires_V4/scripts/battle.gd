@@ -10,6 +10,7 @@ const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
+const AmbushRules = preload("res://scripts/ambush.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -964,7 +965,11 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "reserve": false,
         "combat_target_index": -1,
         "target_scan_timer": 0.0,
-        "target_scan_ready": false
+        "target_scan_ready": false,
+        "ambush_timer": 0.0,
+        "sick": false,
+        "sick_timer": 0.0,
+        "night_march": false
     })
     if not enemy:
         population += 1
@@ -1521,6 +1526,55 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+
+func _update_ambush_and_disease(delta: float) -> void:
+    var ambush_on := AmbushRules.feature_enabled(world_features)
+    var disease_on := DiseaseRules.feature_enabled(world_features)
+    if not ambush_on and not disease_on:
+        return
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        if disease_on and bool(unit.get("sick", false)):
+            unit = DiseaseRules.tick_sickness(unit, delta)
+        if ambush_on:
+            var moving := str(unit.get("order", "idle")) not in ["idle", ""]
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var terrain_ok := AmbushRules.is_ambush_terrain("mountain") if _is_mountain(pos) else false
+            # Steppe bushes approximation: near forest-like riverbank band treated as forest for ambush.
+            if not terrain_ok and pos.x >= 1800.0 and pos.x <= 2100.0:
+                terrain_ok = AmbushRules.is_ambush_terrain("forest")
+            unit["ambush_timer"] = AmbushRules.update_hidden_timer(float(unit.get("ambush_timer", 0.0)), moving, terrain_ok, delta)
+        units[i] = unit
+    if disease_on:
+        _disease_cluster_check(delta)
+
+
+var _disease_check_timer := 0.0
+func _disease_cluster_check(delta: float) -> void:
+    _disease_check_timer += delta
+    if _disease_check_timer < DiseaseRules.CHECK_INTERVAL:
+        return
+    _disease_check_timer = 0.0
+    var food_low := int(resources.get("food", 0)) < 80
+    if not food_low:
+        return
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0 or bool(unit.get("sick", false)):
+            continue
+        var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+        var nearby := 0
+        for other in units:
+            if float(other.get("hp", 0.0)) <= 0.0:
+                continue
+            if Vector2(other.get("pos", Vector2.ZERO)).distance_to(pos) <= DiseaseRules.CLUSTER_RADIUS:
+                nearby += 1
+        if DiseaseRules.cluster_risk(nearby, DiseaseRules.CLUSTER_SECONDS, true):
+            if DiseaseRules.infection_roll(randf()):
+                units[i] = DiseaseRules.apply_sickness(unit)
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
@@ -1638,6 +1692,12 @@ func _effective_unit_speed(unit: Dictionary) -> float:
         if float(religion_state.get("steppe", 0.0)) >= 60.0:
             multiplier *= 1.05
         multiplier *= WorldRules.court_cavalry_multiplier(court_state)
+        if FameRules.feature_enabled(world_features):
+            multiplier *= FameRules.cavalry_speed_bonus(player_epithet)
+    if DiseaseRules.feature_enabled(world_features):
+        multiplier *= DiseaseRules.speed_multiplier(unit)
+    if NightRules.feature_enabled(world_features):
+        multiplier *= NightRules.night_march_speed(_is_night_time(), bool(unit.get("night_march", false)), cavalry)
     return float(unit.get("speed", 0.0)) * multiplier
 
 
@@ -1648,6 +1708,7 @@ func _process(delta: float) -> void:
     game_time += delta
     night_elapsed += delta
     _update_phase3(delta)
+    _update_ambush_and_disease(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1810,6 +1871,8 @@ func _process(delta: float) -> void:
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
+                        if NightRules.feature_enabled(world_features):
+                            projectile_damage *= NightRules.archer_accuracy(_is_night_time())
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -1818,7 +1881,15 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.4
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        var hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
+                            var on_mtn := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
+                            hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mtn, true)
+                            target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
+                            unit["ambush_timer"] = 0.0
+                        if FameRules.feature_enabled(world_features):
+                            hit *= FameRules.damage_opening_bonus(player_epithet, 0.0)
+                        target["hp"] = float(target["hp"]) - hit
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
