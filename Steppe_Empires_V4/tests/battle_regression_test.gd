@@ -35,7 +35,8 @@ func _run_tests() -> void:
     if not saved_groups.has(1) or (saved_groups[1] as Array).size() != grouped_ids.size():
         _fail("Control group 1 did not save selected unit identities: " + str(saved_groups))
         return
-    battle.set("selected", [4])
+    var first_group_position: Vector2 = grouped_units[initial_group_selection[0]]["pos"]
+    battle.call("_select_rectangle", first_group_position - Vector2(10, 10), first_group_position + Vector2(10, 10))
     battle.call("_handle_control_group_key", KEY_1, false)
     var restored_group: Array = battle.get("selected")
     if restored_group.size() != 3:
