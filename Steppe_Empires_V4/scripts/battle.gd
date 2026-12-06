@@ -1340,7 +1340,11 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
 
     var cache_key := "%d:%d>%d:%d" % [start_cell.x, start_cell.y, target_cell.x, target_cell.y]
     if navigation_path_cache.has(cache_key):
-        return (navigation_path_cache[cache_key] as Array[Vector2]).duplicate()
+        var cached_path: Array = navigation_path_cache[cache_key]
+        var cached_copy: Array[Vector2] = []
+        for cached_point in cached_path:
+            cached_copy.append(cached_point)
+        return cached_copy
 
     var cell_path: Array[Vector2i] = navigation_grid.get_id_path(start_cell, target_cell)
     var world_path: Array[Vector2] = []
