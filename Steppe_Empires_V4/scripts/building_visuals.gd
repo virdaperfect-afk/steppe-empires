@@ -202,7 +202,7 @@ static func _draw_banner(canvas: CanvasItem, pole_base: Vector2, team: Color) ->
 static func _draw_scaffolding(canvas: CanvasItem, p: Vector2, footprint: Vector2, progress: float) -> void:
 	var top := p - Vector2(footprint.x * 0.85, footprint.y * 0.9)
 	var bottom := p + Vector2(footprint.x * 0.85, footprint.y * 0.55)
-	for x in [-1.0, 0.0, 1.0]:
+	for x: float in [-1.0, 0.0, 1.0]:
 		var px := p.x + x * footprint.x * 0.8
 		canvas.draw_line(Vector2(px, top.y), Vector2(px, bottom.y), Color("#76583b"), 3)
 	for y in range(3):
