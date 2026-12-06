@@ -208,7 +208,31 @@ def build_watchtower():
 def build_yurt():
     reset("Nomad Aul Yurt")
     cylinder("wooden_floor",(0,0,0.16),2.15,0.32,WOOD,48)
-    cylinder("felt_wall",(0,0,1.25),2.0,2.0,FELT,48,0.04)
+    # Hollow felt wall with an actual front doorway gap (toward -Y).
+    wall_vertices=[]
+    wall_faces=[]
+    wall_segments=64
+    for i in range(wall_segments+1):
+        angle=-math.pi/2+math.radians(28)+i*(2*math.pi-math.radians(56))/wall_segments
+        ca,sa=math.cos(angle),math.sin(angle)
+        wall_vertices.extend([
+            (1.90*ca,1.90*sa,0.34),(2.02*ca,2.02*sa,0.34),
+            (1.90*ca,1.90*sa,2.18),(2.02*ca,2.02*sa,2.18)
+        ])
+    for i in range(wall_segments):
+        a=i*4
+        b=(i+1)*4
+        wall_faces.extend([
+            (a,b,b+2,a+2),
+            (a+1,a+3,b+3,b+1),
+            (a+2,b+2,b+3,a+3),
+            (a,b,a+1,b+1)
+        ])
+    wall_mesh=bpy.data.meshes.new("hollow_felt_wall_mesh")
+    wall_mesh.from_pydata(wall_vertices,[],wall_faces)
+    wall_mesh.materials.append(FELT)
+    wall_obj=bpy.data.objects.new("hollow_felt_wall_with_doorway",wall_mesh)
+    bpy.context.collection.objects.link(wall_obj)
     # Lattice ribs around the cylindrical wall.
     for i in range(32):
         a=2*math.pi*i/32
