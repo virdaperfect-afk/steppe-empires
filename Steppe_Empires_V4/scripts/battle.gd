@@ -18,6 +18,9 @@ const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
+const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
+const UnitDrawAnimation = preload("res://scripts/presentation/unit_draw_animation.gd")
+const UnitVisualRegistry = preload("res://scripts/presentation/unit_visual_registry.gd")
 const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
@@ -1023,7 +1026,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"],
         "fatigue": 0.0,
         "kills": 0,
-        "xp_level": 0
+        "xp_level": 0,
+        "anim_state": "idle",
+        "hit_flash": 0.0,
+        "attack_anim_timer": 0.0
     })
     if FogRules.feature_enabled(world_features):
         _refresh_fog_visibility()
@@ -2246,6 +2252,7 @@ func _process(delta: float) -> void:
                             projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         projectile_damage *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
+                        unit = UnitAnimState.on_deal_attack(unit)
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -2269,6 +2276,8 @@ func _process(delta: float) -> void:
                         if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80:
                             unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
                         target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
+                        target = UnitAnimState.on_take_hit(target)
+                        unit = UnitAnimState.on_deal_attack(unit)
                         if float(target["hp"]) <= 0.0:
                             var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
                             unit["kills"] = int(kill_info["kills"])
@@ -2316,6 +2325,9 @@ func _process(delta: float) -> void:
 
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
+
+    for anim_index in range(units.size()):
+        units[anim_index] = UnitAnimState.tick_timers(units[anim_index], delta)
 
     _update_construction(delta)
     _update_slave_economy(delta)
@@ -2733,6 +2745,7 @@ func _update_projectiles(delta: float) -> void:
             incoming_damage *= _wall_incoming_damage_multiplier(target)
             incoming_damage *= _siege_cover_damage_multiplier(target)
             target["hp"] = float(target["hp"]) - incoming_damage
+            target = UnitAnimState.on_take_hit(target)
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
@@ -3930,8 +3943,14 @@ func _draw() -> void:
         var unit: Dictionary = units[i]
         if bool(unit.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(unit.get("id", -1))):
             continue
-        var p: Vector2 = unit["pos"]
-        var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
+        var anim_pose: Dictionary = UnitDrawAnimation.pose(unit, game_time)
+        var facing_angle := float(anim_pose.get("facing", 0.0))
+        var body_offset: Vector2 = UnitDrawAnimation.rotate_point(Vector2(anim_pose.get("body_offset", Vector2.ZERO)), facing_angle)
+        var p: Vector2 = Vector2(unit["pos"]) + body_offset
+        var team_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
+        var registry_color := UnitVisualRegistry.silhouette_color(str(unit.get("kind", "")))
+        var unit_color := team_color.lerp(registry_color, 0.18)
+        unit_color.a = float(anim_pose.get("alpha", 1.0))
         if str(unit["kind"]) == "siege_tower":
             draw_rect(Rect2(p + Vector2(-24, -31), Vector2(48, 62)), Color("#76502f"), true)
             draw_rect(Rect2(p + Vector2(-19, -25), Vector2(38, 48)), Color("#b38a52"), false, 3.0)
@@ -3965,6 +3984,19 @@ func _draw() -> void:
         else:
             draw_circle(p, 11.0, unit_color)
             draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 10)), Color("#ead8b5"), true)
+        var anim_state := str(unit.get("anim_state", "idle"))
+        if str(unit.get("kind", "")) not in ["ram", "siege_tower", "caravan"]:
+            var forward := Vector2.RIGHT.rotated(facing_angle)
+            var side := forward.orthogonal()
+            var leg_phase := float(anim_pose.get("leg_phase", 0.0))
+            if anim_state in ["walk", "run", "work"]:
+                draw_line(p + side * 4.0, p - forward * 7.0 + side * (4.0 + leg_phase * 5.0), team_color.darkened(0.35), 3.0)
+                draw_line(p - side * 4.0, p - forward * 7.0 - side * (4.0 + leg_phase * 5.0), team_color.darkened(0.35), 3.0)
+            if anim_state == "attack":
+                var weapon_dir := Vector2.RIGHT.rotated(facing_angle + float(anim_pose.get("weapon_angle", 0.0)))
+                draw_line(p + side * 3.0, p + weapon_dir * 22.0, Color("#ead8b5"), 3.0)
+            if anim_state == "hit":
+                draw_circle(p, 15.0, Color(1.0, 0.9, 0.65, 0.22))
         if float(unit["hp"]) < float(unit["max_hp"]):
             draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
             draw_rect(

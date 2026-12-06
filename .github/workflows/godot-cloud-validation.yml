@@ -317,6 +317,34 @@ jobs:
             exit 1
           fi
 
+      - name: Run unit animation state tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/unit_anim_state_test.gd 2>&1 | tee logs/unit-anim-state-test.log
+          if grep -E "UAS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/unit-anim-state-test.log; then
+            echo "Unit animation state tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "UNIT_ANIM_STATE TESTS PASSED" logs/unit-anim-state-test.log; then
+            echo "Unit animation state tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run procedural unit draw animation tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/unit_draw_animation_test.gd 2>&1 | tee logs/unit-draw-animation-test.log
+          if grep -E "UDA FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/unit-draw-animation-test.log; then
+            echo "Procedural unit draw animation tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "UNIT_DRAW_ANIM TESTS PASSED" logs/unit-draw-animation-test.log; then
+            echo "Procedural unit draw animation tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
