@@ -123,27 +123,86 @@ func _build_settlement() -> void:
 
 func _build_structure_visual(structure: Node3D, plan: Dictionary) -> void:
     var footprint: Vector3 = plan["size"]
-    var body := MeshInstance3D.new()
-    var body_mesh := BoxMesh.new()
-    body_mesh.size = footprint
-    body.mesh = body_mesh
-    body.position.y = footprint.y * 0.5
-    var material := StandardMaterial3D.new()
-    material.albedo_color = plan["color"]
-    material.roughness = 0.92
-    body.material_override = material
-    structure.add_child(body)
-    if String(plan["kind"]) in ["aul", "house", "barracks", "stable", "smithy", "market", "palace"]:
+    var kind := String(plan["kind"])
+    var stone := _make_structure_material(plan["color"])
+    var roof_color := Color("#594332") if kind != "palace" else Color("#8b3f32")
+    var roof_material := _make_structure_material(roof_color)
+    var trim := _make_structure_material(Color("#d0b27a"))
+    var dark := _make_structure_material(Color("#35271e"))
+
+    # Raised stone foundation and main wall mass.
+    _add_structure_box(structure, Vector3(footprint.x + 0.5, 0.35, footprint.z + 0.5),
+        Vector3(0.0, 0.18, 0.0), _make_structure_material(Color("#625744")))
+    _add_structure_box(structure, footprint, Vector3(0.0, footprint.y * 0.5 + 0.28, 0.0), stone)
+
+    if kind in ["aul", "house", "barracks", "stable", "smithy", "market", "palace"]:
         var roof := MeshInstance3D.new()
         var roof_mesh := PrismMesh.new()
-        roof_mesh.size = Vector3(footprint.x * 1.12, footprint.y * 0.42, footprint.z * 1.12)
+        roof_mesh.size = Vector3(footprint.x * 1.12, maxf(1.0, footprint.y * 0.42), footprint.z * 1.12)
         roof.mesh = roof_mesh
-        roof.position.y = footprint.y * 1.08
-        var roof_material := StandardMaterial3D.new()
-        roof_material.albedo_color = Color("#594332") if String(plan["kind"]) != "palace" else Color("#8b3f32")
-        roof_material.roughness = 0.88
+        roof.position.y = footprint.y + footprint.y * 0.21 + 0.28
         roof.material_override = roof_material
         structure.add_child(roof)
+        # Ridge beam and visible eaves give the silhouette readable scale.
+        _add_structure_box(structure, Vector3(footprint.x * 0.82, 0.18, 0.22),
+            Vector3(0.0, footprint.y + footprint.y * 0.42 + 0.25, 0.0), trim)
+        for side in [-1.0, 1.0]:
+            _add_structure_box(structure, Vector3(footprint.x * 1.16, 0.16, 0.22),
+                Vector3(0.0, footprint.y + 0.30, side * footprint.z * 0.48), dark)
+
+        # A visible entrance, lintel and paired windows on the front facade.
+        var door_width := 1.0 if kind != "palace" else 1.6
+        _add_structure_box(structure, Vector3(door_width, footprint.y * 0.58, 0.12),
+            Vector3(0.0, footprint.y * 0.29 + 0.28, footprint.z * 0.505), dark)
+        _add_structure_box(structure, Vector3(door_width + 0.28, 0.18, 0.22),
+            Vector3(0.0, footprint.y * 0.59 + 0.28, footprint.z * 0.51), trim)
+        if kind in ["palace", "barracks", "market", "stable"]:
+            for side in [-1.0, 1.0]:
+                _add_structure_box(structure, Vector3(0.58, 0.72, 0.12),
+                    Vector3(side * footprint.x * 0.29, footprint.y * 0.67, footprint.z * 0.505), trim)
+                _add_structure_box(structure, Vector3(0.12, 0.82, 0.14),
+                    Vector3(side * footprint.x * 0.29, footprint.y * 0.67, footprint.z * 0.52), dark)
+        if kind == "palace":
+            for x_offset in [-footprint.x * 0.34, 0.0, footprint.x * 0.34]:
+                _add_structure_box(structure, Vector3(0.55, footprint.y * 0.92, 0.55),
+                    Vector3(x_offset, footprint.y * 0.48, footprint.z * 0.60), trim)
+                _add_structure_box(structure, Vector3(0.72, 0.32, 0.72),
+                    Vector3(x_offset, footprint.y + footprint.y * 0.92, footprint.z * 0.60), roof_material)
+    elif kind == "wall":
+        # Stone coping and regularly spaced merlons along the rampart.
+        _add_structure_box(structure, Vector3(footprint.x + 0.25, 0.28, footprint.z + 0.24),
+            Vector3(0.0, footprint.y + 0.42, 0.0), trim)
+        var crenel_count := maxi(2, floori(footprint.x / 2.0))
+        for index in range(crenel_count):
+            var x := -footprint.x * 0.5 + (float(index) + 0.5) * footprint.x / float(crenel_count)
+            _add_structure_box(structure, Vector3(0.72, 0.62, footprint.z + 0.12),
+                Vector3(x, footprint.y + 0.82, 0.0), stone)
+    elif kind == "watchtower":
+        _add_structure_box(structure, Vector3(footprint.x + 0.6, 0.45, footprint.z + 0.6),
+            Vector3(0.0, footprint.y + 0.28, 0.0), trim)
+        _add_structure_box(structure, Vector3(footprint.x * 1.3, 0.5, footprint.z * 1.3),
+            Vector3(0.0, footprint.y + 0.72, 0.0), roof_material)
+        for side in [-1.0, 1.0]:
+            _add_structure_box(structure, Vector3(0.16, 0.75, footprint.z * 0.62),
+                Vector3(side * footprint.x * 0.52, footprint.y * 0.45, 0.0), trim)
+
+
+func _make_structure_material(color: Color) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.92
+    return material
+
+
+func _add_structure_box(parent: Node3D, dimensions: Vector3, local_position: Vector3,
+        material: StandardMaterial3D) -> void:
+    var instance := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = dimensions
+    instance.mesh = mesh
+    instance.position = local_position
+    instance.material_override = material
+    parent.add_child(instance)
 
 
 func _build_navigation_grid() -> void:
@@ -294,6 +353,66 @@ func _build_hud() -> void:
     )
     canvas.add_child(back_button)
 
+    var camera_controls := HBoxContainer.new()
+    camera_controls.anchor_left = 1.0
+    camera_controls.anchor_top = 1.0
+    camera_controls.anchor_right = 1.0
+    camera_controls.anchor_bottom = 1.0
+    camera_controls.offset_left = -292.0
+    camera_controls.offset_top = -82.0
+    camera_controls.offset_right = -16.0
+    camera_controls.offset_bottom = -16.0
+    camera_controls.add_theme_constant_override("separation", 8)
+    canvas.add_child(camera_controls)
+    _add_camera_control(camera_controls, "−", _zoom_out)
+    _add_camera_control(camera_controls, "+", _zoom_in)
+    _add_camera_control(camera_controls, "◎", _center_camera)
+
+
+func _add_camera_control(parent: HBoxContainer, caption: String, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(76.0, 60.0)
+    button.add_theme_font_size_override("font_size", 25)
+    button.add_theme_color_override("font_color", Color("#f0e2c2"))
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.08, 0.12, 0.10, 0.94)
+    style.border_color = Color("#b28a4c")
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(10)
+    button.add_theme_stylebox_override("normal", style)
+    button.pressed.connect(action)
+    parent.add_child(button)
+
+
+func _zoom_in() -> void:
+    camera.size = maxf(24.0, camera.size - 5.0)
+
+
+func _zoom_out() -> void:
+    camera.size = minf(90.0, camera.size + 5.0)
+
+
+func _center_camera() -> void:
+    if not selected_units.is_empty():
+        var center := Vector3.ZERO
+        var count := 0
+        for unit in selected_units:
+            if is_instance_valid(unit):
+                center += unit.global_position
+                count += 1
+        if count > 0:
+            camera_focus = center / float(count)
+    else:
+        camera_focus = Vector3.ZERO
+    _clamp_camera_focus()
+    _update_camera_transform()
+
+
+func _clamp_camera_focus() -> void:
+    camera_focus.x = clampf(camera_focus.x, -WORLD_HALF_SIZE.x, WORLD_HALF_SIZE.x)
+    camera_focus.z = clampf(camera_focus.z, -WORLD_HALF_SIZE.y, WORLD_HALF_SIZE.y)
+
 
 func _spawn_test_armies() -> void:
     for i in range(6):
@@ -365,6 +484,13 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     return unit
 
 func _process(delta: float) -> void:
+    var keyboard_pan := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+    if keyboard_pan.length_squared() > 0.0:
+        var pan_speed := camera.size * 0.72
+        camera_focus.x += keyboard_pan.x * pan_speed * delta
+        camera_focus.z += keyboard_pan.y * pan_speed * delta
+        _clamp_camera_focus()
+        _update_camera_transform()
     for unit in units:
         if not is_instance_valid(unit) or not bool(unit.get_meta("moving", false)):
             continue
@@ -412,19 +538,28 @@ func _unhandled_input(event: InputEvent) -> void:
             camera.size = minf(82.0, camera.size + 4.0)
     elif event is InputEventScreenTouch:
         if event.pressed:
-            pointer_down = true
-            pointer_moved = false
-            pointer_start = event.position
-            pointer_current = event.position
             touch_points[event.index] = event.position
-            drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
-        elif pointer_down:
-            if touch_points.has(event.index):
-                touch_points.erase(event.index)
-            if pointer_moved and drag_select_mode:
-                _select_units_in_screen_rect(pointer_start, event.position)
-            elif not pointer_moved:
-                _handle_tap(event.position)
+            if touch_points.size() == 1:
+                pointer_down = true
+                pointer_moved = false
+                pointer_start = event.position
+                pointer_current = event.position
+                drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
+            else:
+                # A second finger switches the gesture to camera zoom; it must
+                # never accidentally select a unit or issue a movement order.
+                pointer_down = false
+                pointer_moved = true
+                selection_rect.visible = false
+                last_pinch_distance = 0.0
+        else:
+            var was_single_pointer := touch_points.size() == 1 and pointer_down
+            touch_points.erase(event.index)
+            if was_single_pointer:
+                if pointer_moved and drag_select_mode:
+                    _select_units_in_screen_rect(pointer_start, event.position)
+                elif not pointer_moved:
+                    _handle_tap(event.position)
             pointer_down = false
             selection_rect.visible = false
             last_pinch_distance = 0.0
@@ -454,8 +589,7 @@ func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:
         forward = forward.normalized()
         camera_focus -= right * relative.x * world_per_pixel
         camera_focus += forward * relative.y * world_per_pixel
-        camera_focus.x = clampf(camera_focus.x, -WORLD_HALF_SIZE.x, WORLD_HALF_SIZE.x)
-        camera_focus.z = clampf(camera_focus.z, -WORLD_HALF_SIZE.y, WORLD_HALF_SIZE.y)
+        _clamp_camera_focus()
         _update_camera_transform()
 
 
