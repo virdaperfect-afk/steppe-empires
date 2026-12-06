@@ -1184,13 +1184,13 @@ func _run_tests() -> void:
     ai_battle.call("_spawn", "spear", Vector2(2660.0, 1700.0), false)
     ai_battle.call("_spawn", "jigit", Vector2(2700.0, 1700.0), false)
     var counter_target_index := int(ai_battle.call("_enemy_cavalry_counterattack_target", counter_cavalry_index, 520.0))
-    var counter_units: Array = ai_battle.get("units")
-    if counter_target_index < 0 or str(counter_units[counter_target_index]["kind"]) != "jigit" or bool(counter_units[counter_target_index]["enemy"]):
+    var cavalry_counter_fixture_units: Array = ai_battle.get("units")
+    if counter_target_index < 0 or str(cavalry_counter_fixture_units[counter_target_index]["kind"]) != "jigit" or bool(cavalry_counter_fixture_units[counter_target_index]["enemy"]):
         _fail("Bukhara cavalry did not prioritize an approaching enemy cavalry raid over nearby infantry.")
         return
     ai_battle.call("_ai_tick")
-    counter_units = ai_battle.get("units")
-    if str(counter_units[counter_cavalry_index]["order"]) != "attack_move" or Vector2(counter_units[counter_cavalry_index]["target"]).distance_to(Vector2(counter_units[counter_target_index]["pos"])) > 1.0:
+    cavalry_counter_fixture_units = ai_battle.get("units")
+    if str(cavalry_counter_fixture_units[counter_cavalry_index]["order"]) != "attack_move" or Vector2(cavalry_counter_fixture_units[counter_cavalry_index]["target"]).distance_to(Vector2(cavalry_counter_fixture_units[counter_target_index]["pos"])) > 1.0:
         _fail("Bukhara cavalry AI did not issue a counterattack order against the selected cavalry raider.")
         return
 
