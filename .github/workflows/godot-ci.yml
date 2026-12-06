@@ -1,0 +1,157 @@
+name: Godot CI
+run-name: Godot CI validation - ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Steppe_Empires_V4/**"
+      - ".github/workflows/godot-ci.yml"
+  push:
+    branches:
+      - main
+      - "phase3/**"
+      - "ai/**"
+      - "automation/**"
+    paths:
+      - "Steppe_Empires_V4/**"
+      - ".github/workflows/godot-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.3-stable"
+  GODOT_BIN: Godot_v4.3-stable_linux.x86_64
+
+jobs:
+  headless-tests:
+    name: Headless unit + regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Install Godot 4.3 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/godot" logs
+          if [ ! -x "${{ runner.temp }}/godot/${GODOT_BIN}" ]; then
+            wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.3-stable_linux.x86_64.zip" -O /tmp/godot.zip
+            unzip -qo /tmp/godot.zip -d "${{ runner.temp }}/godot"
+            chmod +x "${{ runner.temp }}/godot/${GODOT_BIN}"
+          fi
+          echo "${{ runner.temp }}/godot" >> "$GITHUB_PATH"
+          "${{ runner.temp }}/godot/${GODOT_BIN}" --version | tee logs/godot-version.txt
+
+      - name: Locate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f Steppe_Empires_V4/project.godot ]; then
+            echo "ERROR: Steppe_Empires_V4/project.godot missing"
+            exit 2
+          fi
+          echo "PROJECT_DIR=${GITHUB_WORKSPACE}/Steppe_Empires_V4" >> "$GITHUB_ENV"
+
+      - name: Import project (editor headless)
+        shell: bash
+        run: |
+          set -o pipefail
+          ${GODOT_BIN} --headless --path "$PROJECT_DIR" --import 2>&1 | tee logs/godot-import.log || true
+          # Import may exit non-zero on first run; still validate no parse errors in next steps.
+
+      - name: Run all unit / rule tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GODOT="${{ runner.temp }}/godot/${GODOT_BIN}"
+          chmod +x "$PROJECT_DIR/tests/run_all_unit_tests.sh"
+          "$PROJECT_DIR/tests/run_all_unit_tests.sh" 2>&1 | tee logs/unit-tests.log
+
+      - name: Run battle regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          ${GODOT_BIN} --headless --path "$PROJECT_DIR" --script res://tests/battle_regression_test.gd 2>&1 | tee logs/battle-regression.log
+          if grep -E "REGRESSION TEST FAILED|SCRIPT ERROR|Parse Error" logs/battle-regression.log; then
+            exit 1
+          fi
+          if ! grep -q "PASS:" logs/battle-regression.log; then
+            echo "Battle regression did not print PASS"
+            exit 1
+          fi
+
+      - name: Run strategy formations test
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          ${GODOT_BIN} --headless --path "$PROJECT_DIR" --script res://tests/strategy_formations_test.gd 2>&1 | tee logs/strategy-formations.log
+          grep -q "STRATEGY_FORMATIONS TESTS PASSED" logs/strategy-formations.log
+
+      - name: Upload CI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-ci-logs
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  performance-smoke:
+    name: Performance 300 units
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: headless-tests
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Install Godot 4.3 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/godot" logs
+          if [ ! -x "${{ runner.temp }}/godot/${GODOT_BIN}" ]; then
+            wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.3-stable_linux.x86_64.zip" -O /tmp/godot.zip
+            unzip -qo /tmp/godot.zip -d "${{ runner.temp }}/godot"
+            chmod +x "${{ runner.temp }}/godot/${GODOT_BIN}"
+          fi
+          echo "${{ runner.temp }}/godot" >> "$GITHUB_PATH"
+
+      - name: Performance benchmark
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          ${GODOT_BIN} --headless --path Steppe_Empires_V4 --script res://tests/performance_300_units_test.gd 2>&1 | tee logs/performance-300.log
+          grep -q "PASS:" logs/performance-300.log
+
+      - name: Upload performance log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-ci-performance
+          path: logs/
+          retention-days: 14
