@@ -101,6 +101,7 @@ func _ready() -> void:
         {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
     ]
     _create_initial_buildings()
+    _refresh_siege_navigation()
     city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
     _make_hud()
 
@@ -1077,8 +1078,12 @@ func _process(delta: float) -> void:
                 if building_distance > attack_range:
                     unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
-                    target_building["hp"] = maxf(0.0, float(target_building["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
+                    var previous_building_hp := float(target_building["hp"])
+                    target_building["hp"] = maxf(0.0, previous_building_hp - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[target_building_index] = target_building
+                    if str(target_building.get("kind", "")) == "wall" and previous_building_hp > 0.0 and float(target_building["hp"]) <= 0.0:
+                        _refresh_siege_navigation()
+                        _set_status("Пролом в стене Бухары! Войска могут пройти через разрушенный участок.")
                     unit["cooldown"] = 1.0
         elif order == "build":
             var build_id := int(unit.get("build_id", -1))
@@ -2156,6 +2161,28 @@ func _build_navigation_grid() -> void:
             var blocked_mountain := mountain_range.has_point(center) and not mountain_pass.has_point(center)
             if blocked_river or blocked_mountain:
                 navigation_grid.set_point_solid(Vector2i(x, y), true)
+
+
+func _refresh_siege_navigation() -> void:
+    if navigation_grid == null:
+        return
+    var river := Rect2(Vector2(1750.0, 0.0), Vector2(360.0, WORLD_SIZE.y))
+    var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
+    var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
+    var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
+    for x in range(64):
+        for y in range(64):
+            var cell := Vector2i(x, y)
+            var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
+            var blocked := (river.has_point(center) and not ford.has_point(center)) or (mountain_range.has_point(center) and not mountain_pass.has_point(center))
+            if not blocked:
+                for building in buildings:
+                    if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and float(building.get("hp", 0.0)) > 0.0:
+                        if center.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 52.0:
+                            blocked = true
+                            break
+            navigation_grid.set_point_solid(cell, blocked)
+    navigation_path_cache.clear()
 
 
 func _world_to_grid(position: Vector2) -> Vector2i:
