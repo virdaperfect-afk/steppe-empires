@@ -1,6 +1,12 @@
 name: Android APK build
 
 on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Steppe_Empires_V4/**"
+      - ".github/workflows/android-build.yml"
   pull_request:
     branches: [main]
     paths:
@@ -48,9 +54,9 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
-          sudo ln -sf /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
-          test -x /usr/local/bin/godot
-          godot --version
+          test -x /tmp/godot/Godot_v4.3-stable_linux.x86_64
+          godot_bin=/tmp/godot/Godot_v4.3-stable_linux.x86_64
+          "$godot_bin" --version
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
           unzip -q /tmp/templates.tpz -d /tmp/templates
@@ -72,7 +78,7 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --editor --path Steppe_Empires_V4 --quit 2>&1 | tee godot-import.log
-          grep -E "Godot Engine v4\\.3" godot-import.log || true
+          grep -E "Godot Engine v4\\.3" godot-import.log
 
       - name: Configure Godot Android editor paths
         shell: bash
@@ -81,7 +87,7 @@ jobs:
           SETTINGS="$HOME/.config/godot/editor_settings-4.3.tres"
           mkdir -p "$(dirname "$SETTINGS")"
           if [ ! -s "$SETTINGS" ]; then
-            printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\n' > "$SETTINGS"
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS"
           fi
           sed -i '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
           sed -i '/^export\/android\/android_sdk_path = /d' "$SETTINGS"
@@ -124,5 +130,3 @@ jobs:
             android-export.log
           if-no-files-found: ignore
           retention-days: 14
-
-# Public repository CI: build Android APK on GitHub-hosted runners.
