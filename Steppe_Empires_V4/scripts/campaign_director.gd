@@ -63,7 +63,7 @@ static func choose_migration_destination(candidates: Array[Dictionary], herd: in
 		var distance := maxf(0.0, float(candidate.get("route_cost", INF)))
 		if capacity < float(herd) or distance == INF:
 			continue
-		var score := fertility * 0.7 + minf(capacity / float(herd), 3.0) * 10.0 - distance * 0.02
+		var score := fertility * 0.7 + minf(capacity / float(herd), 3.0) * 10.0 - distance * 0.05
 		if score > best_score:
 			best_score = score
 			best = candidate.duplicate(true)
