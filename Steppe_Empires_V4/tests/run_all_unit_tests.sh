@@ -31,6 +31,7 @@ TESTS=(
   tests/unit_anim_state_test.gd
   tests/unit_draw_animation_test.gd
   tests/world3d_buildings_test.gd
+  tests/world3d_smoke_test.gd
 )
 failed=0
 for t in "${TESTS[@]}"; do
