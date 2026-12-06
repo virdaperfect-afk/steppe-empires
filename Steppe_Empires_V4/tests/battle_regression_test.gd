@@ -21,6 +21,21 @@ func _run_tests() -> void:
         _fail("Starting player population should be 7.")
         return
 
+    battle.set("selected", [0, 1, 2])
+    var grouped_units: Array = battle.get("units")
+    var grouped_ids: Array[int] = [int(grouped_units[0]["id"]), int(grouped_units[1]["id"]), int(grouped_units[2]["id"])]
+    battle.call("_handle_control_group_key", KEY_1, true)
+    battle.set("selected", [4])
+    battle.call("_handle_control_group_key", KEY_1, false)
+    var restored_group: Array = battle.get("selected")
+    if restored_group.size() != 3:
+        _fail("Control group 1 did not restore all saved units.")
+        return
+    for i in range(restored_group.size()):
+        if int(battle.get("units")[restored_group[i]]["id"]) != grouped_ids[i]:
+            _fail("Control group selection did not preserve stable unit identities.")
+            return
+
     var worker_units: Array = battle.get("units")
     worker_units[2]["pos"] = Vector2(1000, 1000)
     worker_units[7]["pos"] = Vector2(1200, 1000)
