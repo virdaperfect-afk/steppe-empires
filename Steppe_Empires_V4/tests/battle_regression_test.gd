@@ -1439,13 +1439,13 @@ func _run_tests() -> void:
     conquered_city["loyalty"] = 20.0
     conquest_battle.set("city_state", conquered_city)
     conquest_battle.call("_start_city_rebellion")
-    var rebellion_units: Array = conquest_battle.get("units")
+    var conquest_rebel_units: Array = conquest_battle.get("units")
     var rebel_count := 0
-    for rebel_index in range(rebellion_units.size()):
-        if bool(rebellion_units[rebel_index].get("rebel", false)):
+    for rebel_index in range(conquest_rebel_units.size()):
+        if bool(conquest_rebel_units[rebel_index].get("rebel", false)):
             rebel_count += 1
-            rebellion_units[rebel_index]["hp"] = 0.0
-    conquest_battle.set("units", rebellion_units)
+            conquest_rebel_units[rebel_index]["hp"] = 0.0
+    conquest_battle.set("units", conquest_rebel_units)
     if rebel_count <= 0:
         _fail("Low loyalty must spawn a rebel wave inside the captured city.")
         return
