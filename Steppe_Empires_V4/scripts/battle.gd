@@ -1425,6 +1425,15 @@ func _action(action: String) -> void:
         _refresh_hud()
         queue_redraw()
         return
+    if action == "select_workers":
+        selected.clear()
+        for i in range(units.size()):
+            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) == "peasant":
+                selected.append(i)
+        _set_status("Выбраны крестьяне: %d. ПКМ по месторождению — добыча." % selected.size())
+        _refresh_hud()
+        queue_redraw()
+        return
     if selected.is_empty():
         _set_status("Сначала выбери один или несколько своих отрядов.")
         return
