@@ -538,6 +538,14 @@ func _run_tests() -> void:
     battle.set("units", units_before_recruitment)
 
     var player_food_before_ai: int = int(battle.get("resources")["food"])
+    var enemy_count_before_ai := 0
+    for unit in units_before_recruitment:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0:
+            enemy_count_before_ai += 1
+    var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
+    if enemy_count_before_ai >= 12:
+        _fail("Enemy recruitment fixture unexpectedly reached the army cap.")
+        return
     battle.call("_ai_tick")
     if int(battle.get("resources")["food"]) != player_food_before_ai:
         _fail("Enemy AI incorrectly spent player resources.")
@@ -546,10 +554,19 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]):
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0:
             enemy_count += 1
-    if enemy_count != 8:
-        _fail("Enemy AI did not recruit from its own treasury.")
+    if enemy_count != enemy_count_before_ai + 1:
+        _fail("Enemy AI did not recruit exactly one unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
+        return
+    var enemy_resources_after_ai: Dictionary = battle.get("enemy_resources")
+    var enemy_spent_resources := (
+        int(enemy_resources_after_ai["food"]) < int(enemy_resources_before_ai["food"])
+        or int(enemy_resources_after_ai["wood"]) < int(enemy_resources_before_ai["wood"])
+        or int(enemy_resources_after_ai["gold"]) < int(enemy_resources_before_ai["gold"])
+    )
+    if not enemy_spent_resources:
+        _fail("Enemy recruitment did not deduct resources from the enemy treasury.")
         return
 
     # The dense-collision fixture intentionally moved the first five units
