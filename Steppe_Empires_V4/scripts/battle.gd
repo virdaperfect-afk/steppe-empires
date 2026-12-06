@@ -1502,7 +1502,6 @@ func _save_game() -> void:
         "version": BATTLE_SAVE_VERSION,
         "game_time": game_time,
         "campaign_truce_until": campaign_truce_until,
-        "player_flanking_kills": player_flanking_kills,
         "units": units.duplicate(true),
         "buildings": buildings.duplicate(true),
         "resource_nodes": resource_nodes.duplicate(true),
