@@ -1,5 +1,5 @@
 name: Godot cloud validation
-# Revalidate the latest Phase 1 worker-economy and construction fixes.
+# Revalidate the latest Phase 1 worker-economy and construction fixes (diagnostic pass).
 
 on:
   workflow_dispatch:
