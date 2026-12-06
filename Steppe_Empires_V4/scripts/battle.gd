@@ -1501,6 +1501,8 @@ func _save_game() -> void:
     var snapshot: Dictionary = {
         "version": BATTLE_SAVE_VERSION,
         "game_time": game_time,
+        "campaign_truce_until": campaign_truce_until,
+        "player_flanking_kills": player_flanking_kills,
         "units": units.duplicate(true),
         "buildings": buildings.duplicate(true),
         "resource_nodes": resource_nodes.duplicate(true),
@@ -1536,6 +1538,7 @@ func _save_game() -> void:
         "irrigation_timer": irrigation_timer,
         "battle_captures": battle_captures,
         "cavalry_wins": cavalry_wins,
+        "player_flanking_kills": player_flanking_kills,
         "player_has_spy": player_has_spy,
         "hostage_nation_id": hostage_nation_id,
         "tribe_peace_seconds": tribe_peace_seconds,
@@ -1586,6 +1589,9 @@ func _campaign_runtime_snapshot() -> Dictionary:
         "seen_enemies": runtime.get("seen_enemies"),
         "defeated_enemies": runtime.get("defeated_enemies"),
         "completed_caravans": runtime.get("completed_caravans"),
+        "max_stockpile": runtime.get("max_stockpile"),
+        "finale_wave_timer": runtime.get("finale_wave_timer"),
+        "finale_wave_index": runtime.get("finale_wave_index"),
         "timer": runtime.get("timer"),
         "finished": runtime.get("finished")
     }
@@ -1632,7 +1638,7 @@ func _load_game() -> void:
             return
         set(property_name, value.duplicate(true))
     for property_name in [
-        "game_time", "population", "population_limit", "next_unit_id", "next_building_id",
+        "game_time", "campaign_truce_until", "player_flanking_kills", "population", "population_limit", "next_unit_id", "next_building_id",
         "palace_id", "commander_unit_id", "player_authority", "player_prisoners",
         "player_fame", "player_fear", "player_respect", "player_slaves", "slaves_on_mine",
         "region_fertility", "irrigation_timer", "battle_captures", "cavalry_wins",
@@ -1671,6 +1677,9 @@ func _load_game() -> void:
         for key in ["state", "progression", "seen_enemies", "defeated_enemies", "completed_caravans"]:
             if runtime_data.has(key):
                 runtime.set(key, runtime_data[key].duplicate(true) if runtime_data[key] is Dictionary else runtime_data[key])
+        for key in ["max_stockpile", "finale_wave_timer", "finale_wave_index"]:
+            if runtime_data.has(key):
+                runtime.set(key, runtime_data[key])
         if runtime_data.has("timer"):
             runtime.set("timer", float(runtime_data["timer"]))
         if runtime_data.has("finished"):
