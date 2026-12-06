@@ -417,6 +417,8 @@ jobs:
           grep -q "BUILDING ASSET TESTS PASSED" logs/building-assets-test.log
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/campaign_runtime_test.gd 2>&1 | tee logs/campaign-runtime-test.log
           grep -q "CAMPAIGN RUNTIME TESTS PASSED" logs/campaign-runtime-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/save_load_test.gd 2>&1 | tee logs/save-load-test.log
+          grep -q "SAVE/LOAD TESTS PASSED" logs/save-load-test.log
 
       - name: Run 3D RTS world smoke test
         shell: bash
