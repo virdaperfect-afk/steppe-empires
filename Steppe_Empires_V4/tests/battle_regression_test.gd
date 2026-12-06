@@ -1242,6 +1242,7 @@ func _run_tests() -> void:
     var siege_battle: Node = packed.instantiate()
     root.add_child(siege_battle)
     await process_frame
+    siege_battle.call("_add_building", "barracks", Vector2(820.0, 2920.0), false, true)
     siege_battle.call("_hire", "ram")
     var siege_resources: Dictionary = siege_battle.get("resources")
     if siege_battle.get("recruitment_queue").is_empty() or str(siege_battle.get("recruitment_queue")[0]["kind"]) != "ram":
