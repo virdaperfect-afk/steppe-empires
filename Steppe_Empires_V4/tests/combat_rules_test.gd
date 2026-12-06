@@ -57,7 +57,7 @@ func _test_charge_meter() -> void:
 	var mult := Combat.charge_damage_multiplier(meter, true)
 	_expect(is_equal_approx(mult, Combat.CHARGE_DAMAGE_MULTIPLIER), "Charged cavalry must gain damage multiplier.")
 	var after_hit := Combat.consume_charge_on_hit(meter, true)
-	_expect(after_hit < meter, "Charge must be consumed on hit.")
+	_expect(is_equal_approx(after_hit, 0.0), "A successful charge must consume all built momentum.")
 	_expect(is_equal_approx(Combat.charge_damage_multiplier(0.0, true), 1.0), "Empty meter gives no bonus.")
 	_expect(is_equal_approx(Combat.accumulate_charge(50.0, 10.0, false), 0.0), "Infantry never accumulates charge.")
 
