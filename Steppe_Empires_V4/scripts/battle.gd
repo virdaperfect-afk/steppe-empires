@@ -278,7 +278,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "gather_timer": 0.0,
         "charge_meter": 0.0,
         "charge_cooldown": 0.0,
-        "reserve": false
+        "reserve": false,
+        "combat_target_index": -1,
+        "target_scan_timer": 0.0,
+        "target_scan_ready": false
     })
     if not enemy:
         population += 1
@@ -477,6 +480,9 @@ func _action(action: String) -> void:
             if index >= 0 and index < units.size() and not bool(units[index].get("morale_fleeing", false)):
                 units[index]["order"] = "idle"
                 units[index]["target"] = units[index]["pos"]
+                units[index]["combat_target_index"] = -1
+                units[index]["target_scan_ready"] = false
+                units[index]["target_scan_timer"] = 0.0
         pending_order = "move"
         _set_status("Отряды остановлены.")
     else:
@@ -504,6 +510,9 @@ func _issue_order_at(world_position: Vector2) -> void:
                 continue
             units[index]["order"] = "attack_building"
             units[index]["target_building_id"] = target_id
+            units[index]["combat_target_index"] = -1
+            units[index]["target_scan_ready"] = false
+            units[index]["target_scan_timer"] = 0.0
             attackers += 1
         if attackers > 0:
             _set_status("Приказ: атаковать " + str(buildings[clicked_building]["name"]))
@@ -527,6 +536,9 @@ func _issue_order_at(world_position: Vector2) -> void:
             if units[index]["enemy"] or units[index]["kind"] != "peasant":
                 continue
             units[index]["order"] = "gather"
+            units[index]["combat_target_index"] = -1
+            units[index]["target_scan_ready"] = false
+            units[index]["target_scan_timer"] = 0.0
             units[index]["gather_node"] = node_index
             units[index]["gather_timer"] = 0.0
             units[index]["target"] = resource_nodes[node_index]["pos"]
@@ -546,6 +558,9 @@ func _issue_order_at(world_position: Vector2) -> void:
         var offset := _formation_offset(slot, count)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
+        units[index]["combat_target_index"] = -1
+        units[index]["target_scan_ready"] = false
+        units[index]["target_scan_timer"] = 0.0
     _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
     _refresh_hud()
     queue_redraw()
@@ -780,16 +795,36 @@ func _process(delta: float) -> void:
                 unit["morale_fleeing"] = false
                 unit["order"] = "idle"
                 unit["target"] = unit["pos"]
+                unit["combat_target_index"] = -1
+                unit["target_scan_ready"] = false
+                unit["target_scan_timer"] = 0.0
             else:
                 unit["order"] = "retreat"
         unit["charge_cooldown"] = maxf(0.0, float(unit.get("charge_cooldown", 0.0)) - delta)
         var order: String = unit["order"]
         var target_index := -1
-
-        if order == "idle" and str(unit["kind"]) != "peasant" and not bool(unit.get("retreated", false)):
-            target_index = _nearest_enemy(i, 160.0)
-        elif order == "attack_move":
-            target_index = _nearest_enemy(i, 220.0)
+        if order in ["idle", "attack_move"] and str(unit["kind"]) != "peasant" and not bool(unit.get("retreated", false)):
+            var scan_timer := float(unit.get("target_scan_timer", 0.0)) + delta
+            var cached_target_index := int(unit.get("combat_target_index", -1))
+            var cached_target_valid := cached_target_index >= 0 and cached_target_index < units.size()
+            if cached_target_valid:
+                cached_target_valid = float(units[cached_target_index]["hp"]) > 0.0 and bool(units[cached_target_index]["enemy"]) != bool(unit["enemy"])
+            if not cached_target_valid:
+                cached_target_index = -1
+                unit["combat_target_index"] = -1
+                unit["target_scan_ready"] = false
+            if scan_timer >= 0.4 or not bool(unit.get("target_scan_ready", false)):
+                var scan_radius := 160.0 if order == "idle" else 220.0
+                cached_target_index = _nearest_enemy(i, scan_radius)
+                unit["combat_target_index"] = cached_target_index
+                unit["target_scan_ready"] = true
+                scan_timer = 0.0
+            unit["target_scan_timer"] = scan_timer
+            target_index = cached_target_index
+        else:
+            unit["combat_target_index"] = -1
+            unit["target_scan_ready"] = false
+            unit["target_scan_timer"] = 0.0
 
         if target_index >= 0 and bool(unit["enemy"]) and _should_retreat(unit):
             unit["retreated"] = true
@@ -905,6 +940,9 @@ func _process(delta: float) -> void:
             unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
+                unit["combat_target_index"] = -1
+                unit["target_scan_ready"] = false
+                unit["target_scan_timer"] = 0.0
 
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
@@ -1036,6 +1074,15 @@ func _remove_dead_units() -> void:
                 leader_death_events.append(death_event)
             else:
                 recent_casualties.append(death_event)
+
+    for survivor_index in range(survivors.size()):
+        var cached_target_index := int(survivors[survivor_index].get("combat_target_index", -1))
+        if remap.has(cached_target_index):
+            survivors[survivor_index]["combat_target_index"] = int(remap[cached_target_index])
+        else:
+            survivors[survivor_index]["combat_target_index"] = -1
+            survivors[survivor_index]["target_scan_ready"] = false
+            survivors[survivor_index]["target_scan_timer"] = 0.0
 
     var new_selection: Array[int] = []
     for old_index in selected:
