@@ -2481,7 +2481,7 @@ func _ai_tick() -> void:
     var enemy_frontline := _enemy_frontline_count()
     for unit_index in range(units.size()):
         var unit: Dictionary = units[unit_index]
-        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
             continue
         if str(unit["kind"]) != "peasant":
             enemy_army += 1
