@@ -353,8 +353,8 @@ func _run_tests() -> void:
             if Vector2(formation_units[first]["pos"]).distance_to(Vector2(formation_units[second]["pos"])) < 25.9:
                 _fail("Repeated collision resolution left a dense friendly group overlapping.")
                 return
-    formation_units[0]["pos"] = Vector2(620, 760)
-    formation_units[1]["pos"] = Vector2(680, 820)
+    formation_units[0]["pos"] = Vector2(650, 3000)
+    formation_units[1]["pos"] = Vector2(710, 3060)
     battle.set("units", formation_units)
 
     battle.call("_add_building", "barracks", Vector2(820, 2920), false, true)
