@@ -28,6 +28,8 @@ func _run_benchmark() -> void:
         benchmark_unit["order"] = "idle"
         benchmark_unit["retreated"] = true
         benchmark_unit["target"] = benchmark_unit["pos"]
+        benchmark_unit["target_scan_ready"] = true
+        benchmark_unit["combat_target_index"] = -1
         if not bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and friendly_movers < 10:
             benchmark_unit["order"] = "attack_move"
             benchmark_unit["retreated"] = false
