@@ -31,9 +31,10 @@ static func formation_slot_offset(formation: String, index: int, total: int, spa
 				rank += 1
 				pos_in_rank = remaining
 			var width := rank + 1
-			var x := (float(pos_in_rank) - float(width - 1) * 0.5) * spacing
-			var y := -float(rank) * spacing * 0.85
-			return Vector2(x, y)
+			var lateral := (float(pos_in_rank) - float(width - 1) * 0.5) * spacing
+			var forward := -float(rank) * spacing * 0.85
+			# Preserve the existing battle convention: forward is -X, lateral is Y.
+			return Vector2(forward, lateral)
 		"square":
 			# Spearmen square / box: roughly sqrt grid.
 			var side := maxi(1, ceili(sqrt(float(total))))
@@ -44,8 +45,8 @@ static func formation_slot_offset(formation: String, index: int, total: int, spa
 			return Vector2(x, y)
 		_:
 			# Default line perpendicular to facing.
-			var x := (float(i) - float(total - 1) * 0.5) * spacing
-			return Vector2(x, 0.0)
+			var lateral := (float(i) - float(total - 1) * 0.5) * spacing
+			return Vector2(0.0, lateral)
 
 
 static func formation_world_positions(center: Vector2, facing: Vector2, formation: String, count: int, spacing: float = 36.0) -> Array[Vector2]:
