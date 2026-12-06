@@ -11,6 +11,8 @@ const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
 const AmbushRules = preload("res://scripts/ambush.gd")
+const ExperienceRules = preload("res://scripts/experience.gd")
+const InternalEvents = preload("res://scripts/internal_events.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
@@ -52,6 +54,8 @@ var player_prisoners := 0
 var player_fame := 0.0
 var field_victory_awarded := false
 var _disease_check_timer := 0.0
+var event_timer := 0.0
+var pending_event: Dictionary = {}
 var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
@@ -945,6 +949,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "pos": _world_clamp(position),
         "hp": float(data.get("hp", 50)),
         "max_hp": float(data.get("hp", 50)),
+        "base_max_hp": float(data.get("hp", 50)),
         "attack": float(data.get("ranged_attack", data.get("attack", 5))) if kind == "archer" else float(data.get("attack", 5)),
         "speed": float(data.get("speed", 80)),
         "armor": float(data.get("armor", 0)),
@@ -972,7 +977,9 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "sick": false,
         "sick_timer": 0.0,
         "disease_exposure_timer": 0.0,
-        "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
+        "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"],
+        "kills": 0,
+        "xp_level": 0
     })
     if not enemy:
         population += 1
@@ -1662,6 +1669,47 @@ func _update_ambush_and_disease(delta: float) -> void:
         units[i] = unit
 
 
+func _update_internal_events(delta: float) -> void:
+    var phase3_enabled := bool(world_features.get("court", false)) or bool(world_features.get("tribes", false))
+    event_timer += delta
+    if not pending_event.is_empty():
+        return
+    if not InternalEvents.should_roll(event_timer, phase3_enabled):
+        return
+    event_timer = 0.0
+    pending_event = InternalEvents.pick(randi())
+    _set_status("Событие: %s" % str(pending_event.get("title", pending_event.get("id", ""))))
+    _refresh_hud()
+
+
+func _resolve_pending_event(choice: String) -> void:
+    if pending_event.is_empty():
+        return
+    var state := {
+        "food": int(resources.get("food", 0)),
+        "wood": int(resources.get("wood", 0)),
+        "gold": int(resources.get("gold", 0)),
+        "sufism": float(religion_state.get("sufism", 0.0)),
+        "military_influence": float(court_state.get("military", 50.0)),
+        "relation_delta": 0,
+        "war": false,
+        "quest": false,
+        "riders_lent": 0
+    }
+    var result: Dictionary = InternalEvents.resolve(str(pending_event.get("id", "")), choice, state)
+    if not bool(result.get("accepted", false)):
+        _set_status(str(result.get("message", "Нельзя.")))
+        return
+    resources["food"] = int(result.get("food", resources.get("food", 0)))
+    resources["wood"] = int(result.get("wood", resources.get("wood", 0)))
+    resources["gold"] = int(result.get("gold", resources.get("gold", 0)))
+    religion_state["sufism"] = float(result.get("sufism", religion_state.get("sufism", 0.0)))
+    court_state["military"] = float(result.get("military_influence", court_state.get("military", 50.0)))
+    _set_status(str(result.get("message", "Событие обработано.")))
+    pending_event = {}
+    _refresh_hud()
+
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
@@ -1796,6 +1844,7 @@ func _process(delta: float) -> void:
     night_elapsed += delta
     _update_phase3(delta)
     _update_ambush_and_disease(delta)
+    _update_internal_events(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1972,6 +2021,7 @@ func _process(delta: float) -> void:
                         if FameRules.feature_enabled(world_features):
                             var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
                             projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
+                        projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -1989,7 +2039,20 @@ func _process(delta: float) -> void:
                             unit["ambush_timer"] = AmbushRules.consume_ambush(true)
                         if FameRules.feature_enabled(world_features):
                             melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
+                        melee_hit *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
                         target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
+                        if float(target["hp"]) <= 0.0:
+                            var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
+                            unit["kills"] = int(kill_info["kills"])
+                            var previous_level := int(unit.get("xp_level", 0))
+                            var next_level := int(kill_info["level"])
+                            unit["xp_level"] = next_level
+                            if next_level > previous_level:
+                                var previous_max_hp := float(unit.get("max_hp", unit.get("hp", 1.0)))
+                                var base_max_hp := float(unit.get("base_max_hp", previous_max_hp))
+                                var upgraded_max_hp := base_max_hp * ExperienceRules.hp_multiplier(next_level)
+                                unit["max_hp"] = upgraded_max_hp
+                                unit["hp"] = float(unit.get("hp", previous_max_hp)) + upgraded_max_hp - previous_max_hp
                         if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))):
                             cavalry_wins += 1
                             player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
@@ -2635,6 +2698,7 @@ func _update_morale(unit_index: int, delta: float) -> void:
         return
 
     var morale := float(unit.get("morale", 100.0))
+    var morale_loss_multiplier := ExperienceRules.morale_loss_multiplier(int(unit.get("xp_level", 0)))
     var seen_events: Array = unit.get("morale_seen_events", [])
     var seen_leader_events: Array = unit.get("morale_seen_leader_events", [])
     var unit_position: Vector2 = unit["pos"]
@@ -2645,7 +2709,7 @@ func _update_morale(unit_index: int, delta: float) -> void:
         if bool(event["enemy"]) != unit_side or seen_events.has(event_id):
             continue
         if unit_position.distance_to(Vector2(event["pos"])) <= 120.0:
-            morale -= 8.0
+            morale -= 8.0 * morale_loss_multiplier
             seen_events.append(event_id)
 
     for event in leader_death_events:
@@ -2653,7 +2717,7 @@ func _update_morale(unit_index: int, delta: float) -> void:
         if bool(event["enemy"]) != unit_side or seen_leader_events.has(event_id):
             continue
         if unit_position.distance_to(Vector2(event["pos"])) <= 400.0:
-            morale -= 25.0
+            morale -= 25.0 * morale_loss_multiplier
             seen_leader_events.append(event_id)
 
     var enemy_nearby := false
