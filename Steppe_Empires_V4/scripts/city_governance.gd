@@ -64,6 +64,17 @@ static func production_yield(base_rate_per_second: float, loyalty: float, elapse
     return {"amount": whole_amount, "remainder": accumulated - float(whole_amount)}
 
 
+static func apply_production(city: Dictionary, treasury: Dictionary, resource_type: String, amount: int) -> Dictionary:
+    var next_city := city.duplicate(true)
+    var next_treasury := treasury.duplicate(true)
+    var safe_amount := maxi(0, amount)
+    if resource_type == "food":
+        next_city["food"] = maxf(0.0, float(next_city.get("food", 0.0)) + float(safe_amount))
+    elif resource_type == "wood" or resource_type == "gold":
+        next_treasury[resource_type] = mini(9999, int(next_treasury.get(resource_type, 0)) + safe_amount)
+    return {"city": next_city, "treasury": next_treasury}
+
+
 static func rebellion_chance(loyalty: float) -> float:
     if loyalty >= 70.0: return 0.0
     if loyalty >= 50.0: return 0.02
