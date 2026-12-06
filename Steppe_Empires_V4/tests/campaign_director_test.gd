@@ -33,12 +33,14 @@ func _expect(condition: bool, message: String) -> void:
 func _test_pasture_and_migration() -> void:
 	_expect(Director.pasture_capacity("river_valley", 100.0, 1) > Director.pasture_capacity("desert", 100.0, 1), "River valleys must support more pasture than deserts.")
 	_expect(Director.pasture_capacity("steppe", 100.0, 0) == 0.0, "Invalid domain size must return zero capacity.")
+	_expect(Director.pasture_capacity("steppe", 100.0, 4) > Director.pasture_capacity("steppe", 100.0, 1), "Larger grazing domains must support more herd capacity.")
 	var depleted := Director.update_pasture_fertility(50.0, 100, 0.2, 1.0, 10.0)
 	_expect(is_equal_approx(depleted, 0.0), "Heavy grazing must deplete pasture fertility.")
 	var recovering := Director.update_pasture_fertility(50.0, 0, 0.2, 2.0, 5.0)
 	_expect(is_equal_approx(recovering, 60.0), "Unused pasture must recover fertility.")
 	_expect(Director.should_migrate(10.0, 80, 50.0), "Low fertility must trigger migration readiness.")
-	_expect(not Director.should_migrate(80.0, 80, 50.0), "Healthy pasture must not trigger migration.")
+	_expect(not Director.should_migrate(80.0, 80, 100.0), "Healthy pasture with enough capacity must not trigger migration.")
+	_expect(Director.should_migrate(80.0, 120, 100.0), "A herd exceeding pasture capacity must trigger migration even when fertility is high.")
 
 func _test_migration_routes() -> void:
 	var easy := Director.migration_route_cost(100.0, ["grassland", "steppe"])
