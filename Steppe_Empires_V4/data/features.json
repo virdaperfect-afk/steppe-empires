@@ -10,7 +10,7 @@
   "diplomacy": true,
   "court": true,
   "religion": true,
-  "caravans": false,
+  "caravans": true,
   "seasons": true,
   "fame": false,
   "spies": false,
