@@ -9,6 +9,8 @@ func _initialize() -> void:
 
 func _run_tests() -> void:
 	_test_scenario_briefs()
+	_test_pasture_and_migration()
+	_test_subject_obedience()
 	_test_objective_validation()
 	_test_objective_progress()
 	_test_campaign_completion()
@@ -25,6 +27,23 @@ func _expect(condition: bool, message: String) -> void:
 	if not condition:
 		failed = true
 		push_error("CAMPAIGN DIRECTOR TEST FAILED: " + message)
+
+func _test_pasture_and_migration() -> void:
+	_expect(Director.pasture_capacity("river_valley", 100.0, 1) > Director.pasture_capacity("desert", 100.0, 1), "River valleys must support more pasture than deserts.")
+	_expect(Director.pasture_capacity("steppe", 100.0, 0) == 0.0, "Invalid domain size must return zero capacity.")
+	var depleted := Director.update_pasture_fertility(50.0, 100, 0.2, 1.0, 10.0)
+	_expect(is_equal_approx(depleted, 0.0), "Heavy grazing must deplete pasture fertility.")
+	var recovering := Director.update_pasture_fertility(50.0, 0, 0.2, 2.0, 5.0)
+	_expect(is_equal_approx(recovering, 60.0), "Unused pasture must recover fertility.")
+	_expect(Director.should_migrate(10.0, 80, 50.0), "Low fertility must trigger migration readiness.")
+	_expect(not Director.should_migrate(80.0, 80, 50.0), "Healthy pasture must not trigger migration.")
+
+func _test_subject_obedience() -> void:
+	var loyal := Director.subject_obedience_score(80.0, 80.0, true)
+	var disloyal := Director.subject_obedience_score(10.0, 5.0, false)
+	_expect(Director.follows_migration(loyal), "Loyal subjects should follow migration.")
+	_expect(not Director.follows_migration(disloyal), "Disloyal subjects should remain behind.")
+	_expect(Director.subject_obedience_score(100.0, 100.0, true, 100.0) <= 100.0, "Obedience score must be capped.")
 
 func _test_scenario_briefs() -> void:
 	var bukhara := Director.scenario_definition("bukhara_siege")
