@@ -219,6 +219,34 @@ jobs:
             exit 1
           fi
 
+      - name: Run fame system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fame_test.gd 2>&1 | tee logs/fame-test.log
+          if grep -E "FAME TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fame-test.log; then
+            echo "Fame system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FAME TESTS PASSED" logs/fame-test.log; then
+            echo "Fame system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run spies, night and disease tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/spies_night_disease_test.gd 2>&1 | tee logs/spies-night-disease-test.log
+          if grep -E "SPIES/NIGHT/DISEASE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/spies-night-disease-test.log; then
+            echo "Spies/night/disease tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "SPIES/NIGHT/DISEASE TESTS PASSED" logs/spies-night-disease-test.log; then
+            echo "Spies/night/disease tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
