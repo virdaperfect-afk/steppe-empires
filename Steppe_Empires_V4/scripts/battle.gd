@@ -1627,6 +1627,14 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
             continue
         builder_index = i
         break
+    # If all workers currently feed the city, allow one to leave food gathering
+    # when the food reserve is healthy; otherwise the stable can deadlock forever.
+    if builder_index < 0 and int(enemy_resources["food"]) >= 200:
+        for i in range(units.size()):
+            var candidate: Dictionary = units[i]
+            if bool(candidate["enemy"]) and str(candidate["kind"]) == "peasant" and float(candidate["hp"]) > 0.0 and str(candidate["order"]) != "build":
+                builder_index = i
+                break
     if builder_index < 0:
         return
     var build_position := Vector2(3220.0, 1260.0)
