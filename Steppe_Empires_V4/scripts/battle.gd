@@ -976,7 +976,7 @@ func _process(delta: float) -> void:
         elif target_index >= 0:
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
-            if str(unit["kind"]) == "archer" and distance < _archer_retreat_distance():
+            if str(unit["kind"]) == "archer" and distance <= _archer_retreat_distance():
                 var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
                 if retreat_direction.length_squared() < 0.001:
                     retreat_direction = Vector2.RIGHT
@@ -1070,7 +1070,7 @@ func _recover_retreating_unit(unit: Dictionary, delta: float, unit_index: int) -
 
 
 func _archer_retreat_distance() -> float:
-    return 90.0
+    return 40.0
 
 
 func _unit_index_by_id(unit_id: int) -> int:
