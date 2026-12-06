@@ -7,6 +7,10 @@ const SCOUT_VISION := 300.0
 const RECON_REVEAL := 400.0
 
 
+static func feature_enabled(features: Dictionary) -> bool:
+	return bool(features.get("fog_of_war", false))
+
+
 static func vision_radius(kind: String) -> float:
 	if kind in ["jigit", "batyr", "horse_archer", "tribal_rider", "scout"]:
 		return SCOUT_VISION
