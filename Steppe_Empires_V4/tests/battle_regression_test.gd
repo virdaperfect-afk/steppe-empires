@@ -972,6 +972,8 @@ func _run_tests() -> void:
     units = battle.get("units")
     units[peasant_index]["pos"] = Vector2(900, 3450)
     battle.set("units", units)
+    # Isolate the legacy 10-food gathering assertion from the new regional fertility multiplier.
+    battle.set("region_fertility", 100.0)
     var food_before_gather: int = int(battle.get("resources")["food"])
     battle.call("_action", "gather")
     battle.call("_issue_order_at", Vector2(900, 3450))
