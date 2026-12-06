@@ -969,15 +969,18 @@ func _run_tests() -> void:
     victory_units[city_worker_index]["pos"] = Vector2(3500.0, 950.0)
     victory_battle.set("units", victory_units)
     victory_battle.call("_check_end")
-    if not bool(victory_battle.get("game_over")):
-        _fail("Enemy workers outside the garrison did not allow victory after the palace fell.")
+    if bool(victory_battle.get("game_over")) or not bool(victory_battle.get("city_state").get("captured", false)):
+        _fail("Destroyed palace with no remaining city defenders must transfer the city into governance instead of ending the campaign.")
         return
-    victory_battle.set("game_over", false)
+    var reset_city_state: Dictionary = victory_battle.get("city_state")
+    reset_city_state["captured"] = false
+    reset_city_state["owner_enemy"] = true
+    victory_battle.set("city_state", reset_city_state)
     victory_units[city_guard_index]["pos"] = Vector2(3500.0, 950.0)
     victory_battle.set("units", victory_units)
     victory_battle.call("_check_end")
-    if bool(victory_battle.get("game_over")):
-        _fail("A surviving enemy combat unit inside the city did not block victory.")
+    if bool(victory_battle.get("city_state").get("captured", false)):
+        _fail("A surviving enemy combat unit inside the city must block city capture.")
         return
     victory_battle.queue_free()
 
