@@ -496,8 +496,8 @@ func _run_tests() -> void:
     if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
         _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
         return
-    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
-        _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.2075):
+        _fail("Kyrgyz cavalry did not receive its fifteen-percent steppe bonus on top of the home-steppe terrain modifier.")
         return
     if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(3500, 1000), false)), 1.0):
         _fail("Kyrgyz cavalry incorrectly received steppe speed bonus in the desert.")
