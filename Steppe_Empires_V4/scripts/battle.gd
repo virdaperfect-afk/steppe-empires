@@ -1535,7 +1535,9 @@ func _ai_tick() -> void:
                 unit["order"] = "attack_move"
         units[unit_index] = unit
 
-    if enemy_army + enemy_recruitment_queue.size() < 12 and _has_completed_enemy_building("barracks"):
+    _try_enemy_build_stable(enemy_army)
+    var enemy_army_cap := 16 if _has_completed_enemy_building("stable") else 12
+    if enemy_army + enemy_recruitment_queue.size() < enemy_army_cap and _has_completed_enemy_building("barracks"):
         var recruit_kind := _choose_enemy_recruit()
         var recruit_data: Dictionary = defs[recruit_kind]
         var cost: Array = recruit_data.get("cost", [0, 0, 0])
@@ -1547,6 +1549,36 @@ func _ai_tick() -> void:
                 "kind": recruit_kind,
                 "remaining": float(recruit_data.get("train_time", 8.0))
             })
+
+
+func _try_enemy_build_stable(enemy_army: int) -> void:
+    if enemy_army < 12 or _has_enemy_building("stable") or not _has_completed_enemy_building("barracks"):
+        return
+    var stable_data: Dictionary = building_defs.get("stable", {})
+    var stable_cost: Array = stable_data.get("cost", [0, 120, 80])
+    if int(enemy_resources["wood"]) < int(stable_cost[1]) or int(enemy_resources["gold"]) < int(stable_cost[2]):
+        return
+    var builder_index := -1
+    for i in range(units.size()):
+        if bool(units[i]["enemy"]) and str(units[i]["kind"]) == "peasant" and float(units[i]["hp"]) > 0.0 and str(units[i]["order"]) != "build":
+            builder_index = i
+            break
+    if builder_index < 0:
+        return
+    var build_position := Vector2(3220.0, 1260.0)
+    if _building_at(build_position, 115.0) >= 0:
+        return
+    enemy_resources["wood"] -= int(stable_cost[1])
+    enemy_resources["gold"] -= int(stable_cost[2])
+    var building_id := _add_building("stable", build_position, true, false)
+    if building_id < 0:
+        enemy_resources["wood"] += int(stable_cost[1])
+        enemy_resources["gold"] += int(stable_cost[2])
+        return
+    units[builder_index]["order"] = "build"
+    units[builder_index]["target"] = build_position
+    units[builder_index]["build_id"] = building_id
+    _set_status("Бухара строит конюшню: противник расширяет армию.")
 
 
 func _has_enemy_building(kind: String) -> bool:
@@ -1679,19 +1711,36 @@ func _enemy_formation_target(kind: String, unit_index: int) -> Vector2:
 func _choose_enemy_recruit() -> String:
     var enemy_spears := 0
     var enemy_archers := 0
+    var enemy_cavalry := 0
+    var player_archers := 0
+    var player_frontline := 0
     for unit in units:
-        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+        if float(unit["hp"]) <= 0.0:
             continue
-        if str(unit["kind"]) == "spear":
-            enemy_spears += 1
-        elif str(unit["kind"]) == "archer":
-            enemy_archers += 1
+        var kind := str(unit["kind"])
+        if bool(unit["enemy"]):
+            if kind == "spear":
+                enemy_spears += 1
+            elif kind == "archer":
+                enemy_archers += 1
+            elif _is_cavalry(kind):
+                enemy_cavalry += 1
+        elif kind == "archer":
+            player_archers += 1
+        elif kind != "peasant":
+            player_frontline += 1
 
-    # Bukhara's Phase 1 field army is fixed: eight spearmen and four archers.
+    # Keep Bukhara's documented opening composition before introducing counters.
     if enemy_spears < 8:
         return "spear"
     if enemy_archers < 4:
         return "archer"
+
+    # Once the stable is completed, answer a ranged-heavy player army with cavalry.
+    if _has_completed_enemy_building("stable") and player_archers >= 4 and enemy_cavalry < 4:
+        return "jigit"
+    if _has_completed_enemy_building("stable") and player_frontline >= 8 and enemy_cavalry < 2:
+        return "batyr"
     return "spear"
 
 
