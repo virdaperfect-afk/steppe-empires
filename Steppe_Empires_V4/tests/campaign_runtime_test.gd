@@ -103,6 +103,27 @@ func _run_tests() -> void:
         return
     council_battle.queue_free()
     await process_frame
+
+    config.set_value("campaign", "completed_scenarios", ["ail", "two_tribes", "gorge", "council", "steppe", "bukhara_city"])
+    if config.save(SAVE_PATH) != OK:
+        _fail("Could not prepare the finale progression fixture.")
+        return
+    CampaignRuntime.campaign_requested = true
+    var finale_battle: Node = packed.instantiate()
+    root.add_child(finale_battle)
+    await process_frame
+    var finale_runtime: Node = finale_battle.get_node_or_null("CampaignRuntime")
+    if finale_runtime == null or str((finale_runtime.get("state") as Dictionary).get("scenario_id", "")) != "finale":
+        _fail("Completing the first six chapters must unlock the finale.")
+        return
+    var units_before_wave: int = (finale_battle.get("units") as Array).size()
+    finale_runtime.call("_process", 45.0)
+    var units_after_wave: int = (finale_battle.get("units") as Array).size()
+    if int(finale_runtime.get("finale_wave_index")) != 1 or units_after_wave <= units_before_wave:
+        _fail("The finale must spawn its first reinforcement wave after 45 seconds.")
+        return
+    finale_battle.queue_free()
+    await process_frame
     CampaignRuntime.campaign_requested = false
     print("CAMPAIGN RUNTIME TESTS PASSED")
     quit(0)
