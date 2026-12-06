@@ -38,6 +38,7 @@ var touch_world_start := Vector2.ZERO
 var touch_screen_current := Vector2.ZERO
 
 var pending_order := "move"
+var current_formation := "line"
 var game_over := false
 
 var hud: CanvasLayer
@@ -175,6 +176,31 @@ func _make_hud() -> void:
         button.custom_minimum_size = Vector2(100, 48)
         button.pressed.connect(_action.bind(item[1]))
         action_row.add_child(button)
+
+    var formation_row := HBoxContainer.new()
+    formation_row.position = Vector2(10, 222)
+    formation_row.add_theme_constant_override("separation", 6)
+    hud.add_child(formation_row)
+    var formations := [
+        ["Строй: линия", "line"],
+        ["Строй: клин", "wedge"],
+        ["Строй: каре", "square"]
+    ]
+    for item in formations:
+        var formation_button := Button.new()
+        formation_button.text = item[0]
+        formation_button.custom_minimum_size = Vector2(145, 40)
+        formation_button.pressed.connect(_set_formation.bind(item[1]))
+        formation_row.add_child(formation_button)
+
+
+func _set_formation(formation: String) -> void:
+    if formation not in ["line", "wedge", "square"]:
+        return
+    current_formation = formation
+    var names := {"line": "линия", "wedge": "клин", "square": "каре"}
+    _set_status("Выбран строй: " + str(names[formation]) + ". Следующий приказ движения применит его.")
+    queue_redraw()
 
 
 func _refresh_hud() -> void:
@@ -474,7 +500,16 @@ func _issue_order_at(world_position: Vector2) -> void:
 func _formation_offset(slot: int, count: int, spacing: float = 42.0) -> Vector2:
     if count <= 1:
         return Vector2.ZERO
-    var columns := mini(3, count)
+    if current_formation == "line":
+        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
+    if current_formation == "wedge":
+        var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
+        var first_in_rank := rank * (rank + 1) / 2
+        var position_in_rank := slot - first_in_rank
+        var rank_width := rank + 1
+        var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
+        return Vector2(-float(rank) * spacing, lateral)
+    var columns := ceili(sqrt(float(count)))
     var rows := ceili(float(count) / float(columns))
     var column := slot % columns
     var row := floori(float(slot) / float(columns))
