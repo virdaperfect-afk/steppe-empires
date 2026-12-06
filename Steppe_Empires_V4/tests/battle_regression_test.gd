@@ -1282,6 +1282,36 @@ func _run_tests() -> void:
     if float(siege_buildings[target_wall_index]["hp"]) > wall_hp_before - 100.0:
         _fail("Battering ram failed to deal its heavy bonus damage to the wall.")
         return
+
+    var watchtower_id: int = int(siege_battle.call("_add_building", "watchtower", Vector2(820.0, 2800.0), false, true))
+    if watchtower_id < 0:
+        _fail("Could not construct a completed archer watchtower.")
+        return
+    siege_battle.call("_spawn", "spear", Vector2(930.0, 2800.0), true)
+    var tower_target_id := int(siege_battle.get("units")[-1]["id"])
+    var tower_projectiles_before: int = siege_battle.get("projectiles").size()
+    siege_battle.call("_update_defensive_towers", 0.1)
+    var tower_projectiles: Array = siege_battle.get("projectiles")
+    if tower_projectiles.size() != tower_projectiles_before + 1 or int(tower_projectiles[-1]["target_id"]) != tower_target_id:
+        _fail("Archer watchtower did not automatically target and fire at the nearest enemy.")
+        return
+    siege_battle.call("_update_defensive_towers", 0.1)
+    if siege_battle.get("projectiles").size() != tower_projectiles_before + 1:
+        _fail("Archer watchtower ignored its firing cooldown.")
+        return
+    var tower_units: Array = siege_battle.get("units")
+    var tower_target_index := int(siege_battle.call("_unit_index_by_id", tower_target_id))
+    var tower_target_hp := float(tower_units[tower_target_index]["hp"])
+    tower_projectiles = siege_battle.get("projectiles")
+    tower_projectiles[-1]["pos"] = Vector2(tower_units[tower_target_index]["pos"]) - Vector2(2.0, 0.0)
+    tower_projectiles[-1]["speed"] = 340.0
+    siege_battle.set("projectiles", tower_projectiles)
+    siege_battle.call("_update_projectiles", 0.1)
+    tower_units = siege_battle.get("units")
+    tower_target_index = int(siege_battle.call("_unit_index_by_id", tower_target_id))
+    if tower_target_index < 0 or float(tower_units[tower_target_index]["hp"]) >= tower_target_hp:
+        _fail("Archer watchtower projectile did not damage its selected enemy target.")
+        return
     siege_battle.queue_free()
 
     print("PASS: battle scene, battering ram recruitment and wall damage, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
