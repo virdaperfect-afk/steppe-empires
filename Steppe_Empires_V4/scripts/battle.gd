@@ -1023,6 +1023,8 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "target": Vector2.ZERO,
         "gather_node": -1,
         "gather_timer": 0.0,
+        "last_move_pos": position,
+        "stuck_timer": 0.0,
         "charge_meter": 0.0,
         "charge_cooldown": 0.0,
         "reserve": false,
@@ -2306,33 +2308,67 @@ func _process(delta: float) -> void:
             else:
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif order == "gather":
-            var node_index := int(unit["gather_node"])
-            if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
+            if str(unit.get("kind", "")) != "peasant":
                 unit["order"] = "idle"
                 unit["gather_node"] = -1
             else:
-                var node: Dictionary = resource_nodes[node_index]
-                var node_distance: float = unit["pos"].distance_to(node["pos"])
-                if node_distance > float(node["radius"]):
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
-                else:
-                    unit["gather_timer"] = float(unit["gather_timer"]) + delta
-                    if float(unit["gather_timer"]) >= 1.5:
+                var node_index := int(unit.get("gather_node", -1))
+                if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index].get("amount", 0.0)) <= 0.0:
+                    var preferred := ""
+                    if node_index >= 0 and node_index < resource_nodes.size():
+                        preferred = str(resource_nodes[node_index].get("type", ""))
+                    node_index = _find_gather_node(Vector2(unit["pos"]), preferred)
+                    if node_index >= 0:
+                        unit["gather_node"] = node_index
                         unit["gather_timer"] = 0.0
-                        var resource_type: String = str(node["type"])
-                        var fertility_multiplier := FertilityRules.food_multiplier(region_fertility) if not bool(unit.get("enemy", false)) else 1.0
-                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) * fertility_multiplier if resource_type == "food" else 10.0
-                        var amount := mini(int(floor(gather_amount)), int(node["amount"]))
-                        if bool(unit["enemy"]):
-                            enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
+                        unit["target"] = resource_nodes[node_index]["pos"]
+                    else:
+                        unit["order"] = "idle"
+                        unit["gather_node"] = -1
+                        unit["target"] = unit["pos"]
+                if str(unit.get("order", "")) == "gather":
+                    node_index = int(unit.get("gather_node", -1))
+                    if node_index >= 0 and node_index < resource_nodes.size():
+                        var node: Dictionary = resource_nodes[node_index]
+                        var node_distance := Vector2(unit["pos"]).distance_to(Vector2(node["pos"]))
+                        var reach := maxf(float(node.get("radius", 40.0)), 36.0)
+                        if node_distance > reach:
+                            var before_position: Vector2 = unit["pos"]
+                            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
+                            if Vector2(unit["pos"]).distance_to(before_position) < 0.05:
+                                unit["stuck_timer"] = float(unit.get("stuck_timer", 0.0)) + delta
+                                if float(unit["stuck_timer"]) >= 0.5:
+                                    unit["pos"] = _world_clamp(Vector2(unit["pos"]).move_toward(Vector2(node["pos"]), _effective_unit_speed(unit) * delta))
+                                    unit["stuck_timer"] = 0.0
+                            else:
+                                unit["stuck_timer"] = 0.0
+                            unit["target"] = node["pos"]
                         else:
-                            resources[resource_type] = mini(9999, int(resources[resource_type]) + amount)
-                        node["amount"] = float(node["amount"]) - amount
-                        resource_nodes[node_index] = node
-                        if float(node["amount"]) <= 0.0:
-                            unit["order"] = "idle"
-                            unit["gather_node"] = -1
-        elif target_index >= 0:
+                            unit["stuck_timer"] = 0.0
+                            unit["gather_timer"] = float(unit.get("gather_timer", 0.0)) + delta
+                            if float(unit["gather_timer"]) >= 1.5:
+                                unit["gather_timer"] = 0.0
+                                var resource_type := str(node["type"])
+                                var fertility_multiplier := FertilityRules.food_multiplier(region_fertility) if not bool(unit.get("enemy", false)) else 1.0
+                                var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) * fertility_multiplier if resource_type == "food" else 10.0
+                                var amount := mini(int(floor(gather_amount)), int(node["amount"]))
+                                if amount > 0:
+                                    if bool(unit["enemy"]):
+                                        enemy_resources[resource_type] = mini(9999, int(enemy_resources.get(resource_type, 0)) + amount)
+                                    else:
+                                        resources[resource_type] = mini(9999, int(resources.get(resource_type, 0)) + amount)
+                                    node["amount"] = float(node["amount"]) - float(amount)
+                                    resource_nodes[node_index] = node
+                                if float(node["amount"]) <= 0.0:
+                                    var next_node := _find_gather_node(Vector2(unit["pos"]), resource_type)
+                                    if next_node >= 0:
+                                        unit["gather_node"] = next_node
+                                        unit["target"] = resource_nodes[next_node]["pos"]
+                                    else:
+                                        unit["order"] = "idle"
+                                        unit["gather_node"] = -1
+                                        unit["target"] = unit["pos"]
+        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant":
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if str(unit["kind"]) == "archer" and distance <= _archer_retreat_distance():
@@ -2417,12 +2453,39 @@ func _process(delta: float) -> void:
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
+            var before_move: Vector2 = unit["pos"]
             unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
+            if Vector2(unit["pos"]).distance_to(before_move) < 0.05 and Vector2(unit["pos"]).distance_to(Vector2(unit["target"])) > 12.0:
+                unit["stuck_timer"] = float(unit.get("stuck_timer", 0.0)) + delta
+                if float(unit["stuck_timer"]) >= 0.5:
+                    unit["pos"] = _world_clamp(Vector2(unit["pos"]).move_toward(Vector2(unit["target"]), _effective_unit_speed(unit) * delta))
+                    unit["stuck_timer"] = 0.0
+            else:
+                unit["stuck_timer"] = 0.0
             if unit["pos"].distance_to(unit["target"]) < 9.0:
-                unit["order"] = "idle"
-                unit["combat_target_index"] = -1
-                unit["target_scan_ready"] = false
-                unit["target_scan_timer"] = 0.0
+                if order == "attack_move" and str(unit.get("kind", "")) != "peasant":
+                    var nearby_enemy := _nearest_enemy(i, 180.0)
+                    if nearby_enemy >= 0:
+                        unit["combat_target_index"] = nearby_enemy
+                        unit["target"] = units[nearby_enemy]["pos"]
+                        unit["target_scan_ready"] = true
+                    else:
+                        unit["order"] = "idle"
+                        unit["combat_target_index"] = -1
+                        unit["target_scan_ready"] = false
+                        unit["target_scan_timer"] = 0.0
+                else:
+                    unit["order"] = "idle"
+                    unit["combat_target_index"] = -1
+                    unit["target_scan_ready"] = false
+                    unit["target_scan_timer"] = 0.0
+        elif order == "idle" and str(unit.get("kind", "")) == "peasant" and not bool(unit.get("enemy", false)):
+            var auto_node := _nearest_resource_node(Vector2(unit["pos"]), 55.0)
+            if auto_node >= 0:
+                unit["order"] = "gather"
+                unit["gather_node"] = auto_node
+                unit["gather_timer"] = 0.0
+                unit["target"] = resource_nodes[auto_node]["pos"]
 
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
@@ -2972,6 +3035,24 @@ func _nearest_resource_node(position: Vector2, radius: float) -> int:
             best_distance = distance
             best = i
     return best
+
+
+func _find_gather_node(from_pos: Vector2, preferred_type: String = "") -> int:
+    var best := -1
+    var best_distance := INF
+    for i in range(resource_nodes.size()):
+        var node: Dictionary = resource_nodes[i]
+        if float(node.get("amount", 0.0)) <= 0.0:
+            continue
+        if preferred_type != "" and str(node.get("type", "")) != preferred_type:
+            continue
+        var distance := from_pos.distance_to(Vector2(node.get("pos", Vector2.ZERO)))
+        if distance < best_distance:
+            best_distance = distance
+            best = i
+    if best >= 0 or preferred_type == "":
+        return best
+    return _find_gather_node(from_pos, "")
 
 
 func _resource_name(resource_type: String) -> String:
