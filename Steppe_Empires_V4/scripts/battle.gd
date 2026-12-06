@@ -1020,6 +1020,8 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "kills": 0,
         "xp_level": 0
     })
+    if FogRules.feature_enabled(world_features):
+        _refresh_fog_visibility()
     if not enemy:
         population += 1
 
