@@ -1184,11 +1184,22 @@ func _process(delta: float) -> void:
 func _city_siege_snapshot() -> Dictionary:
     var snapshot: Dictionary = city_state.duplicate(true)
     var center := Vector2(3500.0, 900.0)
+    var wall_hp := 0.0
+    var wall_max_hp := 0.0
     for building in buildings:
-        if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
-            snapshot["citadel_hp"] = float(building.get("hp", 0.0))
-            snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
-            break
+        if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
+            wall_hp += float(building.get("hp", 0.0))
+            wall_max_hp += float(building.get("max_hp", 400.0))
+    if wall_max_hp > 0.0:
+        snapshot["citadel_hp"] = wall_hp
+        snapshot["initial_citadel_hp"] = wall_max_hp
+        snapshot["wall_integrity"] = wall_hp / wall_max_hp
+    else:
+        for building in buildings:
+            if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
+                snapshot["citadel_hp"] = float(building.get("hp", 0.0))
+                snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
+                break
     var defenders := 0
     var attack_power := 0.0
     var defense_power := 0.0
@@ -1304,9 +1315,12 @@ func _update_city_governance(delta: float) -> void:
             continue
         if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) <= 520.0:
             garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
+    if str(city_state.get("governor_type", "")) == "warrior":
+        garrison *= 1.15
     snapshot["garrison_strength"] = garrison
     snapshot["recommended_garrison"] = 150.0
-    snapshot["culture_penalty"] = 0.012
+    snapshot["culture_penalty"] = 0.006 if player_respect > 40.0 else 0.012
+    snapshot["cruelty_penalty"] = float(city_state.get("cruelty_penalty", 0.0)) + (0.005 if str(city_state.get("governor_type", "")) == "strict" else 0.0)
     if city_loyalty_timer >= 1.0:
         var elapsed := city_loyalty_timer
         city_loyalty_timer = 0.0
@@ -1328,7 +1342,7 @@ func _update_city_governance(delta: float) -> void:
             if bool(unit.get("enemy", false)) and bool(unit.get("rebel", false)) and float(unit.get("hp", 0.0)) > 0.0:
                 rebels_alive += 1
         if rebels_alive == 0:
-            city_suppression_timer += delta
+            city_suppression_timer += delta * (1.2 if str(city_state.get("governor_type", "")) == "strict" else 1.0)
             if city_suppression_timer >= 15.0:
                 city_state["rebellion_active"] = false
                 city_state["rebellion_wave"] = 0
