@@ -363,6 +363,17 @@ func _run_tests() -> void:
                 _fail("Square formation assigned overlapping destinations.")
                 return
     battle.call("_set_formation", "line")
+    var morale_unit: Dictionary = battle.get("units")[0]
+    morale_unit["morale"] = 100.0
+    var high_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
+    morale_unit["morale"] = 0.0
+    var low_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
+    if high_morale_damage <= low_morale_damage:
+        _fail("High morale should improve combat damage.")
+        return
+    if low_morale_damage < 0.65 or low_morale_damage > 0.66:
+        _fail("Low morale damage factor is outside the configured minimum.")
+        return
     battle.set("selected", [0, 1, 2, 3, 4])
     battle.call("_issue_order_at", Vector2(1100, 1100))
     formation_units = battle.get("units")
