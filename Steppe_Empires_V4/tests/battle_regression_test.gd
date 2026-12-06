@@ -1418,8 +1418,8 @@ func _run_tests() -> void:
             return
     var conquest_gold_before := int(conquest_battle.get("resources")["gold"])
     conquest_battle.call("_plunder_city")
-    var plundered_city: Dictionary = conquest_battle.get("city_state")
-    if not bool(plundered_city.get("plundered", false)) or bool(plundered_city.get("plunder_allowed", true)) or int(plundered_city.get("loyalty", 100)) != 10:
+    var conquest_after_plunder: Dictionary = conquest_battle.get("city_state")
+    if not bool(conquest_after_plunder.get("plundered", false)) or bool(conquest_after_plunder.get("plunder_allowed", true)) or int(conquest_after_plunder.get("loyalty", 100)) != 10:
         _fail("Plunder must be one-time, disable further plunder, and reduce city loyalty to 10.")
         return
     if int(conquest_battle.get("resources")["gold"]) != conquest_gold_before + 300:
