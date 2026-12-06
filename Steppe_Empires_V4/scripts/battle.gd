@@ -1651,7 +1651,8 @@ func _update_city_governance(delta: float) -> void:
         city_cruelty_timer = maxf(0.0, city_cruelty_timer - delta)
         if city_cruelty_timer <= 0.0:
             city_state["cruelty_penalty"] = 0.0
-    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
+    var seasonal_food_drain := WorldRules.winter_city_food_drain(str(season_state.get("name", "Зима")), 0.015)
+    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - seasonal_food_drain * delta)
     city_production_timer += delta
     while city_production_timer >= 10.0:
         city_production_timer -= 10.0
@@ -1659,7 +1660,7 @@ func _update_city_governance(delta: float) -> void:
         var production_rates := {"food": 0.6, "wood": 0.25, "gold": 0.15}
         for resource_type in production_rates:
             var yield_result: Dictionary = CityRules.production_yield(
-                float(production_rates[resource_type]),
+                float(production_rates[resource_type]) * (WorldRules.court_gold_multiplier(court_state) if resource_type == "gold" else 1.0),
                 loyalty_for_production,
                 10.0,
                 float(city_production_remainders.get(resource_type, 0.0))
