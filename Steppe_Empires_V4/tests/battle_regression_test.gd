@@ -62,6 +62,8 @@ func _run_tests() -> void:
     if not is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", wall_test_archer)), 1.0):
         _fail("A breached wall must no longer reduce incoming damage to its archer.")
         return
+    # Restore the fixture so the remaining regression suite sees the original fort.
+    enemy_walls[wall_index]["hp"] = enemy_walls[wall_index]["max_hp"]
     battle.set("buildings", enemy_walls)
 
     var enemy_worker_indices: Array[int] = []
