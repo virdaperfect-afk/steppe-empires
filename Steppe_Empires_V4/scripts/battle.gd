@@ -1520,14 +1520,37 @@ func _issue_order_at(world_position: Vector2) -> void:
         _refresh_hud()
         queue_redraw()
         return
+    var enemy_index := _nearest_enemy_unit(destination, 64.0)
+    if enemy_index >= 0 and pending_order in ["move", "attack_move"]:
+        var focused := 0
+        for index in selected:
+            if index < 0 or index >= units.size() or bool(units[index].get("enemy", false)) or str(units[index].get("kind", "")) == "peasant":
+                continue
+            if bool(units[index].get("morale_fleeing", false)):
+                continue
+            units[index]["order"] = "attack_move"
+            units[index]["combat_target_index"] = enemy_index
+            units[index]["target_scan_ready"] = true
+            units[index]["target_scan_timer"] = 0.0
+            units[index]["target"] = units[enemy_index]["pos"]
+            units[index].erase("target_building_id")
+            focused += 1
+        if focused > 0:
+            _set_status("Приказ: сосредоточить огонь на %s (%d отр.)." % [str(units[enemy_index].get("unit_name", "враг")), focused])
+            _refresh_hud()
+            queue_redraw()
+            return
+
     if pending_order == "build":
         _place_building(destination)
         return
-    if pending_order == "gather":
-        var node_index := _nearest_resource_node(destination, 100.0)
+    if pending_order == "gather" or _selection_is_mostly_peasants():
+        var node_index := _nearest_resource_node(destination, 120.0)
         if node_index < 0:
-            _set_status("Рядом нет месторождения. Выбери участок с едой, деревом или золотом.")
-            return
+            if pending_order == "gather":
+                _set_status("Рядом нет месторождения. Укажи еду, дерево или золото на карте.")
+                return
+        else:
         var assigned := 0
         for index in selected:
             if index < 0 or index >= units.size():
@@ -1542,13 +1565,18 @@ func _issue_order_at(world_position: Vector2) -> void:
             units[index]["gather_timer"] = 0.0
             units[index]["target"] = resource_nodes[node_index]["pos"]
             assigned += 1
-        if assigned == 0:
-            _set_status("Ресурсы добывают только крестьяне. Выбери крестьян.")
-        else:
-            _set_status("Крестьяне отправлены добывать: " + _resource_name(str(resource_nodes[node_index]["type"])))
-        _refresh_hud()
-        queue_redraw()
+            if assigned > 0:
+                _set_status("Добыча: %s (%d крест.)." % [_resource_name(str(resource_nodes[node_index]["type"])), assigned])
+                _refresh_hud()
+                queue_redraw()
+                return
+            if pending_order == "gather":
+                _set_status("Добывать могут только крестьяне. Нажми «Рабочие».")
+                return
+    if pending_order == "gather":
+        _set_status("Рядом нет месторождения. Укажи ресурс или сбрось режим через Esc.")
         return
+    var order_name := pending_order if pending_order in ["move", "attack_move"] else "move"
     var count := selected.size()
     for slot in range(count):
         var index := selected[slot]
@@ -1562,11 +1590,12 @@ func _issue_order_at(world_position: Vector2) -> void:
             unit_formation = "line"
         var offset := _formation_offset(slot, count, 42.0, unit_formation)
         units[index]["target"] = _world_clamp(destination + offset)
-        units[index]["order"] = pending_order
+        units[index]["order"] = order_name
         units[index]["combat_target_index"] = -1
         units[index]["target_scan_ready"] = false
         units[index]["target_scan_timer"] = 0.0
-    _set_status("Приказ отдан: " + ("атака-марш" if pending_order == "attack_move" else "движение"))
+        units[index].erase("target_building_id")
+    _set_status("Приказ «%s» (%d отр.) · режим: %s" % [("атака-марш" if order_name == "attack_move" else "движение"), count, _order_mode_label()])
     _refresh_hud()
     queue_redraw()
 
