@@ -626,7 +626,7 @@ func _action(action: String) -> void:
     if action == "select_all":
         selected.clear()
         for i in range(units.size()):
-            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
+            if not bool(units[i]["enemy"]) and not bool(units[i].get("neutral", false)) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
                 selected.append(i)
         _set_status("Выбрана армия: %d боевых отрядов." % selected.size())
         _refresh_hud()
@@ -768,7 +768,7 @@ func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> voi
     var nearest := -1
     var nearest_distance := 46.0
     for i in range(units.size()):
-        if units[i]["enemy"] or units[i]["hp"] <= 0:
+        if units[i]["enemy"] or bool(units[i].get("neutral", false)) or units[i]["hp"] <= 0:
             continue
         var distance: float = units[i]["pos"].distance_to(world_position)
         if distance < nearest_distance:
@@ -792,7 +792,7 @@ func _select_rectangle(start: Vector2, finish: Vector2, add_to_selection: bool =
         selected.clear()
     var area := Rect2(start, finish - start).abs()
     for i in range(units.size()):
-        if units[i]["enemy"] or units[i]["hp"] <= 0:
+        if units[i]["enemy"] or bool(units[i].get("neutral", false)) or units[i]["hp"] <= 0:
             continue
         if area.has_point(units[i]["pos"]) and not selected.has(i):
             selected.append(i)
@@ -1186,7 +1186,7 @@ func _city_siege_snapshot() -> Dictionary:
             continue
         if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) > 520.0:
             continue
-        var strength := maxf(0.5, float(unit.get("max_hp", 50.0)) / 90.0)
+        var strength := maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
         if bool(unit.get("enemy", false)):
             defenders += 1
             defense_power += strength
@@ -1267,7 +1267,7 @@ func _update_city_governance(delta: float) -> void:
         if bool(unit.get("enemy", false)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) == "peasant":
             continue
         if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(center) <= 520.0:
-            garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 90.0)
+            garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
     snapshot["garrison_strength"] = garrison
     snapshot["recommended_garrison"] = 150.0
     snapshot["culture_penalty"] = 0.012
