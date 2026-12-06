@@ -385,6 +385,28 @@ jobs:
             exit 1
           fi
 
+      - name: Run world map tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world_map_test.gd 2>&1 | tee logs/world-map-test.log
+          if grep -E "WORLD_MAP TESTS FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world-map-test.log; then
+            echo "World map tests reported errors."
+            exit 1
+          fi
+          grep -q "WORLD_MAP TESTS PASSED" logs/world-map-test.log
+
+      - name: Run 3D settlement buildings integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world3d_buildings_test.gd 2>&1 | tee logs/world3d-buildings-test.log
+          if grep -E "3D BUILDINGS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-buildings-test.log; then
+            echo "3D settlement buildings test reported errors."
+            exit 1
+          fi
+          grep -q "PASS: 3D meshes" logs/world3d-buildings-test.log
+
       - name: Run 3D RTS world smoke test
         shell: bash
         run: |
