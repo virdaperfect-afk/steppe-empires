@@ -2739,7 +2739,7 @@ func _enemy_archer_guard_position(guard_index: int) -> Vector2:
 func _enemy_frontline_count() -> int:
     var count := 0
     for unit in units:
-        if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
+        if bool(unit.get("enemy", false)) and not bool(unit.get("tribe_raider", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
             count += 1
     return count
 
@@ -2771,7 +2771,7 @@ func _choose_enemy_recruit() -> String:
         if float(unit["hp"]) <= 0.0:
             continue
         var kind := str(unit["kind"])
-        if bool(unit["enemy"]):
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)):
             if kind == "spear":
                 enemy_spears += 1
             elif kind == "archer":
@@ -2804,7 +2804,7 @@ func _is_inside_enemy_city(position: Vector2) -> bool:
 func _check_end() -> void:
     var enemy_combat_in_city := false
     for unit in units:
-        if bool(unit["enemy"]) and str(unit["kind"]) != "peasant" and float(unit["hp"]) > 0.0 and _is_inside_enemy_city(Vector2(unit["pos"])):
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and str(unit["kind"]) != "peasant" and float(unit["hp"]) > 0.0 and _is_inside_enemy_city(Vector2(unit["pos"])):
             enemy_combat_in_city = true
             break
 
