@@ -16,7 +16,7 @@ func _run_tests() -> void:
     await process_frame
 
     var units: Array = world.get("units")
-    if units.size() != 12:
+    if units.size() != 13:
         _fail("3D test world should spawn six friendly and six enemy units.")
         return
     if not is_instance_valid(world.get("camera")):
@@ -89,6 +89,45 @@ func _run_tests() -> void:
         _fail("3D unit did not retain its movement state before reaching the destination.")
         return
 
+    var economy_world: Node = packed.instantiate()
+    root.add_child(economy_world)
+    await process_frame
+    var economy_units: Array = economy_world.get("units")
+    var worker: Node3D = economy_units[12]
+    if String(worker.get_meta("kind", "")) != "worker":
+        _fail("3D settlement should spawn a worker unit.")
+        return
+    var economy_resources: Dictionary = economy_world.get("resources")
+    var initial_wood := int(economy_resources["wood"])
+    var wood_node: Dictionary = economy_world.get("resource_nodes")[0]
+    worker.position = wood_node["position"]
+    economy_world.call("_set_selection", [worker])
+    economy_world.call("_command_gather")
+    worker.set_meta("moving", false)
+    economy_world.call("_process_economy", 2.1)
+    if int(economy_world.get("resources")["wood"]) != initial_wood + 5:
+        _fail("Worker did not gather five wood after a completed work interval.")
+        return
+
+    economy_world.call("_begin_build_mode")
+    if not bool(economy_world.call("_place_settlement", Vector3(-25.0, 0.0, 15.0))):
+        _fail("Settlement placement should succeed when the player can afford it.")
+        return
+    var buildings: Array = economy_world.get("buildings")
+    if buildings.size() != 1:
+        _fail("Settlement placement did not create a building.")
+        return
+    var settlement: Node3D = buildings[0]
+    worker.position = settlement.position
+    worker.set_meta("moving", false)
+    economy_world.call("_process_economy", 10.1)
+    if not bool(settlement.get_meta("complete", false)):
+        _fail("Assigned worker did not complete settlement construction.")
+        return
+    if int(economy_world.get("resources")["wood"]) != initial_wood - 15:
+        _fail("Settlement construction did not deduct its wood cost after gathering.")
+        return
+    economy_world.queue_free()
 
     var combat_world: Node = packed.instantiate()
     root.add_child(combat_world)
@@ -157,7 +196,7 @@ func _run_tests() -> void:
         return
     combat_world.queue_free()
 
-    print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, movement, combat visuals, projectiles, cavalry modifiers, and headless visual guards.")
+    print("PASS: 3D world scene, group selection, obstacle pathfinding, unit separation, formation order, movement, worker gathering, settlement placement and construction, combat visuals, projectiles, cavalry modifiers, and headless visual guards.")
     quit(0)
 
 
