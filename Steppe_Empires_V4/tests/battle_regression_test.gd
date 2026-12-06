@@ -20,6 +20,10 @@ func _run_tests() -> void:
     if int(battle.get("population")) != 7:
         _fail("Starting player population should be 7.")
         return
+    for unit in battle.get("units"):
+        if not unit.has("facing") or not unit.has("anim_state") or not unit.has("anim_time"):
+            _fail("A spawned unit is missing animation state data.")
+            return
 
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
@@ -44,6 +48,11 @@ func _run_tests() -> void:
     var units: Array = battle.get("units")
     if str(units[0]["order"]) != "attack_move":
         _fail("Attack-move order was not applied to selected unit.")
+        return
+    battle.call("_process", 0.1)
+    units = battle.get("units")
+    if str(units[0]["anim_state"]) not in ["walk", "run"]:
+        _fail("Moving units did not enter a locomotion animation state.")
         return
 
     units[1]["hp"] = 0.0
@@ -102,7 +111,7 @@ func _run_tests() -> void:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
-    print("PASS: battle scene, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    print("PASS: battle scene, animation state initialization, locomotion state, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
