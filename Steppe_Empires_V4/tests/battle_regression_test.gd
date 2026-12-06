@@ -860,10 +860,16 @@ func _run_tests() -> void:
         if not bool(adaptive_units[fixture_unit_index]["enemy"]) and str(adaptive_units[fixture_unit_index]["kind"]) != "peasant" and player_archer_slots < 4:
             adaptive_units[fixture_unit_index]["kind"] = "archer"
             player_archer_slots += 1
+    # The initial player army has only two combat units; convert two workers
+    # in this isolated fixture to model the ranged-heavy counter scenario.
+    for fixture_unit_index in range(adaptive_units.size()):
+        if not bool(adaptive_units[fixture_unit_index]["enemy"]) and str(adaptive_units[fixture_unit_index]["kind"]) == "peasant" and player_archer_slots < 4:
+            adaptive_units[fixture_unit_index]["kind"] = "archer"
+            player_archer_slots += 1
     battle.set("units", adaptive_units)
     var adaptive_recruit := str(battle.call("_choose_enemy_recruit"))
     if player_archer_slots < 4 or adaptive_recruit != "jigit":
-        _fail("Bukhara cavalry counter diagnostic: player_archers=" + str(player_archer_slots) + ", chosen=" + adaptive_recruit + ", stable_completed=" + str(battle.call("_has_completed_enemy_building", "stable")))
+        _fail("Bukhara did not adapt its recruitment with cavalry against a ranged-heavy player army.")
         return
     battle.set("units", saved_ai_units)
     battle.set("buildings", saved_ai_buildings)
