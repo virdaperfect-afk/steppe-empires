@@ -1530,6 +1530,8 @@ func _save_game() -> void:
         "player_epithet": player_epithet,
         "player_fear": player_fear,
         "player_respect": player_respect,
+        "player_flanking_kills": player_flanking_kills,
+        "campaign_truce_until": campaign_truce_until,
         "player_slaves": player_slaves,
         "slaves_on_mine": slaves_on_mine,
         "region_fertility": region_fertility,
@@ -1586,6 +1588,9 @@ func _campaign_runtime_snapshot() -> Dictionary:
         "seen_enemies": runtime.get("seen_enemies"),
         "defeated_enemies": runtime.get("defeated_enemies"),
         "completed_caravans": runtime.get("completed_caravans"),
+        "max_stockpile": runtime.get("max_stockpile"),
+        "finale_wave_timer": runtime.get("finale_wave_timer"),
+        "finale_wave_index": runtime.get("finale_wave_index"),
         "timer": runtime.get("timer"),
         "finished": runtime.get("finished")
     }
@@ -1634,7 +1639,7 @@ func _load_game() -> void:
     for property_name in [
         "game_time", "population", "population_limit", "next_unit_id", "next_building_id",
         "palace_id", "commander_unit_id", "player_authority", "player_prisoners",
-        "player_fame", "player_fear", "player_respect", "player_slaves", "slaves_on_mine",
+        "player_fame", "player_fear", "player_respect", "player_flanking_kills", "campaign_truce_until", "player_slaves", "slaves_on_mine",
         "region_fertility", "irrigation_timer", "battle_captures", "cavalry_wins",
         "tribe_peace_seconds", "tribes_destroyed_count", "night_elapsed", "pasture_timer",
         "city_loyalty_timer", "city_production_timer", "city_rebellion_timer",
@@ -1671,6 +1676,12 @@ func _load_game() -> void:
         for key in ["state", "progression", "seen_enemies", "defeated_enemies", "completed_caravans"]:
             if runtime_data.has(key):
                 runtime.set(key, runtime_data[key].duplicate(true) if runtime_data[key] is Dictionary else runtime_data[key])
+        if runtime_data.has("max_stockpile"):
+            runtime.set("max_stockpile", int(runtime_data["max_stockpile"]))
+        if runtime_data.has("finale_wave_timer"):
+            runtime.set("finale_wave_timer", float(runtime_data["finale_wave_timer"]))
+        if runtime_data.has("finale_wave_index"):
+            runtime.set("finale_wave_index", int(runtime_data["finale_wave_index"]))
         if runtime_data.has("timer"):
             runtime.set("timer", float(runtime_data["timer"]))
         if runtime_data.has("finished"):
