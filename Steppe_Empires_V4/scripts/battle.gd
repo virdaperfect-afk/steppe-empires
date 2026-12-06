@@ -1777,12 +1777,25 @@ func _process(delta: float) -> void:
             unit["target_scan_ready"] = false
             unit["target_scan_timer"] = 0.0
 
+        if target_index >= 0:
+            var combat_target_id := int(units[target_index].get("id", target_index))
+            if int(unit.get("opening_combat_target_id", -1)) != combat_target_id:
+                unit["opening_combat_target_id"] = combat_target_id
+                unit["opening_combat_elapsed"] = 0.0
+            else:
+                unit["opening_combat_elapsed"] = float(unit.get("opening_combat_elapsed", 0.0)) + delta
+        else:
+            unit["opening_combat_target_id"] = -1
+            unit["opening_combat_elapsed"] = 0.0
+
         if target_index >= 0 and bool(unit["enemy"]) and _should_retreat(unit):
             unit["retreated"] = true
             unit["order"] = "retreat"
             unit["target"] = _retreat_position(true)
             order = "retreat"
             target_index = -1
+            unit["opening_combat_target_id"] = -1
+            unit["opening_combat_elapsed"] = 0.0
 
         if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
             if _recover_retreating_unit(unit, delta, i):
@@ -1887,8 +1900,8 @@ func _process(delta: float) -> void:
                             hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mtn, true)
                             target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
                             unit["ambush_timer"] = 0.0
-                        if FameRules.feature_enabled(world_features):
-                            hit *= FameRules.damage_opening_bonus(player_epithet, 0.0)
+                        if FameRules.feature_enabled(world_features) and not bool(unit["enemy"]):
+                            hit *= FameRules.damage_opening_bonus(player_epithet, float(unit.get("opening_combat_elapsed", 0.0)))
                         target["hp"] = float(target["hp"]) - hit
                         unit["cooldown"] = 1.0
                         units[target_index] = target
