@@ -10,6 +10,7 @@ const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
+const AmbushRules = preload("res://scripts/ambush.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
@@ -49,6 +50,8 @@ var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_prisoners := 0
 var player_fame := 0.0
+var field_victory_awarded := false
+var _disease_check_timer := 0.0
 var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
@@ -964,7 +967,12 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "reserve": false,
         "combat_target_index": -1,
         "target_scan_timer": 0.0,
-        "target_scan_ready": false
+        "target_scan_ready": false,
+        "ambush_timer": 0.0,
+        "sick": false,
+        "sick_timer": 0.0,
+        "disease_exposure_timer": 0.0,
+        "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
     })
     if not enemy:
         population += 1
@@ -1605,6 +1613,55 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+func _update_ambush_and_disease(delta: float) -> void:
+    var ambush_on := AmbushRules.feature_enabled(world_features)
+    var disease_on := DiseaseRules.feature_enabled(world_features)
+    if not ambush_on and not disease_on:
+        return
+
+    var do_disease_check := false
+    if disease_on:
+        _disease_check_timer += delta
+        if _disease_check_timer >= DiseaseRules.CHECK_INTERVAL:
+            _disease_check_timer = 0.0
+            do_disease_check = true
+
+    var food_low := int(resources.get("food", 0)) < 80
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+
+        if disease_on and bool(unit.get("sick", false)):
+            unit = DiseaseRules.tick_sickness(unit, delta)
+
+        if ambush_on:
+            var order := str(unit.get("order", "idle"))
+            var moving := order in ["move", "attack_move", "retreat", "gather", "build", "repair", "attack_building"]
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var on_ambush_terrain := _is_mountain(pos) or (pos.x >= 1800.0 and pos.x <= 2100.0)
+            unit["ambush_timer"] = AmbushRules.update_hidden_timer(float(unit.get("ambush_timer", 0.0)), moving, on_ambush_terrain, delta)
+
+        if disease_on and do_disease_check and food_low and not bool(unit.get("sick", false)):
+            var disease_pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var nearby := 0
+            for other in units:
+                if float(other.get("hp", 0.0)) <= 0.0:
+                    continue
+                if Vector2(other.get("pos", Vector2.ZERO)).distance_to(disease_pos) <= DiseaseRules.CLUSTER_RADIUS:
+                    nearby += 1
+            if nearby >= DiseaseRules.CLUSTER_UNITS:
+                var exposure := float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL
+                unit["disease_exposure_timer"] = exposure
+                if DiseaseRules.cluster_risk(nearby, exposure, true) and DiseaseRules.infection_roll(randf()):
+                    unit = DiseaseRules.apply_sickness(unit)
+                    unit["disease_exposure_timer"] = 0.0
+            else:
+                unit["disease_exposure_timer"] = 0.0
+
+        units[i] = unit
+
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
@@ -1722,6 +1779,12 @@ func _effective_unit_speed(unit: Dictionary) -> float:
         if float(religion_state.get("steppe", 0.0)) >= 60.0:
             multiplier *= 1.05
         multiplier *= WorldRules.court_cavalry_multiplier(court_state)
+        if FameRules.feature_enabled(world_features):
+            multiplier *= FameRules.cavalry_speed_bonus(player_epithet)
+    if DiseaseRules.feature_enabled(world_features):
+        multiplier *= DiseaseRules.speed_multiplier(unit)
+    if NightRules.feature_enabled(world_features):
+        multiplier *= NightRules.night_march_speed(_is_night_time(), bool(unit.get("night_march", false)), cavalry)
     return float(unit.get("speed", 0.0)) * multiplier
 
 
@@ -1732,6 +1795,7 @@ func _process(delta: float) -> void:
     game_time += delta
     night_elapsed += delta
     _update_phase3(delta)
+    _update_ambush_and_disease(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1806,6 +1870,15 @@ func _process(delta: float) -> void:
             unit["target"] = _retreat_position(true)
             order = "retreat"
             target_index = -1
+
+        if target_index >= 0:
+            var current_target_id := int(units[target_index].get("id", -1))
+            if int(unit.get("combat_target_id", -1)) != current_target_id:
+                unit["combat_target_id"] = current_target_id
+                unit["combat_started_at"] = game_time
+        else:
+            unit.erase("combat_target_id")
+            unit.erase("combat_started_at")
 
         if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
             if _recover_retreating_unit(unit, delta, i):
@@ -1894,6 +1967,11 @@ func _process(delta: float) -> void:
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
+                        if NightRules.feature_enabled(world_features):
+                            projectile_damage *= NightRules.archer_accuracy(_is_night_time())
+                        if FameRules.feature_enabled(world_features):
+                            var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
+                            projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -1902,7 +1980,19 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.4
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        var combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
+                        var melee_hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index))
+                        if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
+                            var on_mountain := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
+                            melee_hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mountain, true)
+                            target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
+                            unit["ambush_timer"] = AmbushRules.consume_ambush(true)
+                        if FameRules.feature_enabled(world_features):
+                            melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
+                        target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
+                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))):
+                            cavalry_wins += 1
+                            player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
@@ -2192,6 +2282,7 @@ func _start_city_rebellion() -> void:
 
 
 func _capture_city_by_conquest() -> void:
+    _on_city_capture_fame()
     for i in range(buildings.size()):
         if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
             buildings[i]["enemy"] = false
@@ -2454,9 +2545,15 @@ func _remove_dead_units() -> void:
     units = survivors
     selected = new_selection
     population = 0
+    var enemy_combat_alive := false
     for unit in units:
         if not unit["enemy"] and not bool(unit.get("neutral", false)):
             population += 1
+        if bool(unit.get("enemy", false)) and str(unit.get("kind", "")) not in ["peasant", "caravan"] and float(unit.get("hp", 0.0)) > 0.0:
+            enemy_combat_alive = true
+    if not enemy_combat_alive and not field_victory_awarded:
+        field_victory_awarded = true
+        _on_field_victory_fame()
 
 
 func _nearest_resource_node(position: Vector2, radius: float) -> int:
