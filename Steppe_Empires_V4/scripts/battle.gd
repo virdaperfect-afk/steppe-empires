@@ -3370,8 +3370,6 @@ func _ai_tick() -> void:
         var unit: Dictionary = units[unit_index]
         if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
             continue
-        if str(unit["kind"]) != "peasant":
-            enemy_army += 1
         if str(unit["kind"]) == "peasant":
             units[unit_index] = unit
             continue
