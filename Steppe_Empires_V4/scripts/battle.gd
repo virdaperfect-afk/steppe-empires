@@ -1708,6 +1708,7 @@ func _process(delta: float) -> void:
         return
 
     game_time += delta
+    night_elapsed += delta
     _update_phase3(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
