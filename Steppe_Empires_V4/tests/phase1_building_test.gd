@@ -20,8 +20,11 @@ func _run_tests() -> void:
     var starting_limit := int(battle.get("population_limit"))
     battle.set("selected", [2])
 
+    print("BUILD TEST preflight kind=", battle.get("units")[2]["kind"], " selected=", battle.get("selected"))
     battle.call("_begin_build", "house")
+    print("BUILD TEST after begin pending=", battle.get("pending_order"), " placement=", battle.get("building_placement_kind"))
     battle.call("_issue_order_at", Vector2(760, 2920))
+    print("BUILD TEST after placement pending=", battle.get("pending_order"), " placement=", battle.get("building_placement_kind"), " status=", battle.get("status_label").text)
 
     var buildings: Array = battle.get("buildings")
     var house_index := -1
