@@ -81,7 +81,9 @@ func _build_menu() -> void:
     frame.add_child(content)
 
     var emblem := TextureRect.new()
-    emblem.texture = load("res://assets/steppe_empires_icon.svg")
+    var _icon = load("res://assets/steppe_empires_icon.png")
+    if _icon != null:
+        emblem.texture = _icon
     emblem.custom_minimum_size = Vector2(100, 100)
     emblem.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
     emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
