@@ -371,6 +371,16 @@ func _make_hud() -> void:
         prisoner_button.custom_minimum_size = Vector2(88, 44)
         prisoner_button.pressed.connect(_resolve_prisoners.bind(str(prisoner_action[1])))
         utility_row.add_child(prisoner_button)
+    var army_button := Button.new()
+    army_button.text = "Армия"
+    army_button.custom_minimum_size = Vector2(88, 44)
+    army_button.pressed.connect(_action.bind("select_all"))
+    utility_row.add_child(army_button)
+    var workers_button := Button.new()
+    workers_button.text = "Рабочие"
+    workers_button.custom_minimum_size = Vector2(88, 44)
+    workers_button.pressed.connect(_action.bind("select_workers"))
+    utility_row.add_child(workers_button)
 
     var event_row := HBoxContainer.new()
     event_row.position = Vector2(10, 330)
@@ -1775,19 +1785,36 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.keycode >= KEY_1 and event.keycode <= KEY_9:
             _handle_control_group_key(event.keycode, event.ctrl_pressed)
             return
-        var step := 60.0 / camera_zoom
-        if event.keycode == KEY_W:
-            camera_pos.y -= step
-        elif event.keycode == KEY_S:
-            camera_pos.y += step
-        elif event.keycode == KEY_A:
-            camera_pos.x -= step
-        elif event.keycode == KEY_D:
-            camera_pos.x += step
-        elif event.keycode == KEY_ESCAPE:
-            selected.clear()
-            _set_status("Выбор снят.")
+        if event.keycode == KEY_A:
+            if not selected.is_empty():
+                pending_order = "attack_move"
+                _set_status("Атака-марш: укажи точку или врага.")
+                _refresh_hud()
+            return
+        if event.keycode == KEY_G:
+            pending_order = "gather"
+            _set_status("Сбор: выбери рабочих и укажи ресурс.")
             _refresh_hud()
+            return
+        if event.keycode == KEY_H:
+            _action("select_workers")
+            return
+        if event.keycode == KEY_SPACE or event.keycode == KEY_F:
+            if selected.is_empty():
+                _set_status("Нет выбранных отрядов для остановки.")
+            else:
+                _action("stop")
+            return
+        if event.keycode == KEY_ESCAPE:
+            if pending_order != "move":
+                pending_order = "move"
+                _set_status("Режим приказа сброшен.")
+            else:
+                selected.clear()
+                _set_status("Выбор снят.")
+            _refresh_hud()
+            queue_redraw()
+            return
         _clamp_camera()
         queue_redraw()
 
@@ -1799,7 +1826,7 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         direction.y -= 1.0
     if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
         direction.y += 1.0
-    if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+    if Input.is_key_pressed(KEY_LEFT) or (Input.is_key_pressed(KEY_A) and selected.is_empty()):
         direction.x -= 1.0
     if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
         direction.x += 1.0
