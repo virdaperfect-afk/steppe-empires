@@ -112,8 +112,8 @@ func _ready() -> void:
     for i in range(8):
         _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
     var archer_garrison_positions := [
-        Vector2(3420, 1090), Vector2(3580, 1090),
-        Vector2(3420, 830), Vector2(3580, 830)
+        Vector2(3320, 710), Vector2(3680, 710),
+        Vector2(3270, 890), Vector2(3730, 890)
     ]
     for archer_position in archer_garrison_positions:
         _spawn("archer", archer_position, true)
@@ -1221,14 +1221,17 @@ func _city_siege_snapshot() -> Dictionary:
     var wall_hp := 0.0
     var wall_max_hp := 0.0
     var breached_segments := 0
+    var wall_segments_total := 0
     for building in buildings:
         if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
+            wall_segments_total += 1
             wall_hp += float(building.get("hp", 0.0))
             wall_max_hp += float(building.get("max_hp", 400.0))
             if float(building.get("hp", 0.0)) <= 0.0:
                 breached_segments += 1
     snapshot["wall_integrity"] = wall_hp / wall_max_hp if wall_max_hp > 0.0 else 0.0
     snapshot["breached_segments"] = breached_segments
+    snapshot["wall_segments_total"] = wall_segments_total
     # The citadel is the palace; wall HP must never be substituted for palace HP.
     for building in buildings:
         if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
