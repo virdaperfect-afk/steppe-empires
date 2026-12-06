@@ -89,6 +89,7 @@ var blessing_timer := 0.0
 var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50, "horses": 8}
 var pasture_timer := 0.0
 var fog_refresh_timer := 0.0
+var fog_visibility_initialized := false
 var _player_vision_observers: Array = []
 var _visible_enemy_ids: Dictionary = {}
 var _known_enemy_building_ids: Dictionary = {}
@@ -1054,6 +1055,7 @@ func _update_pastures(delta: float) -> void:
 
 
 func _refresh_fog_visibility() -> void:
+    fog_visibility_initialized = true
     _player_vision_observers.clear()
     _visible_enemy_ids.clear()
     for unit in units:
@@ -2048,7 +2050,7 @@ func _process(delta: float) -> void:
     _update_fatigue(delta)
     _update_pastures(delta)
     fog_refresh_timer += delta
-    if fog_refresh_timer >= 0.25:
+    if not fog_visibility_initialized or fog_refresh_timer >= 0.25:
         fog_refresh_timer = 0.0
         _refresh_fog_visibility()
     _prune_morale_events()
