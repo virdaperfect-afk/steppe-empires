@@ -302,6 +302,7 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.set_meta("kind", kind)
     unit.set_meta("enemy", is_enemy)
     unit.set_meta("work_target", -1)
+    unit.set_meta("build_target", false)
     unit.set_meta("work_timer", 0.0)
     unit.set_meta("moving", false)
     unit.set_meta("move_target", position)
@@ -580,6 +581,17 @@ func _process_economy(delta: float) -> void:
     for unit in units:
         if not is_instance_valid(unit) or String(unit.get_meta("kind", "")) != "worker":
             continue
+        var build_target = unit.get_meta("build_target", false)
+        if is_instance_valid(build_target) and not bool(build_target.get_meta("complete", false)):
+            var build_distance := Vector2(unit.position.x - build_target.position.x, unit.position.z - build_target.position.z).length()
+            if build_distance <= 3.0 and not bool(unit.get_meta("moving", false)):
+                var progress := minf(1.0, float(build_target.get_meta("construction_progress", 0.0)) + delta / 10.0)
+                build_target.set_meta("construction_progress", progress)
+                if progress >= 1.0:
+                    build_target.set_meta("complete", true)
+                    unit.set_meta("build_target", false)
+                    _refresh_selection_label("Аил построен!")
+            continue
         var target_index := int(unit.get_meta("work_target", -1))
         if target_index < 0 or target_index >= resource_nodes.size():
             continue
@@ -642,8 +654,19 @@ func _place_settlement(position: Vector3) -> bool:
         building.add_child(mesh_node)
     add_child(building)
     buildings.append(building)
+    var assigned_workers := 0
+    for unit in selected_units:
+        if not is_instance_valid(unit) or String(unit.get_meta("kind", "")) != "worker":
+            continue
+        unit.set_meta("work_target", -1)
+        unit.set_meta("build_target", building)
+        var path := _find_path(unit.position, build_position)
+        unit.set_meta("move_path", path)
+        unit.set_meta("path_index", 0)
+        unit.set_meta("moving", not path.is_empty())
+        assigned_workers += 1
     _refresh_economy_label()
-    _refresh_selection_label("Аил заложен. Назначь рабочих для завершения строительства.")
+    _refresh_selection_label("Аил заложен. Строителей назначено: %d" % assigned_workers)
     return true
 
 
