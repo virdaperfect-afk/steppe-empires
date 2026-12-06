@@ -662,11 +662,15 @@ func _run_tests() -> void:
     recruitment_fixture = units_before_recruitment.duplicate(true)
     var current_enemy_spears := 0
     for i in range(recruitment_fixture.size()):
-        if bool(recruitment_fixture[i]["enemy"]) and str(recruitment_fixture[i]["kind"]) != "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+            continue
+        if current_enemy_spears < 4:
             recruitment_fixture[i]["kind"] = "spear"
             current_enemy_spears += 1
+        else:
+            recruitment_fixture[i]["kind"] = "archer"
     battle.set("units", recruitment_fixture)
-    if str(battle.call("_choose_enemy_recruit")) != "spear" or current_enemy_spears >= 8:
+    if current_enemy_spears != 4 or str(battle.call("_choose_enemy_recruit")) != "spear":
         _fail("Bukhara did not prioritize rebuilding its eight-spearman frontline.")
         return
 
