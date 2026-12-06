@@ -4,7 +4,7 @@ name: Android APK build (Godot 4.3)
 on:
   workflow_dispatch:
   push:
-    branches: ["improvements/**", "phase1/**", "phase2/**"]
+    branches: ["improvements/**", "phase1/**", "phase2/**", "phase3/**"]
     paths:
       - "Steppe_Empires_V4/**"
       - ".github/workflows/android-build.yml"

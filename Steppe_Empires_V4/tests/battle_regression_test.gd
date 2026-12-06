@@ -757,7 +757,7 @@ func _run_tests() -> void:
     var enemy_spear_slots := 0
     var enemy_archer_slots := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if enemy_spear_slots < 8:
             recruitment_fixture[i]["kind"] = "spear"
@@ -774,7 +774,7 @@ func _run_tests() -> void:
     recruitment_fixture = units_before_recruitment.duplicate(true)
     var current_enemy_spears := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if current_enemy_spears < 4:
             recruitment_fixture[i]["kind"] = "spear"
@@ -810,7 +810,7 @@ func _run_tests() -> void:
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     var enemy_count_before_ai := 0
     for unit in units_before_recruitment:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count_before_ai += 1
     var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
     if enemy_count_before_ai >= 12:
@@ -824,7 +824,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai:
         _fail("Enemy AI spawned a combat unit before its training timer finished.")
@@ -839,7 +839,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     enemy_count = 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai + 1:
         _fail("Enemy AI did not finish one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
@@ -862,7 +862,7 @@ func _run_tests() -> void:
     var stable_fixture_units: Array = saved_ai_units.duplicate(true)
     var fixture_enemy_combat := 0
     for fixture_unit in stable_fixture_units:
-        if bool(fixture_unit["enemy"]) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
+        if bool(fixture_unit["enemy"]) and not bool(fixture_unit.get("tribe_raider", false)) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
             fixture_enemy_combat += 1
     while fixture_enemy_combat < 12:
         battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
@@ -1474,13 +1474,14 @@ func _run_tests() -> void:
     if not palace_found:
         _fail("Surrender integration test could not find Bukhara's palace.")
         return
+    var respect_before_honourable_surrender := float(surrender_battle.get("player_respect"))
     surrender_battle.call("_accept_honourable_surrender")
     var surrendered_city: Dictionary = surrender_battle.get("city_state")
     if not bool(surrendered_city.get("captured", false)) or not bool(surrendered_city.get("honourable_surrender", false)) or bool(surrendered_city.get("plunder_allowed", true)):
         _fail("Honourable surrender must capture Bukhara while prohibiting plunder.")
         return
-    if not is_equal_approx(float(surrender_battle.get("player_respect")), 10.0):
-        _fail("Honourable surrender must grant 10 player respect.")
+    if not is_equal_approx(float(surrender_battle.get("player_respect")) - respect_before_honourable_surrender, 10.0):
+        _fail("Honourable surrender must grant exactly 10 additional player respect.")
         return
     var surrendered_units: Array = surrender_battle.get("units")
     var neutral_escape_count := 0

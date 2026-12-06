@@ -1,0 +1,11 @@
+{
+  "nations": [
+    {"id":"timurids","name":"Тимуриды","color":"#9d4c3f","playable":true,"relation":-15,"bonuses":{"bombard":true,"guard_morale_loss":0.7,"unit_cost":1.25},"unique_units":["timurid_guard","bombard"]},
+    {"id":"bukhara","name":"Бухара","color":"#a77b45","playable":true,"relation":-20,"bonuses":{"gold_income":1.2,"wall_hp":1.2,"cavalry_speed":0.9},"unique_units":["bukhara_guard","desert_archer"]},
+    {"id":"khiva","name":"Хива","color":"#5e8e91","playable":true,"relation":10,"bonuses":{"desert_speed":1.15,"camel_bonus_vs_cavalry":1.25},"unique_units":["jigit_archer","camel_rider"]},
+    {"id":"kokand","name":"Коканд","color":"#7186a8","playable":true,"relation":20,"bonuses":{"archer_attack":2,"archer_range":20,"mountain_infantry_armor":1.25},"unique_units":["kokand_marksman","mountain_spear"]},
+    {"id":"kazakh","name":"Казахские жузы","color":"#82984e","playable":true,"relation":25,"bonuses":{"cavalry_limit":1.2,"infantry_cost":1.15},"unique_units":["kazakh_batyr","steppe_scout"]},
+    {"id":"kyrgyz","name":"Кыргызы","color":"#557e55","playable":true,"relation":0,"bonuses":{"jigit_speed":1.0,"siege_wall_damage":0.85},"unique_units":["tien_shan_batyr","mountain_scout"]},
+    {"id":"kipchak","name":"Кыпчаки","color":"#b27b4e","playable":true,"relation":-10,"bonuses":{"light_cavalry_cost":0.75,"cavalry_limit":1.3,"cavalry_hp":0.9},"unique_units":["kipchak_raider","horse_archer"]}
+  ]
+}

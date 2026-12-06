@@ -1,6 +1,9 @@
 extends Node2D
 
 const CityRules = preload("res://scripts/city_governance.gd")
+const WorldRules = preload("res://scripts/world_systems.gd")
+const DiplomacyRules = preload("res://scripts/diplomacy.gd")
+const TradeRules = preload("res://scripts/trade_systems.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -36,6 +39,17 @@ var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_fear := 0.0
 var player_respect := 0.0
+var world_features: Dictionary = {}
+var tribes: Array[Dictionary] = []
+var nations: Array[Dictionary] = []
+var hostage_nation_id := ""
+var season_state := {"index": 0, "year": 1, "elapsed": 0.0, "name": "Зима"}
+var court_state := {"military": 50, "merchants": 50, "clergy": 50, "nomad_nobility": 50, "bureaucrats": 50}
+var religion_state := {"islam": 60.0, "sufism": 60.0, "steppe": 50.0, "respect_bonus": 0.0}
+var tribe_peace_seconds := 0.0
+var tribe_ai_timer := 0.0
+var world_hud_timer := 0.0
+var blessing_timer := 0.0
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -80,6 +94,26 @@ var unconditional_surrender_button: Button
 var governor_option: OptionButton
 var governor_button: Button
 var plunder_button: Button
+var tribe_option: OptionButton
+var tribe_info_label: Label
+var world_info_label: Label
+var tribe_gift_button: Button
+var tribe_alliance_button: Button
+var tribe_vassal_button: Button
+var tribe_annex_button: Button
+var tribe_quest_button: Button
+var court_feast_button: Button
+var religion_bless_button: Button
+var trade_resource_option: OptionButton
+var trade_send_button: Button
+var trade_info_label: Label
+var nation_option: OptionButton
+var diplomacy_info_label: Label
+var nation_war_button: Button
+var nation_alliance_button: Button
+var nation_tribute_button: Button
+var nation_secret_button: Button
+var nation_hostage_button: Button
 
 
 func _ready() -> void:
@@ -93,6 +127,21 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/buildings.json")
         return
     building_defs = parsed_buildings
+    var parsed_features: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/features.json"))
+    if not parsed_features is Dictionary:
+        push_error("Не удалось загрузить data/features.json")
+        return
+    world_features = parsed_features
+    var parsed_tribes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/tribes.json"))
+    if not parsed_tribes is Dictionary or not parsed_tribes.has("tribes"):
+        push_error("Не удалось загрузить data/tribes.json")
+        return
+    tribes = WorldRules.initialize_tribes(parsed_tribes["tribes"])
+    var parsed_nations: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/nations.json"))
+    if not parsed_nations is Dictionary or not parsed_nations.has("nations"):
+        push_error("Не удалось загрузить data/nations.json")
+        return
+    nations = DiplomacyRules.initialize_nations(parsed_nations["nations"])
     _generate_terrain_details()
     _build_navigation_grid()
     resource_nodes = [
@@ -209,7 +258,8 @@ func _make_hud() -> void:
         ["Казарма · 150", "barracks"],
         ["Конюшня · 120+80", "stable"],
         ["Кузница · 100+60", "smithy"],
-        ["Башня · 120+25", "watchtower"]
+        ["Башня · 120+25", "watchtower"],
+        ["Рынок · 100/160/80", "market"]
     ]
     for item in build_actions:
         var build_button := Button.new()
@@ -339,6 +389,86 @@ func _make_hud() -> void:
     minimap.mouse_filter = Control.MOUSE_FILTER_STOP
     hud.add_child(minimap)
 
+    var world_panel := PanelContainer.new()
+    world_panel.name = "WorldDiplomacyPanel"
+    world_panel.position = Vector2(570, 10)
+    world_panel.custom_minimum_size = Vector2(720, 132)
+    hud.add_child(world_panel)
+    var world_column := VBoxContainer.new()
+    world_column.add_theme_constant_override("separation", 4)
+    world_panel.add_child(world_column)
+    world_info_label = Label.new()
+    world_info_label.add_theme_font_size_override("font_size", 13)
+    world_column.add_child(world_info_label)
+    var tribe_row := HBoxContainer.new()
+    tribe_row.add_theme_constant_override("separation", 4)
+    world_column.add_child(tribe_row)
+    tribe_option = OptionButton.new()
+    tribe_option.custom_minimum_size = Vector2(150, 48)
+    for tribe_index in range(tribes.size()):
+        tribe_option.add_item(str(tribes[tribe_index].get("name", "Племя")), tribe_index)
+    tribe_option.item_selected.connect(_on_tribe_selected)
+    tribe_row.add_child(tribe_option)
+    tribe_gift_button = _add_world_button(tribe_row, "Дар 100", _on_tribe_gift)
+    tribe_alliance_button = _add_world_button(tribe_row, "Союз", _on_tribe_alliance)
+    tribe_vassal_button = _add_world_button(tribe_row, "Вассал", _on_tribe_vassal)
+    tribe_annex_button = _add_world_button(tribe_row, "Присоединить", _on_tribe_annex)
+    tribe_quest_button = _add_world_button(tribe_row, "Квест", _on_tribe_quest)
+    court_feast_button = _add_world_button(tribe_row, "Пир", _on_court_feast)
+    religion_bless_button = _add_world_button(tribe_row, "Благословение", _on_religion_blessing)
+    tribe_info_label = Label.new()
+    tribe_info_label.add_theme_font_size_override("font_size", 12)
+    world_column.add_child(tribe_info_label)
+
+    var diplomacy_panel := PanelContainer.new()
+    diplomacy_panel.name = "HanDiplomacyPanel"
+    diplomacy_panel.position = Vector2(570, 150)
+    diplomacy_panel.custom_minimum_size = Vector2(720, 105)
+    hud.add_child(diplomacy_panel)
+    var diplomacy_column := VBoxContainer.new()
+    diplomacy_column.add_theme_constant_override("separation", 3)
+    diplomacy_panel.add_child(diplomacy_column)
+    diplomacy_info_label = Label.new()
+    diplomacy_info_label.add_theme_font_size_override("font_size", 12)
+    diplomacy_column.add_child(diplomacy_info_label)
+    var diplomacy_row := HBoxContainer.new()
+    diplomacy_row.add_theme_constant_override("separation", 4)
+    diplomacy_column.add_child(diplomacy_row)
+    nation_option = OptionButton.new()
+    nation_option.custom_minimum_size = Vector2(145, 48)
+    for nation_index in range(nations.size()):
+        if str(nations[nation_index].get("id", "")) in ["kyrgyz", "bukhara"]:
+            continue
+        nation_option.add_item(str(nations[nation_index].get("name", "Ханство")), nation_index)
+    nation_option.item_selected.connect(_on_nation_selected)
+    diplomacy_row.add_child(nation_option)
+    nation_war_button = _add_world_button(diplomacy_row, "Война / мир", _on_nation_war_or_peace)
+    nation_alliance_button = _add_world_button(diplomacy_row, "Союз", _on_nation_alliance)
+    nation_tribute_button = _add_world_button(diplomacy_row, "Дань", _on_nation_tribute)
+    nation_secret_button = _add_world_button(diplomacy_row, "Тайный союз", _on_nation_secret_alliance)
+    nation_hostage_button = _add_world_button(diplomacy_row, "Заложник", _on_nation_hostage)
+
+    var trade_panel := PanelContainer.new()
+    trade_panel.name = "CaravanTradePanel"
+    trade_panel.position = Vector2(570, 260)
+    trade_panel.custom_minimum_size = Vector2(720, 90)
+    hud.add_child(trade_panel)
+    var trade_column := VBoxContainer.new()
+    trade_column.add_theme_constant_override("separation", 3)
+    trade_panel.add_child(trade_column)
+    trade_info_label = Label.new()
+    trade_info_label.add_theme_font_size_override("font_size", 12)
+    trade_column.add_child(trade_info_label)
+    var trade_row := HBoxContainer.new()
+    trade_row.add_theme_constant_override("separation", 5)
+    trade_column.add_child(trade_row)
+    trade_resource_option = OptionButton.new()
+    trade_resource_option.custom_minimum_size = Vector2(150, 48)
+    trade_resource_option.add_item("100 еды", 0)
+    trade_resource_option.add_item("100 дерева", 1)
+    trade_row.add_child(trade_resource_option)
+    trade_send_button = _add_world_button(trade_row, "Отправить караван", _on_send_trade_caravan)
+
 
 func _set_formation(formation: String) -> void:
     if formation not in ["line", "wedge", "square"]:
@@ -388,6 +518,364 @@ func _refresh_hud() -> void:
             resources["food"], resources["wood"], resources["gold"],
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
+    _refresh_world_hud()
+    _refresh_diplomacy_hud()
+    _refresh_trade_hud()
+
+
+func _add_world_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(72, 48)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.pressed.connect(callback)
+    parent.add_child(button)
+    return button
+
+
+func _selected_tribe_index() -> int:
+    if not is_instance_valid(tribe_option) or tribes.is_empty():
+        return -1
+    return clampi(tribe_option.get_selected_id(), 0, tribes.size() - 1)
+
+
+func _refresh_world_hud() -> void:
+    if not is_instance_valid(world_info_label):
+        return
+    world_info_label.text = "%s · Год %d | Двор: военные %d · купцы %d · духовенство %d · знать %d · чиновники %d | Вера: ислам %.0f · суфизм %.0f · степь %.0f" % [
+        str(season_state.get("name", "Зима")), int(season_state.get("year", 1)),
+        int(court_state.get("military", 50)), int(court_state.get("merchants", 50)),
+        int(court_state.get("clergy", 50)), int(court_state.get("nomad_nobility", 50)),
+        int(court_state.get("bureaucrats", 50)), float(religion_state.get("islam", 0.0)),
+        float(religion_state.get("sufism", 0.0)), float(religion_state.get("steppe", 0.0))
+    ]
+    var tribe_index := _selected_tribe_index()
+    if tribe_index < 0:
+        tribe_info_label.text = "Независимые племена не найдены."
+        return
+    var tribe: Dictionary = tribes[tribe_index]
+    var quest_names := {"deliver_food": "Привезти 200 еды", "hold_pasture": "Удержать пастбище 90 секунд"}
+    var status := "присоединено" if bool(tribe.get("joined", false)) else ("вассал" if bool(tribe.get("vassal", false)) else ("союзник" if bool(tribe.get("alliance", false)) else ("враждебное" if bool(tribe.get("at_war", false)) else "независимое")))
+    var quest_status := "выполнен" if bool(tribe.get("quest_completed", false)) else str(quest_names.get(str(tribe.get("quest", "")), "нет задания"))
+    if str(tribe.get("quest", "")) == "hold_pasture" and not bool(tribe.get("quest_completed", false)):
+        quest_status += " · %.0f/90с" % float(tribe.get("quest_hold_progress", 0.0))
+    tribe_info_label.text = "%s · вождь %s · отношение %d · %d всадников · %s · Задание: %s" % [
+        str(tribe.get("name", "Племя")), str(tribe.get("leader", "Вождь")),
+        int(tribe.get("relation", 0)), int(tribe.get("riders", 0)), status, quest_status
+    ]
+    tribe_gift_button.disabled = bool(tribe.get("joined", false)) or int(resources.get("gold", 0)) < 100
+    tribe_alliance_button.disabled = not WorldRules.can_alliance(tribe) or bool(tribe.get("alliance", false))
+    tribe_vassal_button.disabled = not WorldRules.can_vassalize(tribe) or bool(tribe.get("vassal", false))
+    tribe_annex_button.disabled = not WorldRules.can_annex(tribe, player_authority, tribe_peace_seconds)
+    tribe_quest_button.disabled = str(tribe.get("quest", "")) != "deliver_food" or bool(tribe.get("quest_completed", false)) or int(resources.get("food", 0)) < 200
+    court_feast_button.disabled = int(resources.get("food", 0)) < 200 or int(resources.get("gold", 0)) < 100
+    religion_bless_button.disabled = int(resources.get("gold", 0)) < 50
+
+
+func _selected_nation_index() -> int:
+    if not is_instance_valid(nation_option) or nations.is_empty():
+        return -1
+    var index := nation_option.get_selected_id()
+    return index if index >= 0 and index < nations.size() else -1
+
+
+func _refresh_diplomacy_hud() -> void:
+    if not is_instance_valid(diplomacy_info_label):
+        return
+    var index := _selected_nation_index()
+    if index < 0:
+        diplomacy_info_label.text = "Дипломатические отношения не загружены."
+        return
+    var nation: Dictionary = nations[index]
+    var status_names := {"war":"война", "peace":"мир", "alliance":"союз", "tributary":"данник", "puppet":"марионетка"}
+    var hostage_text := "Заложник: нет" if hostage_nation_id == "" else "Заложник: " + hostage_nation_id
+    var secret_text := " · тайный союз" if bool(nation.get("secret_alliance", false)) else ""
+    diplomacy_info_label.text = "%s · отношение %d · статус: %s%s · %s" % [
+        str(nation.get("name", "Ханство")), int(nation.get("relation", 0)),
+        str(status_names.get(str(nation.get("status", "peace")), "мир")), secret_text, hostage_text
+    ]
+    nation_war_button.disabled = str(nation.get("status", "")) == "puppet"
+    nation_alliance_button.disabled = int(nation.get("relation", -100)) < 40 or str(nation.get("status", "")) != "peace"
+    nation_tribute_button.disabled = int(nation.get("relation", -100)) < 60 or str(nation.get("status", "")) not in ["peace", "alliance"]
+    nation_secret_button.disabled = int(nation.get("relation", -100)) < 40 or str(nation.get("status", "")) != "peace" or bool(nation.get("secret_alliance", false))
+    nation_hostage_button.disabled = hostage_nation_id != "" and hostage_nation_id != str(nation.get("id", ""))
+
+
+func _on_nation_selected(_index: int) -> void:
+    _refresh_diplomacy_hud()
+
+
+func _on_nation_war_or_peace() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var nation: Dictionary = nations[index]
+    if str(nation.get("status", "")) == "war":
+        nations[index] = DiplomacyRules.make_peace(nation)
+        _set_status("Мир заключён с ханством %s." % str(nation.get("name", "")))
+    else:
+        var result: Dictionary = DiplomacyRules.declare_war(nation, player_respect, hostage_nation_id != "")
+        nations[index] = result["nation"]
+        player_respect = float(result["respect"])
+        _set_status("Объявлена война ханству %s. Отношение −30." % str(nation.get("name", "")))
+    _refresh_hud()
+
+
+func _on_nation_alliance() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.form_alliance(nations[index])
+    if str(updated.get("status", "")) != "alliance":
+        _set_status("Для союза требуется отношение не ниже 40 и мир.")
+        return
+    nations[index] = updated
+    _set_status("Заключён открытый союз с ханством %s." % str(updated.get("name", "")))
+    _refresh_hud()
+
+
+func _on_nation_tribute() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.demand_tribute(nations[index])
+    if str(updated.get("status", "")) != "tributary":
+        _set_status("Дань можно потребовать при отношении 60 и выше в мирное время.")
+        return
+    nations[index] = updated
+    _set_status("Ханство %s согласилось платить дань." % str(updated.get("name", "")))
+    _refresh_hud()
+
+
+func _on_nation_secret_alliance() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.make_secret_alliance(nations[index])
+    if not bool(updated.get("secret_alliance", false)):
+        _set_status("Тайный союз требует отношения 40 и мирного статуса.")
+        return
+    nations[index] = updated
+    _set_status("Заключён тайный союз с ханством %s. Он не отображается другим державам." % str(updated.get("name", "")))
+    _refresh_hud()
+
+
+func _on_nation_hostage() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var nation_id := str(nations[index].get("id", ""))
+    var result: Dictionary = DiplomacyRules.hostage_action(hostage_nation_id, nation_id)
+    if not bool(result["accepted"]):
+        _set_status("В дипломатии можно удерживать только одного заложника.")
+        return
+    hostage_nation_id = str(result["hostage_id"])
+    _set_status("Заложник отпущен." if hostage_nation_id == "" else "В ханстве %s принят заложник." % str(nations[index].get("name", "")))
+    _refresh_hud()
+
+
+func _has_player_market() -> bool:
+    for building in buildings:
+        if str(building.get("kind", "")) == "market" and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 0.0)) > 0.0:
+            return true
+    return false
+
+
+func _player_market_position() -> Vector2:
+    for building in buildings:
+        if str(building.get("kind", "")) == "market" and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 0.0)) > 0.0:
+            return Vector2(building.get("pos", START_POSITION))
+    return START_POSITION
+
+
+func _refresh_trade_hud() -> void:
+    if not is_instance_valid(trade_info_label):
+        return
+    var index := _selected_tribe_index()
+    if index < 0:
+        trade_info_label.text = "Торговля: выбери племенной стан."
+        trade_send_button.disabled = true
+        return
+    var tribe: Dictionary = tribes[index]
+    var market_built := _has_player_market()
+    var open := TradeRules.can_trade(tribe, market_built)
+    trade_info_label.text = "Караваны: %s · маршрут к %s · 100 единиц груза · выручка зависит от отношения." % [
+        "рынок построен" if market_built else "сначала построй рынок",
+        str(tribe.get("name", "племя"))
+    ]
+    var resource_type := "food" if trade_resource_option.get_selected_id() == 0 else "wood"
+    trade_send_button.disabled = not open or int(resources.get(resource_type, 0)) < 100
+
+
+func _on_send_trade_caravan() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var tribe: Dictionary = tribes[index]
+    if not _has_player_market():
+        _set_status("Для торговли сначала построй и заверши Торговый двор.")
+        return
+    if not TradeRules.can_trade(tribe, true):
+        _set_status("Торговый путь закрыт: нужны мирные отношения не ниже 0.")
+        return
+    var resource_type := "food" if trade_resource_option.get_selected_id() == 0 else "wood"
+    if int(resources.get(resource_type, 0)) < 100:
+        _set_status("Для каравана требуется 100 единиц выбранного ресурса.")
+        return
+    var quote: Dictionary = TradeRules.quote(resource_type, 100, int(tribe.get("relation", 0)))
+    if not bool(quote.get("accepted", false)):
+        return
+    resources[resource_type] = int(resources[resource_type]) - 100
+    var origin := _player_market_position()
+    var position_data: Array = tribe.get("position", [0.0, 0.0])
+    var destination := Vector2(float(position_data[0]), float(position_data[1]))
+    _spawn("caravan", origin + Vector2(0.0, 55.0), false)
+    var caravan_index := units.size() - 1
+    units[caravan_index]["order"] = "move"
+    units[caravan_index]["target"] = destination
+    units[caravan_index]["caravan_active"] = true
+    units[caravan_index]["caravan_stage"] = "outbound"
+    units[caravan_index]["caravan_origin"] = origin
+    units[caravan_index]["caravan_destination"] = destination
+    units[caravan_index]["caravan_destination_id"] = str(tribe.get("id", ""))
+    units[caravan_index]["caravan_cargo_type"] = resource_type
+    units[caravan_index]["caravan_cargo_amount"] = 100
+    units[caravan_index]["caravan_payout"] = int(quote["gold"])
+    _set_status("Караван отправлен к %s. Прибыль %d золота будет получена только после возвращения." % [str(tribe.get("name", "племя")), int(quote["gold"])])
+    _refresh_hud()
+
+
+func _update_caravans() -> void:
+    for unit_index in range(units.size()):
+        if str(units[unit_index].get("kind", "")) != "caravan" or not bool(units[unit_index].get("caravan_active", false)):
+            continue
+        if float(units[unit_index].get("hp", 0.0)) <= 0.0:
+            units[unit_index]["caravan_active"] = false
+            _set_status("Караван уничтожен в пути. Груз потерян.")
+            continue
+        var stage := str(units[unit_index].get("caravan_stage", "outbound"))
+        var target := Vector2(units[unit_index].get("target", Vector2.ZERO))
+        var position := Vector2(units[unit_index].get("pos", Vector2.ZERO))
+        if position.distance_to(target) > 85.0:
+            continue
+        if stage == "outbound":
+            units[unit_index]["caravan_stage"] = "return"
+            units[unit_index]["target"] = Vector2(units[unit_index].get("caravan_origin", START_POSITION))
+            units[unit_index]["order"] = "move"
+            _set_status("Караван достиг стана и продал груз. Теперь возвращается домой.")
+        else:
+            var settlement: Dictionary = TradeRules.settle_caravan(
+                resources,
+                str(units[unit_index].get("caravan_cargo_type", "food")),
+                int(units[unit_index].get("caravan_cargo_amount", 0)),
+                int(units[unit_index].get("caravan_payout", 0))
+            )
+            if bool(settlement.get("accepted", false)):
+                resources = settlement["resources"]
+                _set_status("Караван вернулся. Торговая выручка: +%d золота." % int(units[unit_index].get("caravan_payout", 0)))
+            units[unit_index]["caravan_active"] = false
+            units[unit_index]["caravan_completed"] = true
+            units[unit_index]["order"] = "idle"
+            _refresh_hud()
+
+
+func _on_tribe_selected(_index: int) -> void:
+    _refresh_hud()
+
+
+func _on_tribe_gift() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.gift(tribes[index], int(resources.get("gold", 0)))
+    if not bool(result["accepted"]):
+        _set_status("Для дара нужно 100 золота.")
+        return
+    tribes[index] = result["tribe"]
+    resources["gold"] = result["gold"]
+    _set_status("Дар принят племенем %s. Отношение +15." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_alliance() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    if not WorldRules.can_alliance(tribes[index]):
+        _set_status("Для союза нужно отношение не ниже 40.")
+        return
+    tribes[index] = WorldRules.form_alliance(tribes[index])
+    _set_status("%s заключили с вами союз." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_vassal() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    if not WorldRules.can_vassalize(tribes[index]):
+        _set_status("Для вассалитета нужно отношение 60 и выполненное задание.")
+        return
+    tribes[index] = WorldRules.make_vassal(tribes[index])
+    _set_status("%s признали вашу власть и будут присылать три всадника каждые три минуты." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_annex() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.annex(tribes[index], player_authority, tribe_peace_seconds)
+    if not bool(result["accepted"]):
+        _set_status("Присоединение требует отношения 80, живого вождя, выполненного задания, авторитета 30 и трёх минут мира.")
+        return
+    tribes[index] = result["tribe"]
+    player_authority = float(result["authority"])
+    var position_data: Array = tribes[index].get("position", [650.0, 3000.0])
+    var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+    _spawn("tribal_rider", camp_position + Vector2(28.0, 35.0), false)
+    _set_status("%s присоединены к ханству. Авторитет +15, получен уникальный всадник племени." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_tribe_quest() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var result: Dictionary = WorldRules.complete_food_quest(tribes[index], int(resources.get("food", 0)))
+    if not bool(result["completed"]):
+        _set_status("Для выполнения этого задания требуется 200 еды и подходящее племенное поручение.")
+        return
+    tribes[index] = result["tribe"]
+    resources["food"] = result["food"]
+    _set_status("Задание племени %s выполнено. Отношение +20." % str(tribes[index]["name"]))
+    _refresh_hud()
+
+
+func _on_court_feast() -> void:
+    var result: Dictionary = WorldRules.court_feast(court_state, resources, player_respect)
+    if not bool(result["accepted"]):
+        _set_status("Для пира требуется 200 еды и 100 золота.")
+        return
+    court_state = result["court"]
+    resources = result["resources"]
+    player_respect = float(result["respect"])
+    _set_status("Пир состоялся: влияние пяти групп двора +8, уважение +3.")
+    _refresh_hud()
+
+
+func _on_religion_blessing() -> void:
+    var result: Dictionary = WorldRules.blessing(resources, 0.0)
+    if not bool(result["accepted"]):
+        _set_status("Для благословения требуется 50 золота.")
+        return
+    resources = result["resources"]
+    for index in range(units.size()):
+        if not bool(units[index].get("enemy", true)) and float(units[index].get("hp", 0.0)) > 0.0:
+            units[index]["morale"] = minf(100.0, float(units[index].get("morale", 100.0)) + 10.0)
+    blessing_timer = 40.0
+    _set_status("Благословение: мораль всех ваших отрядов повышена на 10. Потрачено 50 золота.")
+    _refresh_hud()
 
 
 func _set_status(message: String) -> void:
@@ -482,7 +970,8 @@ func _hire(kind: String) -> void:
 func _process_recruitment(delta: float) -> void:
     if recruitment_queue.is_empty():
         return
-    recruitment_queue[0]["remaining"] = maxf(0.0, float(recruitment_queue[0]["remaining"]) - maxf(0.0, delta))
+    var recruitment_speed := WorldRules.court_recruitment_multiplier(court_state)
+    recruitment_queue[0]["remaining"] = maxf(0.0, float(recruitment_queue[0]["remaining"]) - maxf(0.0, delta) * recruitment_speed)
     if float(recruitment_queue[0]["remaining"]) > 0.0:
         return
     var kind := str(recruitment_queue[0]["kind"])
@@ -584,6 +1073,8 @@ func _place_building(position: Vector2) -> void:
     var kind := building_placement_kind
     var data: Dictionary = building_defs.get(kind, {})
     var cost: Array = data.get("cost", [0, 0, 0])
+    var building_cost_multiplier := WorldRules.court_building_cost_multiplier(court_state)
+    cost = [ceili(float(cost[0]) * building_cost_multiplier), ceili(float(cost[1]) * building_cost_multiplier), ceili(float(cost[2]) * building_cost_multiplier)]
     if resources["food"] < int(cost[0]) or resources["wood"] < int(cost[1]) or resources["gold"] < int(cost[2]):
         _set_status("Недостаточно ресурсов для строительства.")
         return
@@ -1008,11 +1499,132 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+func _update_phase3(delta: float) -> void:
+    if bool(world_features.get("seasons", false)):
+        var previous_season := str(season_state.get("name", "Зима"))
+        season_state = WorldRules.advance_season(season_state, delta)
+        if bool(season_state.get("changed", false)) and str(season_state.get("name", "")) != previous_season:
+            _set_status("Наступил сезон: %s, год %d." % [str(season_state["name"]), int(season_state["year"])])
+    if bool(world_features.get("religion", false)):
+        var religion_result: Dictionary = WorldRules.religion_tick(religion_state, player_respect, delta)
+        religion_state = religion_result["religion"]
+        player_respect = float(religion_result["respect"])
+    if bool(world_features.get("tribes", false)):
+        var player_positions: Array[Vector2] = []
+        for unit in units:
+            if not bool(unit.get("enemy", true)) and not bool(unit.get("neutral", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                player_positions.append(Vector2(unit.get("pos", Vector2.ZERO)))
+        var before_quests: Array[bool] = []
+        for tribe in tribes:
+            before_quests.append(bool(tribe.get("quest_completed", false)))
+        tribes = WorldRules.advance_pasture_quests(tribes, player_positions, delta)
+        for index in range(tribes.size()):
+            if not before_quests[index] and bool(tribes[index].get("quest_completed", false)):
+                _set_status("Племенное задание выполнено: %s. Отношение +20." % str(tribes[index]["name"]))
+        var hostile_tribe_exists := false
+        tribe_ai_timer += delta
+        var update_tribal_ai := tribe_ai_timer >= 0.4
+        var tribal_ai_delta := tribe_ai_timer if update_tribal_ai else 0.0
+        if update_tribal_ai:
+            tribe_ai_timer = 0.0
+        for index in range(tribes.size()):
+            var hostile := int(tribes[index].get("relation", 0)) < -20 and not bool(tribes[index].get("alliance", false)) and not bool(tribes[index].get("joined", false)) and not bool(tribes[index].get("destroyed", false))
+            tribes[index]["at_war"] = hostile
+            hostile_tribe_exists = hostile_tribe_exists or hostile
+            if update_tribal_ai:
+                _update_tribal_raiders(index, hostile, tribal_ai_delta)
+        if update_tribal_ai and bool(world_features.get("caravans", false)):
+            _update_caravans()
+        tribe_peace_seconds = 0.0 if hostile_tribe_exists else tribe_peace_seconds + delta
+        for index in range(tribes.size()):
+            if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
+                tribes[index]["tribute_elapsed"] = float(tribes[index].get("tribute_elapsed", 0.0)) + delta
+                if float(tribes[index]["tribute_elapsed"]) >= WorldRules.TRIBUTE_INTERVAL:
+                    tribes[index]["tribute_elapsed"] = float(tribes[index]["tribute_elapsed"]) - WorldRules.TRIBUTE_INTERVAL
+                    var position_data: Array = tribes[index].get("position", [650.0, 3000.0])
+                    var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+                    for rider_index in range(3):
+                        _spawn("tribal_rider", camp_position + Vector2(float(rider_index) * 28.0, 35.0), false)
+                    _set_status("Вассал %s прислал трёх всадников." % str(tribes[index]["name"]))
+    blessing_timer = maxf(0.0, blessing_timer - delta)
+    world_hud_timer += delta
+    if world_hud_timer >= 1.0:
+        world_hud_timer = 0.0
+        _refresh_world_hud()
+
+
+func _update_tribal_raiders(tribe_index: int, hostile: bool, delta: float) -> void:
+    if tribe_index < 0 or tribe_index >= tribes.size():
+        return
+    var tribe_id := str(tribes[tribe_index].get("id", ""))
+    var alive_raiders := 0
+    for unit_index in range(units.size()):
+        if str(units[unit_index].get("tribe_id", "")) == tribe_id and bool(units[unit_index].get("tribe_raider", false)) and float(units[unit_index].get("hp", 0.0)) > 0.0 and not bool(units[unit_index].get("neutral", false)):
+            alive_raiders += 1
+    if hostile:
+        if alive_raiders == 0:
+            tribes[tribe_index]["raider_cooldown"] = float(tribes[tribe_index].get("raider_cooldown", 90.0)) + delta
+            if not bool(tribes[tribe_index].get("raider_wave_started", false)) or float(tribes[tribe_index]["raider_cooldown"]) >= 90.0:
+                _spawn_tribal_raider_wave(tribe_index)
+                tribes[tribe_index]["raider_wave_started"] = true
+                tribes[tribe_index]["raider_cooldown"] = 0.0
+        else:
+            tribes[tribe_index]["raider_cooldown"] = 0.0
+    elif alive_raiders > 0:
+        var position_data: Array = tribes[tribe_index].get("position", [0.0, 0.0])
+        var home := Vector2(float(position_data[0]), float(position_data[1]))
+        for unit_index in range(units.size()):
+            if str(units[unit_index].get("tribe_id", "")) != tribe_id or not bool(units[unit_index].get("tribe_raider", false)) or float(units[unit_index].get("hp", 0.0)) <= 0.0:
+                continue
+            units[unit_index]["neutral"] = true
+            units[unit_index]["neutral_escape_timer"] = 15.0
+            units[unit_index]["order"] = "move"
+            units[unit_index]["target"] = home
+
+
+func _spawn_tribal_raider_wave(tribe_index: int) -> void:
+    var tribe: Dictionary = tribes[tribe_index]
+    var position_data: Array = tribe.get("position", [0.0, 0.0])
+    var camp := Vector2(float(position_data[0]), float(position_data[1]))
+    var target := START_POSITION
+    var nearest := INF
+    for unit in units:
+        if bool(unit.get("enemy", true)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) not in ["peasant", "caravan"]:
+            continue
+        var distance := Vector2(unit.get("pos", START_POSITION)).distance_to(camp)
+        if distance < nearest:
+            nearest = distance
+            target = Vector2(unit.get("pos", START_POSITION))
+    var wave_size := clampi(int(tribe.get("riders", 4)) / 2, 4, 6)
+    for rider_index in range(wave_size):
+        var offset := Vector2(float(rider_index % 3) * 28.0, float(rider_index / 3) * 32.0)
+        _spawn("tribal_rider", camp + offset, true)
+        var raider_index := units.size() - 1
+        units[raider_index]["tribe_id"] = str(tribe.get("id", ""))
+        units[raider_index]["tribe_raider"] = true
+        units[raider_index]["raider_home"] = camp
+        units[raider_index]["order"] = "attack_move"
+        units[raider_index]["target"] = target
+    _set_status("Набег племени %s: %d всадников идут к вашим работникам." % [str(tribe.get("name", "Племя")), wave_size])
+
+
+func _effective_unit_speed(unit: Dictionary) -> float:
+    var nation := "bukhara" if bool(unit.get("enemy", false)) else "kyrgyz"
+    var multiplier := WorldRules.unit_speed_multiplier(str(season_state.get("name", "Зима")), str(unit.get("kind", "")), nation)
+    var cavalry := str(unit.get("kind", "")) in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
+    if not bool(unit.get("enemy", false)) and cavalry:
+        if float(religion_state.get("steppe", 0.0)) >= 60.0:
+            multiplier *= 1.05
+        multiplier *= WorldRules.court_cavalry_multiplier(court_state)
+    return float(unit.get("speed", 0.0)) * multiplier
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
 
     game_time += delta
+    _update_phase3(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1109,7 +1721,7 @@ func _process(delta: float) -> void:
                 if str(unit.get("kind", "")) == "siege_tower":
                     attack_range = 112.0
                 if building_distance > attack_range:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     var previous_building_hp := float(target_building["hp"])
                     var building_damage := maxf(1.0, float(unit["attack"]) - 1.0)
@@ -1134,7 +1746,7 @@ func _process(delta: float) -> void:
                 unit["order"] = "idle"
                 unit.erase("build_id")
             else:
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
@@ -1144,13 +1756,14 @@ func _process(delta: float) -> void:
                 var node: Dictionary = resource_nodes[node_index]
                 var node_distance: float = unit["pos"].distance_to(node["pos"])
                 if node_distance > float(node["radius"]):
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 else:
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
                         var resource_type: String = str(node["type"])
-                        var amount := mini(10, int(node["amount"]))
+                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) if resource_type == "food" else 10.0
+                        var amount := mini(int(floor(gather_amount)), int(node["amount"]))
                         if bool(unit["enemy"]):
                             enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
                         else:
@@ -1167,7 +1780,7 @@ func _process(delta: float) -> void:
                 var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
                 if retreat_direction.length_squared() < 0.001:
                     retreat_direction = Vector2.RIGHT
-                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * float(unit["speed"]) * delta)
+                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * _effective_unit_speed(unit) * delta)
             elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
@@ -1186,10 +1799,10 @@ func _process(delta: float) -> void:
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
-                var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
+                var movement_step: float = minf(distance - float(unit["range"]), _effective_unit_speed(unit) * delta)
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
             for b in range(buildings.size()):
@@ -1200,13 +1813,13 @@ func _process(delta: float) -> void:
                 var aul: Dictionary = buildings[aul_index]
                 var aul_distance := Vector2(unit["pos"]).distance_to(Vector2(aul["pos"]))
                 if aul_distance > 54.0:
-                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     aul["hp"] = maxf(0.0, float(aul["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
-            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
+            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
                 unit["combat_target_index"] = -1
@@ -1381,7 +1994,8 @@ func _update_city_governance(delta: float) -> void:
         city_cruelty_timer = maxf(0.0, city_cruelty_timer - delta)
         if city_cruelty_timer <= 0.0:
             city_state["cruelty_penalty"] = 0.0
-    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - 0.015 * delta)
+    var seasonal_food_drain := WorldRules.winter_city_food_drain(str(season_state.get("name", "Зима")), 0.015)
+    city_state["food"] = maxf(0.0, float(city_state.get("food", 0.0)) - seasonal_food_drain * delta)
     city_production_timer += delta
     while city_production_timer >= 10.0:
         city_production_timer -= 10.0
@@ -1389,7 +2003,7 @@ func _update_city_governance(delta: float) -> void:
         var production_rates := {"food": 0.6, "wood": 0.25, "gold": 0.15}
         for resource_type in production_rates:
             var yield_result: Dictionary = CityRules.production_yield(
-                float(production_rates[resource_type]),
+                float(production_rates[resource_type]) * (WorldRules.court_gold_multiplier(court_state) if resource_type == "gold" else 1.0),
                 loyalty_for_production,
                 10.0,
                 float(city_production_remainders.get(resource_type, 0.0))
@@ -2001,7 +2615,7 @@ func _ai_tick() -> void:
     var enemy_frontline := _enemy_frontline_count()
     for unit_index in range(units.size()):
         var unit: Dictionary = units[unit_index]
-        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
+        if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
             continue
         if str(unit["kind"]) != "peasant":
             enemy_army += 1
@@ -2259,7 +2873,7 @@ func _enemy_archer_guard_position(guard_index: int) -> Vector2:
 func _enemy_frontline_count() -> int:
     var count := 0
     for unit in units:
-        if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
+        if bool(unit.get("enemy", false)) and not bool(unit.get("tribe_raider", false)) and float(unit.get("hp", 0.0)) > 0.0 and str(unit.get("kind", "")) == "spear" and not bool(unit.get("retreated", false)):
             count += 1
     return count
 
@@ -2291,7 +2905,7 @@ func _choose_enemy_recruit() -> String:
         if float(unit["hp"]) <= 0.0:
             continue
         var kind := str(unit["kind"])
-        if bool(unit["enemy"]):
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)):
             if kind == "spear":
                 enemy_spears += 1
             elif kind == "archer":
@@ -2300,7 +2914,7 @@ func _choose_enemy_recruit() -> String:
                 enemy_cavalry += 1
         elif kind == "archer":
             player_archers += 1
-        elif kind != "peasant":
+        elif kind not in ["peasant", "caravan"]:
             player_frontline += 1
 
     # Keep Bukhara's documented opening composition before introducing counters.
@@ -2324,7 +2938,7 @@ func _is_inside_enemy_city(position: Vector2) -> bool:
 func _check_end() -> void:
     var enemy_combat_in_city := false
     for unit in units:
-        if bool(unit["enemy"]) and str(unit["kind"]) != "peasant" and float(unit["hp"]) > 0.0 and _is_inside_enemy_city(Vector2(unit["pos"])):
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and str(unit["kind"]) != "peasant" and float(unit["hp"]) > 0.0 and _is_inside_enemy_city(Vector2(unit["pos"])):
             enemy_combat_in_city = true
             break
 
@@ -2543,6 +3157,20 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    for tribe in tribes:
+        if bool(tribe.get("destroyed", false)):
+            continue
+        var position_data: Array = tribe.get("position", [0.0, 0.0])
+        var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+        var camp_color := Color(str(tribe.get("color", "#a58b5c")))
+        draw_circle(camp_position, 32.0, Color("#493a2a"))
+        draw_circle(camp_position, 25.0, camp_color)
+        draw_circle(camp_position, 10.0, Color("#e8d5a5"))
+        draw_line(camp_position + Vector2(-22, 0), camp_position + Vector2(22, 0), Color("#493a2a"), 3.0)
+        draw_line(camp_position + Vector2(0, -22), camp_position + Vector2(0, 22), Color("#493a2a"), 3.0)
+        var camp_status := "СОЮЗ" if bool(tribe.get("alliance", false)) else ("ВАССАЛ" if bool(tribe.get("vassal", false)) else ("ВРАЖДА" if bool(tribe.get("at_war", false)) else ""))
+        draw_string(ThemeDB.fallback_font, camp_position + Vector2(-65, -42), str(tribe.get("name", "Племя")), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 16, Color("#30271d"))
+        draw_string(ThemeDB.fallback_font, camp_position + Vector2(-25, 50), "%d вс." % int(tribe.get("riders", 0)) + (" · " + camp_status if camp_status != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 12, Color("#30271d"))
     # Open southern gate: visible stone posts and outward-swung wooden leaves.
     draw_rect(Rect2(Vector2(3376.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
     draw_rect(Rect2(Vector2(3606.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)

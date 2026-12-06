@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**"]
+    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**", "phase3/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
       - "Steppe_Empires_V4/**"
@@ -132,6 +132,62 @@ jobs:
           fi
           if ! grep -q "CITY GOVERNANCE TESTS PASSED" logs/city-governance-test.log; then
             echo "Phase 2 city governance tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 world systems tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world_systems_test.gd 2>&1 | tee logs/world-systems-test.log
+          if grep -E "WORLD SYSTEM TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world-systems-test.log; then
+            echo "Phase 3 world systems tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "WORLD SYSTEMS TESTS PASSED" logs/world-systems-test.log; then
+            echo "Phase 3 world systems tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 diplomacy tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/diplomacy_test.gd 2>&1 | tee logs/diplomacy-test.log
+          if grep -E "DIPLOMACY TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/diplomacy-test.log; then
+            echo "Diplomacy tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "DIPLOMACY TESTS PASSED" logs/diplomacy-test.log; then
+            echo "Diplomacy tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 tribal raider AI integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/tribal_ai_test.gd 2>&1 | tee logs/tribal-ai-test.log
+          if grep -E "TRIBAL AI TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "TRIBAL AI TESTS PASSED" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 caravan trade integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/caravan_test.gd 2>&1 | tee logs/caravan-test.log
+          if grep -E "CARAVAN TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/caravan-test.log; then
+            echo "Caravan integration tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "CARAVAN TRADE TESTS PASSED" logs/caravan-test.log; then
+            echo "Caravan integration tests did not reach their success assertion."
             exit 1
           fi
 

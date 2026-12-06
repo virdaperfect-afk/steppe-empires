@@ -1,0 +1,11 @@
+{
+  "quest_pool": ["deliver_food", "hold_pasture"],
+  "tribes": [
+    {"id":"turkmen","name":"Туркмены","leader":"Бегмурад","position":[1050,760],"relation":-10,"riders":8,"quest":"hold_pasture","color":"#b77b45"},
+    {"id":"karakalpak","name":"Каракалпаки","leader":"Кутлы","position":[1450,1250],"relation":15,"riders":6,"quest":"deliver_food","color":"#5f91a5"},
+    {"id":"kipchak","name":"Кыпчаки","leader":"Арслан","position":[900,1750],"relation":-35,"riders":12,"quest":"hold_pasture","color":"#a65b48"},
+    {"id":"kazakh","name":"Казахские жузы","leader":"Кабанбай","position":[1350,550],"relation":5,"riders":10,"quest":"deliver_food","color":"#8a9b53"},
+    {"id":"karluk","name":"Карлуки","leader":"Тогрул","position":[2250,2900],"relation":25,"riders":7,"quest":"hold_pasture","color":"#9b7da8"},
+    {"id":"oghuz","name":"Огузы","leader":"Салман","position":[3000,3200],"relation":-5,"riders":5,"quest":"deliver_food","color":"#b69a52"}
+  ]
+}
