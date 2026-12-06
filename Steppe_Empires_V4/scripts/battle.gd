@@ -1175,7 +1175,7 @@ func _update_projectiles(delta: float) -> void:
 func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
     # Spatial hashing limits checks to nearby cells instead of comparing every army pair.
     var cell_size := maxf(8.0, minimum_distance)
-    for pass_index in range(6):
+    for pass_index in range(16):
         var buckets: Dictionary = {}
         for unit_index in range(units.size()):
             if float(units[unit_index]["hp"]) <= 0.0:
