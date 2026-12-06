@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Степные Империи"
 run/main_scene="res://scenes/MainMenu.tscn"
-config/icon="res://assets/steppe_empires_icon.png"
+config/icon="res://assets/steppe_empires_icon.svg"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]
