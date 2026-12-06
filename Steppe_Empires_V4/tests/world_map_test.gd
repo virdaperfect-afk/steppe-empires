@@ -13,6 +13,12 @@ func _run() -> void:
 	_expect(gs.x == 96 and gs.y == 96, "grid 96")
 	_expect(M.terrain_speed_at(Vector2(3200, 5300)) < 1.0, "desert slow")
 	_expect(M.landmark_labels().size() >= 5, "labels")
+	_expect(M.settlements().size() >= 11, "settlements")
+	_expect(M.roads().size() >= 5, "roads")
+	_expect(M.scenery().size() >= 20, "scenery")
+	_expect(M.on_road(Vector2(1450, 2180)), "silk road")
+	_expect(str(M.nearest_settlement(Vector2(3600, 5450)).get("id", "")) == "khiva", "khiva")
+	_expect(M.terrain_speed_at(Vector2(1450, 2180)) > 1.0, "road speed")
 	if failed:
 		print("WORLD_MAP TESTS FAILED"); quit(1)
 	else:

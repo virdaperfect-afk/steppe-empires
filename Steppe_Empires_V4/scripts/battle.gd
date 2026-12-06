@@ -1656,7 +1656,14 @@ func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> voi
     if not selected.is_empty():
         _issue_order_at(world_position)
     else:
-        _set_status("ЛКМ — выбор отряда / рамка. «Армия» — бойцы, «Рабочие» — крестьяне. ПКМ — приказ.")
+        var site: Dictionary = WorldMapRules.nearest_settlement(world_position, 80.0)
+        if not site.is_empty():
+            var road_note := " · дорога" if WorldMapRules.on_road(world_position) else ""
+            _set_status("%s (%s)%s. Выбери отряд и веди его по дорогам между ханствами." % [
+                str(site.get("name", "Место")), str(site.get("kind", "")), road_note
+            ])
+        else:
+            _set_status("ЛКМ — выбор отряда / рамка. «Армия» — бойцы, «Рабочие» — крестьяне. ПКМ — приказ.")
 
 
 func _select_rectangle(start: Vector2, finish: Vector2, add_to_selection: bool = false) -> void:
@@ -4110,6 +4117,63 @@ func _draw_unit_silhouette(unit: Dictionary, selected_flag: bool) -> void:
         draw_arc(p, 20.0 + absf(sin(anim_time_s * 4.0)) * 2.0, 0.0, TAU, 24, Color(1.0, 1.0, 0.2, alpha), 2.0)
 
 
+
+func _draw_world_scenery() -> void:
+    for road in WorldMapRules.roads():
+        var pts: Array = road
+        for i in range(pts.size() - 1):
+            draw_line(pts[i], pts[i + 1], Color("#6b5340"), 18.0)
+            draw_line(pts[i], pts[i + 1], Color("#c4a574"), 8.0)
+    for item in WorldMapRules.scenery():
+        var sp: Vector2 = item["pos"]
+        var skind := str(item["kind"])
+        var sc := float(item.get("scale", 1.0))
+        if skind == "tree":
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-6, 8) * sc, sp + Vector2(0, -16) * sc, sp + Vector2(6, 8) * sc
+            ]), Color("#3f5c32"))
+            draw_rect(Rect2(sp + Vector2(-1.5, 6) * sc, Vector2(3, 8) * sc), Color("#5a3b24"), true)
+        elif skind == "hill":
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-28, 10) * sc, sp + Vector2(0, -18) * sc, sp + Vector2(32, 12) * sc
+            ]), Color("#8f9a62"))
+        elif skind == "lake":
+            draw_circle(sp, 36.0 * sc, Color("#4f86a0"))
+            draw_circle(sp + Vector2(-8, -6) * sc, 10.0 * sc, Color("#7eb4c6"))
+        elif skind == "mine":
+            draw_rect(Rect2(sp + Vector2(-14, -6), Vector2(28, 16)), Color("#5c5146"), true)
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-18, -6), sp + Vector2(0, -22), sp + Vector2(18, -6)
+            ]), Color("#3d342c"))
+            draw_circle(sp + Vector2(6, 2), 4.0, Color("#e2c15a"))
+        elif skind == "mountain":
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-22, 16), sp + Vector2(0, -28), sp + Vector2(24, 16)
+            ]), Color("#8d877c"))
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-6, -8), sp + Vector2(0, -28), sp + Vector2(8, -6)
+            ]), Color("#efe8dc"))
+        elif skind == "dune":
+            draw_colored_polygon(PackedVector2Array([
+                sp + Vector2(-40, 8) * sc, sp + Vector2(0, -10) * sc, sp + Vector2(46, 10) * sc
+            ]), Color("#d2b074"))
+    for site in WorldMapRules.settlements():
+        var cp: Vector2 = site["pos"]
+        var cc := Color(str(site.get("color", "#886644")))
+        if str(site.get("kind", "")) == "khanate":
+            draw_rect(Rect2(cp + Vector2(-22, -14), Vector2(44, 28)), cc, true)
+            draw_colored_polygon(PackedVector2Array([
+                cp + Vector2(-26, -14), cp + Vector2(0, -32), cp + Vector2(26, -14)
+            ]), cc.darkened(0.25))
+            draw_rect(Rect2(cp + Vector2(-6, -2), Vector2(12, 16)), Color("#3a2a1c"), true)
+        else:
+            # Yurt
+            draw_colored_polygon(PackedVector2Array([
+                cp + Vector2(-18, 8), cp + Vector2(0, -16), cp + Vector2(18, 8)
+            ]), cc)
+            draw_line(cp + Vector2(0, -16), cp + Vector2(0, 10), Color("#3a2a1c"), 2.0)
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -4127,6 +4191,8 @@ func _draw() -> void:
         # Fog for unexplored: darken slightly
         if not bool(explored_regions.get(str(reg.get("id", "")), false)) and str(reg.get("id", "")) != "home_steppe":
             draw_rect(rr, Color(0.05, 0.05, 0.08, 0.18), true)
+
+    _draw_world_scenery()
 
     # River banks + ford highlight (navigable).
     draw_line(Vector2(1750, 0), Vector2(1750, WORLD_SIZE.y), Color("#527f91"), 10.0)
