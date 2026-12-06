@@ -150,13 +150,13 @@ func _run_tests() -> void:
         return
     var enemy_rally: Vector2 = battle.call("_retreat_position", true)
     var player_rally: Vector2 = battle.call("_retreat_position", false)
-    if enemy_rally.distance_to(Vector2(1770, 760)) > 1.0 or player_rally.distance_to(Vector2(410, 760)) > 1.0:
+    if enemy_rally.distance_to(Vector2(3500, 1000)) > 1.0 or player_rally.distance_to(Vector2(600, 3000)) > 1.0:
         _fail("Tactical withdrawal rally points were assigned to the wrong side.")
         return
 
     var recovering_unit := {
         "hp": 30.0, "max_hp": 100.0, "retreated": true,
-        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(1770, 760)
+        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(3500, 1000)
     }
     var rejoined_early: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
     if rejoined_early or not is_equal_approx(float(recovering_unit["hp"]), 45.0):
@@ -298,8 +298,8 @@ func _run_tests() -> void:
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
-    var touch_start := viewport_size * 0.5 + (Vector2(620, 760) - camera_position) * zoom
-    var touch_finish := viewport_size * 0.5 + (Vector2(400, 950) - camera_position) * zoom
+    var touch_start := viewport_size * 0.5 + (Vector2(650, 3000) - camera_position) * zoom
+    var touch_finish := viewport_size * 0.5 + (Vector2(400, 3240) - camera_position) * zoom
     var touch_down := InputEventScreenTouch.new()
     touch_down.pressed = true
     touch_down.position = touch_start
@@ -357,6 +357,7 @@ func _run_tests() -> void:
     formation_units[1]["pos"] = Vector2(680, 820)
     battle.set("units", formation_units)
 
+    battle.call("_add_building", "barracks", Vector2(820, 2920), false, true)
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
@@ -370,7 +371,7 @@ func _run_tests() -> void:
         _fail("Hiring did not deduct the correct wood cost.")
         return
 
-    battle.call("_handle_tap", Vector2(620, 760))
+    battle.call("_handle_tap", Vector2(650, 3000))
     var initial_selection: Array = battle.get("selected")
     if initial_selection.size() != 1:
         _fail("Tap selection did not select the starting jigit.")
@@ -423,7 +424,7 @@ func _run_tests() -> void:
 
     var cavalry_flank_a: Vector2 = battle.call("_enemy_formation_target", "jigit", 2)
     var cavalry_flank_b: Vector2 = battle.call("_enemy_formation_target", "batyr", 3)
-    if cavalry_flank_a.y >= 760.0 or cavalry_flank_b.y <= 760.0:
+    if cavalry_flank_a.y >= 3000.0 or cavalry_flank_b.y <= 3000.0:
         _fail("Enemy cavalry did not receive opposing flank approach lanes.")
         return
     var archer_position: Vector2 = battle.call("_enemy_formation_target", "archer", 2)
@@ -471,17 +472,17 @@ func _run_tests() -> void:
         return
     var peasant_index: int = int(selection[0])
     units = battle.get("units")
-    units[peasant_index]["pos"] = Vector2(620, 1080)
+    units[peasant_index]["pos"] = Vector2(900, 3450)
     battle.set("units", units)
     var food_before_gather: int = int(battle.get("resources")["food"])
     battle.call("_action", "gather")
-    battle.call("_issue_order_at", Vector2(620, 1080))
+    battle.call("_issue_order_at", Vector2(900, 3450))
     battle.call("_process", 1.6)
     if int(battle.get("resources")["food"]) != food_before_gather + 10:
         _fail("Peasant did not gather food from the resource node.")
         return
     var nodes: Array = battle.get("resource_nodes")
-    if int(nodes[0]["amount"]) != 890:
+    if int(nodes[0]["amount"]) != 1790:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
