@@ -1403,7 +1403,101 @@ func _run_tests() -> void:
         return
     siege_battle.queue_free()
 
-    print("PASS: battle scene, battering ram recruitment and wall damage, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    var conquest_battle: Node = packed.instantiate()
+    root.add_child(conquest_battle)
+    await process_frame
+    conquest_battle.call("_capture_city_by_conquest")
+    var conquered_city: Dictionary = conquest_battle.get("city_state")
+    if not bool(conquered_city.get("captured", false)) or bool(conquered_city.get("owner_enemy", true)) or not bool(conquered_city.get("plunder_allowed", false)):
+        _fail("Palace assault capture must transfer city ownership and enable one-time plunder.")
+        return
+    var conquest_buildings: Array = conquest_battle.get("buildings")
+    for captured_building in conquest_buildings:
+        if str(captured_building.get("kind", "")) == "wall" and Vector2(captured_building.get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0 and bool(captured_building.get("enemy", true)):
+            _fail("Conquest must transfer ownership of every surviving Bukhara wall section.")
+            return
+    var conquest_gold_before := int(conquest_battle.get("resources")["gold"])
+    conquest_battle.call("_plunder_city")
+    var plundered_city: Dictionary = conquest_battle.get("city_state")
+    if not bool(plundered_city.get("plundered", false)) or bool(plundered_city.get("plunder_allowed", true)) or int(plundered_city.get("loyalty", 100)) != 10:
+        _fail("Plunder must be one-time, disable further plunder, and reduce city loyalty to 10.")
+        return
+    if int(conquest_battle.get("resources")["gold"]) != conquest_gold_before + 300:
+        _fail("Successful plunder must grant exactly 300 gold.")
+        return
+    conquest_battle.call("_plunder_city")
+    if int(conquest_battle.get("resources")["gold"]) != conquest_gold_before + 300:
+        _fail("A captured city must not be plundered more than once.")
+        return
+    var governor_selector: OptionButton = conquest_battle.get("governor_option")
+    governor_selector.select(4)
+    conquest_battle.call("_assign_selected_governor")
+    conquered_city = conquest_battle.get("city_state")
+    if str(conquered_city.get("governor_type", "")) != "just" or not is_equal_approx(float(conquered_city.get("governor_fidelity", 0.0)), 70.0):
+        _fail("Assigning a just governor must update the city governor and fidelity.")
+        return
+    conquered_city["loyalty"] = 20.0
+    conquest_battle.set("city_state", conquered_city)
+    conquest_battle.call("_start_city_rebellion")
+    var rebellion_units: Array = conquest_battle.get("units")
+    var rebel_count := 0
+    for rebel_index in range(rebellion_units.size()):
+        if bool(rebellion_units[rebel_index].get("rebel", false)):
+            rebel_count += 1
+            rebellion_units[rebel_index]["hp"] = 0.0
+    conquest_battle.set("units", rebellion_units)
+    if rebel_count <= 0:
+        _fail("Low loyalty must spawn a rebel wave inside the captured city.")
+        return
+    var city_food_before := float(conquest_battle.get("city_state").get("food", 0.0))
+    conquest_battle.call("_update_city_governance", 15.0)
+    conquered_city = conquest_battle.get("city_state")
+    if bool(conquered_city.get("rebellion_active", true)) or int(conquered_city.get("rebellion_wave", -1)) != 0:
+        _fail("Killing the rebel wave and holding the city must complete suppression after the required time.")
+        return
+    if float(conquered_city.get("food", 0.0)) <= city_food_before:
+        _fail("Captured-city food production must replenish local reserves during governance updates.")
+        return
+    conquest_battle.queue_free()
+
+    var surrender_battle: Node = packed.instantiate()
+    root.add_child(surrender_battle)
+    await process_frame
+    var surrender_buildings: Array = surrender_battle.get("buildings")
+    var palace_found := false
+    for palace_index in range(surrender_buildings.size()):
+        if str(surrender_buildings[palace_index].get("kind", "")) == "palace" and bool(surrender_buildings[palace_index].get("enemy", false)):
+            surrender_buildings[palace_index]["hp"] = 500.0
+            palace_found = true
+            break
+    surrender_battle.set("buildings", surrender_buildings)
+    if not palace_found:
+        _fail("Surrender integration test could not find Bukhara's palace.")
+        return
+    surrender_battle.call("_accept_honourable_surrender")
+    var surrendered_city: Dictionary = surrender_battle.get("city_state")
+    if not bool(surrendered_city.get("captured", false)) or not bool(surrendered_city.get("honourable_surrender", false)) or bool(surrendered_city.get("plunder_allowed", true)):
+        _fail("Honourable surrender must capture Bukhara while prohibiting plunder.")
+        return
+    if not is_equal_approx(float(surrender_battle.get("player_respect")), 10.0):
+        _fail("Honourable surrender must grant 10 player respect.")
+        return
+    var surrendered_units: Array = surrender_battle.get("units")
+    var neutral_escape_count := 0
+    for surrendered_unit in surrendered_units:
+        if bool(surrendered_unit.get("neutral", false)) and float(surrendered_unit.get("hp", 0.0)) > 0.0:
+            neutral_escape_count += 1
+    if neutral_escape_count != 6:
+        _fail("Honourable surrender must allow exactly half of Bukhara's twelve defenders to leave neutrally.")
+        return
+    var surrender_gold_before := int(surrender_battle.get("resources")["gold"])
+    surrender_battle.call("_plunder_city")
+    if int(surrender_battle.get("resources")["gold"]) != surrender_gold_before:
+        _fail("Honourable surrender must never allow plunder.")
+        return
+    surrender_battle.queue_free()
+
+    print("PASS: battle scene, palace conquest, plunder, governor appointment, rebellion suppression, local food production, honourable surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
     quit(0)
 
 
