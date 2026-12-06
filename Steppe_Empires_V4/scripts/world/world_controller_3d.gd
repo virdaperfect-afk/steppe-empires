@@ -265,11 +265,12 @@ func _build_hud() -> void:
 
 
 func _spawn_test_armies() -> void:
+    var roster := ["spear", "archer", "cavalry", "spear", "archer", "cavalry"]
     for i in range(6):
         var friendly_position := Vector3(-24.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
-        _spawn_unit("spear", friendly_position, false)
+        _spawn_unit(roster[i], friendly_position, false)
         var enemy_position := Vector3(18.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
-        _spawn_unit("spear", enemy_position, true)
+        _spawn_unit(roster[i], enemy_position, true)
     _spawn_unit("worker", Vector3(-28.0, 0.0, 15.0), false)
 
 
