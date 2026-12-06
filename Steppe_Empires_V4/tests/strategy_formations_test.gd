@@ -13,7 +13,7 @@ func _run() -> void:
 	_expect(S.choose_ai_stance(5, 5, true, false) == "defensive", "palace")
 	_expect(S.choose_ai_stance(6, 5, false, true) == "raid", "raid low res")
 	_expect(C.formation_slot_offset("column", 0, 5).x == 0.0, "column")
-	_expect(C.formation_slot_offset("crescent", 0, 5).x != 0.0 or true, "crescent")
+	_expect(C.formation_slot_offset("crescent", 0, 5).x < 0.0, "crescent left wing")
 	_expect(C.formation_slot_offset("skirmish", 1, 6).x != 0.0 or C.formation_slot_offset("skirmish", 0, 6).x != 0.0, "skirmish")
 	_expect("loose" in S.FORMATIONS, "list")
 	if failed:
