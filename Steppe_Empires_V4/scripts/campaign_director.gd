@@ -3,7 +3,7 @@ class_name SteppeCampaignDirector
 ## Campaign objective and world-event rules (Role E).
 ## Deterministic campaign rules consumed by campaign_runtime.gd in the live Battle scene.
 
-const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions"]
+const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions", "capture_city", "complete_caravans", "tribe_alliances"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
 
 const TERRAIN_FERTILITY := {
@@ -91,27 +91,27 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 			"objectives": [
 				create_objective("stockpile", 600, "Подготовить припасы"),
 				create_objective("defeat_units", 12, "Разбить защитников"),
-				create_objective("own_buildings", 4, "Развернуть укреплённый лагерь")
+				create_objective("own_buildings", 4, "Развернуть укреплённый лагерь"),
+				create_objective("capture_city", 1, "Захватить Бухару")
 			],
 			"rewards": {"gold": 250, "authority": 10}
 		},
 		"silk_road_caravan": {
 			"title": "Караван Шёлкового пути",
 			"era": "Центральная Азия, XIII век",
-			"description": "Сохраните торговый путь и подготовьте две укреплённые стоянки для каравана.",
+			"description": "Постройте Торговый двор, отправьте караван к мирному племени и верните его с выручкой.",
 			"objectives": [
-				create_objective("survive", 480, "Сопроводить караван"),
-				create_objective("own_buildings", 2, "Подготовить две торговые стоянки")
+				create_objective("complete_caravans", 1, "Вернуть торговый караван домой")
 			],
 			"rewards": {"gold": 180, "food": 150}
 		},
 		"steppe_alliance": {
 			"title": "Союз степных племён",
 			"era": "Центральная Азия, XIII век",
-			"description": "Укрепите власть, наладьте отношения и подготовьте общий военный лагерь.",
+			"description": "Заключите союзы с двумя независимыми племенами и подготовьте общий запас.",
 			"objectives": [
-				create_objective("stockpile", 450, "Собрать общий запас"),
-				create_objective("own_buildings", 3, "Построить поселение")
+				create_objective("tribe_alliances", 2, "Заключить союзы с двумя племенами"),
+				create_objective("stockpile", 450, "Собрать общий запас")
 			],
 			"rewards": {"gold": 120, "authority": 20}
 		}
@@ -233,6 +233,12 @@ static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> D
 			progress = mini(target, int(snapshot.get("enemy_units_defeated", 0)))
 		"hold_positions":
 			progress = mini(target, int(snapshot.get("held_objectives", 0)))
+		"capture_city":
+			progress = target if bool(snapshot.get("city_captured", false)) else 0
+		"complete_caravans":
+			progress = mini(target, int(snapshot.get("completed_caravans", 0)))
+		"tribe_alliances":
+			progress = mini(target, int(snapshot.get("tribe_alliances", 0)))
 	updated["progress"] = maxi(0, progress)
 	updated["completed"] = int(updated["progress"]) >= target
 	return updated

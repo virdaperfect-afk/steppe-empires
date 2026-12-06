@@ -2,6 +2,7 @@ extends Node
 ## Live campaign bridge for the Battle scene. Tracks objectives, rewards and unlocks.
 
 const Director = preload("res://scripts/campaign_director.gd")
+static var campaign_requested := false
 const SAVE_PATH := "user://steppe_campaign_progress.cfg"
 const SCENARIOS := ["bukhara_siege", "silk_road_caravan", "steppe_alliance"]
 var battle: Node
@@ -9,6 +10,7 @@ var state: Dictionary = {}
 var progression: Dictionary = {}
 var seen_enemies: Dictionary = {}
 var defeated_enemies: Dictionary = {}
+var completed_caravans: Dictionary = {}
 var timer := 0.0
 var finished := false
 var title_label: Label
@@ -16,6 +18,10 @@ var objectives_label: Label
 var action_button: Button
 
 func _ready() -> void:
+	if not campaign_requested:
+		queue_free()
+		return
+	campaign_requested = false
 	battle = get_parent()
 	progression = _load_progression()
 	var scenario := _next_scenario()
@@ -48,9 +54,13 @@ func _snapshot() -> Dictionary:
 	var current: Dictionary = {}
 	var units: Array = battle.get("units")
 	for unit in units:
-		if not unit is Dictionary or not bool(unit.get("enemy", false)):
+		if not unit is Dictionary:
 			continue
 		var unit_id := int(unit.get("id", -1))
+		if str(unit.get("kind", "")) == "caravan" and bool(unit.get("caravan_completed", false)) and unit_id >= 0:
+			completed_caravans[unit_id] = true
+		if not bool(unit.get("enemy", false)):
+			continue
 		if unit_id < 0:
 			continue
 		current[unit_id] = true
@@ -64,10 +74,18 @@ func _snapshot() -> Dictionary:
 	for building in battle.get("buildings"):
 		if building is Dictionary and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 1.0)) > 0.0:
 			friendly_buildings += 1
+	var allied_tribes := 0
+	for tribe in battle.get("tribes"):
+		if tribe is Dictionary and bool(tribe.get("alliance", false)) and not bool(tribe.get("destroyed", false)):
+			allied_tribes += 1
+	var city_state: Dictionary = battle.get("city_state")
 	return {
 		"resources": (battle.get("resources") as Dictionary).duplicate(true),
 		"friendly_completed_buildings": friendly_buildings,
 		"enemy_units_defeated": defeated_enemies.size(),
+		"completed_caravans": completed_caravans.size(),
+		"tribe_alliances": allied_tribes,
+		"city_captured": bool(city_state.get("captured", false)),
 		"elapsed_seconds": floori(float(battle.get("game_time")))
 	}
 
@@ -141,8 +159,10 @@ func _build_hud(title_text: String, details: String) -> void:
 
 func _on_campaign_action() -> void:
 	if finished and not _next_scenario().is_empty():
+		campaign_requested = true
 		get_tree().change_scene_to_file("res://scenes/Battle.tscn")
 	else:
+		campaign_requested = false
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 func _load_progression() -> Dictionary:
