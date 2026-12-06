@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**"]
+    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**", "phase3/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
       - "Steppe_Empires_V4/**"
@@ -13,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: godot-cloud-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
@@ -22,14 +26,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Cache Godot 4.3 stable
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot
+          key: godot-4.3-stable-linux-x86_64
+
       - name: Install Godot 4.3 stable
         shell: bash
         run: |
           set -euo pipefail
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
-          mkdir -p logs
+          mkdir -p /tmp/godot logs
+          if [ ! -x /tmp/godot/Godot_v4.3-stable_linux.x86_64 ]; then
+            wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
+            unzip -q /tmp/godot.zip -d /tmp/godot
+            chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
+          fi
           echo "/tmp/godot" >> "$GITHUB_PATH"
           /tmp/godot/Godot_v4.3-stable_linux.x86_64 --version | tee logs/godot-version.txt
 
@@ -135,6 +147,230 @@ jobs:
             exit 1
           fi
 
+      - name: Run Phase 3 world systems tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world_systems_test.gd 2>&1 | tee logs/world-systems-test.log
+          if grep -E "WORLD SYSTEM TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world-systems-test.log; then
+            echo "Phase 3 world systems tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "WORLD SYSTEMS TESTS PASSED" logs/world-systems-test.log; then
+            echo "Phase 3 world systems tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 diplomacy tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/diplomacy_test.gd 2>&1 | tee logs/diplomacy-test.log
+          if grep -E "DIPLOMACY TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/diplomacy-test.log; then
+            echo "Diplomacy tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "DIPLOMACY TESTS PASSED" logs/diplomacy-test.log; then
+            echo "Diplomacy tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 tribal raider AI integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/tribal_ai_test.gd 2>&1 | tee logs/tribal-ai-test.log
+          if grep -E "TRIBAL AI TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "TRIBAL AI TESTS PASSED" logs/tribal-ai-test.log; then
+            echo "Tribal AI integration tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run Phase 3 caravan trade integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/caravan_test.gd 2>&1 | tee logs/caravan-test.log
+          if grep -E "CARAVAN TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/caravan-test.log; then
+            echo "Caravan integration tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "CARAVAN TRADE TESTS PASSED" logs/caravan-test.log; then
+            echo "Caravan integration tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run prisoner system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/prisoners_test.gd 2>&1 | tee logs/prisoners-test.log
+          if grep -E "PRISONERS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/prisoners-test.log; then
+            echo "Prisoner system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "PRISONERS TESTS PASSED" logs/prisoners-test.log; then
+            echo "Prisoner system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run ambush system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/ambush_test.gd 2>&1 | tee logs/ambush-test.log
+          if grep -E "AMBUSH TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/ambush-test.log; then
+            echo "Ambush system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "AMBUSH TESTS PASSED" logs/ambush-test.log; then
+            echo "Ambush system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run fame system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fame_test.gd 2>&1 | tee logs/fame-test.log
+          if grep -E "FAME TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fame-test.log; then
+            echo "Fame system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FAME TESTS PASSED" logs/fame-test.log; then
+            echo "Fame system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run spies, night and disease tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/spies_night_disease_test.gd 2>&1 | tee logs/spies-night-disease-test.log
+          if grep -E "SND TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/spies-night-disease-test.log; then
+            echo "Spies/night/disease tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "SPIES_NIGHT_DISEASE TESTS PASSED" logs/spies-night-disease-test.log; then
+            echo "Spies/night/disease tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run coalition system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/coalitions_test.gd 2>&1 | tee logs/coalitions-test.log
+          if grep -E "COALITIONS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/coalitions-test.log; then
+            echo "Coalition system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "COALITIONS TESTS PASSED" logs/coalitions-test.log; then
+            echo "Coalition system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run fertility and slave economy tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fertility_slaves_test.gd 2>&1 | tee logs/fertility-slaves-test.log
+          if grep -E "FS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fertility-slaves-test.log; then
+            echo "Fertility/slave tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FERTILITY_SLAVES TESTS PASSED" logs/fertility-slaves-test.log; then
+            echo "Fertility/slave tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run experience and internal events tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/events_experience_test.gd 2>&1 | tee logs/events-experience-test.log
+          if grep -E "EE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/events-experience-test.log; then
+            echo "Experience/internal events tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "EVENTS_EXPERIENCE TESTS PASSED" logs/events-experience-test.log; then
+            echo "Experience/internal events tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run fatigue system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fatigue_test.gd 2>&1 | tee logs/fatigue-test.log
+          if grep -E "FATIGUE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fatigue-test.log; then
+            echo "Fatigue system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FATIGUE TESTS PASSED" logs/fatigue-test.log; then
+            echo "Fatigue system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run fog of war and horse economy tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fog_horses_test.gd 2>&1 | tee logs/fog-horses-test.log
+          if grep -E "FH TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fog-horses-test.log; then
+            echo "Fog/horse tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FOG_HORSES TESTS PASSED" logs/fog-horses-test.log; then
+            echo "Fog/horse tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run unit animation state tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/unit_anim_state_test.gd 2>&1 | tee logs/unit-anim-state-test.log
+          if grep -E "UAS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/unit-anim-state-test.log; then
+            echo "Unit animation state tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "UNIT_ANIM_STATE TESTS PASSED" logs/unit-anim-state-test.log; then
+            echo "Unit animation state tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run procedural unit draw animation tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/unit_draw_animation_test.gd 2>&1 | tee logs/unit-draw-animation-test.log
+          if grep -E "UDA FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/unit-draw-animation-test.log; then
+            echo "Procedural unit draw animation tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "UNIT_DRAW_ANIM TESTS PASSED" logs/unit-draw-animation-test.log; then
+            echo "Procedural unit draw animation tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run strategic formations tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/strategy_formations_test.gd 2>&1 | tee logs/strategy-formations-test.log
+          if grep -E "SF FAIL|SCRIPT ERROR|Parse Error|ERROR:" logs/strategy-formations-test.log; then
+            echo "Strategy/formation tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "STRATEGY_FORMATIONS TESTS PASSED" logs/strategy-formations-test.log; then
+            echo "Strategy/formation tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
@@ -148,6 +384,41 @@ jobs:
             echo "300-unit performance benchmark did not reach its success assertion."
             exit 1
           fi
+
+      - name: Run world map tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world_map_test.gd 2>&1 | tee logs/world-map-test.log
+          if grep -E "WORLD_MAP TESTS FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world-map-test.log; then
+            echo "World map tests reported errors."
+            exit 1
+          fi
+          grep -q "WORLD_MAP TESTS PASSED" logs/world-map-test.log
+
+      - name: Run 3D settlement buildings integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/world3d_buildings_test.gd 2>&1 | tee logs/world3d-buildings-test.log
+          if grep -E "3D BUILDINGS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/world3d-buildings-test.log; then
+            echo "3D settlement buildings test reported errors."
+            exit 1
+          fi
+          grep -q "PASS: 3D meshes" logs/world3d-buildings-test.log
+
+      - name: Run campaign director and building asset regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/campaign_director_test.gd 2>&1 | tee logs/campaign-director-test.log
+          grep -q "CAMPAIGN DIRECTOR TESTS PASSED" logs/campaign-director-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/building_assets_test.gd 2>&1 | tee logs/building-assets-test.log
+          grep -q "BUILDING ASSET TESTS PASSED" logs/building-assets-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/campaign_runtime_test.gd 2>&1 | tee logs/campaign-runtime-test.log
+          grep -q "CAMPAIGN RUNTIME TESTS PASSED" logs/campaign-runtime-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/save_load_test.gd 2>&1 | tee logs/save-load-test.log
+          grep -q "SAVE/LOAD TESTS PASSED" logs/save-load-test.log
 
       - name: Run 3D RTS world smoke test
         shell: bash

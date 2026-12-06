@@ -14,6 +14,11 @@ func _run_tests() -> void:
     root.add_child(battle)
     await process_frame
 
+    var enemy_fame_multiplier := float(battle.call("_opening_fame_damage_multiplier", {"enemy": true}, 0.0))
+    if not is_equal_approx(enemy_fame_multiplier, 1.0):
+        _fail("Enemy units must not receive the player's Fame opening damage bonus.")
+        return
+
     if battle.get("units").size() != 22:
         _fail("Expected 22 starting units: 7 player units, 12 Bukhara defenders, and 3 Bukhara workers.")
         return
@@ -237,12 +242,14 @@ func _run_tests() -> void:
     archer_units[archer_index]["pos"] = Vector2(1400, 1000)
     archer_units[archer_index]["order"] = "attack_move"
     battle.set("units", archer_units)
-    var close_range_before: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    var archer_position_before := Vector2(archer_units[archer_index]["pos"])
+    var threat_position_before := Vector2(archer_units[7]["pos"])
+    var retreat_direction := (archer_position_before - threat_position_before).normalized()
     battle.call("_process", 0.1)
     archer_units = battle.get("units")
-    var close_range_after: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
-    if close_range_after <= close_range_before:
-        _fail("Archer did not retreat when an enemy entered close range.")
+    var archer_displacement := Vector2(archer_units[archer_index]["pos"]) - archer_position_before
+    if archer_displacement.dot(retreat_direction) <= 0.0:
+        _fail("Archer did not move away from a nearby enemy threat.")
         return
     archer_units[archer_index]["hp"] = 0.0
     battle.set("units", archer_units)
@@ -489,8 +496,8 @@ func _run_tests() -> void:
     if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
         _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
         return
-    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
-        _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.2075):
+        _fail("Kyrgyz cavalry did not receive its fifteen-percent steppe bonus on top of the home-steppe terrain modifier.")
         return
     if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(3500, 1000), false)), 1.0):
         _fail("Kyrgyz cavalry incorrectly received steppe speed bonus in the desert.")
@@ -757,7 +764,7 @@ func _run_tests() -> void:
     var enemy_spear_slots := 0
     var enemy_archer_slots := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if enemy_spear_slots < 8:
             recruitment_fixture[i]["kind"] = "spear"
@@ -774,7 +781,7 @@ func _run_tests() -> void:
     recruitment_fixture = units_before_recruitment.duplicate(true)
     var current_enemy_spears := 0
     for i in range(recruitment_fixture.size()):
-        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+        if not bool(recruitment_fixture[i]["enemy"]) or bool(recruitment_fixture[i].get("tribe_raider", false)) or str(recruitment_fixture[i]["kind"]) == "peasant":
             continue
         if current_enemy_spears < 4:
             recruitment_fixture[i]["kind"] = "spear"
@@ -810,7 +817,7 @@ func _run_tests() -> void:
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     var enemy_count_before_ai := 0
     for unit in units_before_recruitment:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count_before_ai += 1
     var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
     if enemy_count_before_ai >= 12:
@@ -824,7 +831,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai:
         _fail("Enemy AI spawned a combat unit before its training timer finished.")
@@ -839,7 +846,7 @@ func _run_tests() -> void:
     units = battle.get("units")
     enemy_count = 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+        if bool(unit["enemy"]) and not bool(unit.get("tribe_raider", false)) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai + 1:
         _fail("Enemy AI did not finish one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
@@ -862,7 +869,7 @@ func _run_tests() -> void:
     var stable_fixture_units: Array = saved_ai_units.duplicate(true)
     var fixture_enemy_combat := 0
     for fixture_unit in stable_fixture_units:
-        if bool(fixture_unit["enemy"]) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
+        if bool(fixture_unit["enemy"]) and not bool(fixture_unit.get("tribe_raider", false)) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
             fixture_enemy_combat += 1
     while fixture_enemy_combat < 12:
         battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
@@ -972,6 +979,8 @@ func _run_tests() -> void:
     units = battle.get("units")
     units[peasant_index]["pos"] = Vector2(900, 3450)
     battle.set("units", units)
+    # Isolate the legacy 10-food gathering assertion from the new regional fertility multiplier.
+    battle.set("region_fertility", 100.0)
     var food_before_gather: int = int(battle.get("resources")["food"])
     battle.call("_action", "gather")
     battle.call("_issue_order_at", Vector2(900, 3450))
@@ -1474,13 +1483,14 @@ func _run_tests() -> void:
     if not palace_found:
         _fail("Surrender integration test could not find Bukhara's palace.")
         return
+    var respect_before_honourable_surrender := float(surrender_battle.get("player_respect"))
     surrender_battle.call("_accept_honourable_surrender")
     var surrendered_city: Dictionary = surrender_battle.get("city_state")
     if not bool(surrendered_city.get("captured", false)) or not bool(surrendered_city.get("honourable_surrender", false)) or bool(surrendered_city.get("plunder_allowed", true)):
         _fail("Honourable surrender must capture Bukhara while prohibiting plunder.")
         return
-    if not is_equal_approx(float(surrender_battle.get("player_respect")), 10.0):
-        _fail("Honourable surrender must grant 10 player respect.")
+    if not is_equal_approx(float(surrender_battle.get("player_respect")) - respect_before_honourable_surrender, 10.0):
+        _fail("Honourable surrender must grant exactly 10 additional player respect.")
         return
     var surrendered_units: Array = surrender_battle.get("units")
     var neutral_escape_count := 0
@@ -1554,6 +1564,37 @@ func _run_tests() -> void:
         _fail("Destroying the palace and clearing the defenders must trigger actual conquest through the battle end-state check.")
         return
     assault_battle.queue_free()
+
+    var truce_battle: Node = packed.instantiate()
+    root.add_child(truce_battle)
+    await process_frame
+    var truce_units: Array = truce_battle.get("units")
+    for truce_index in range(truce_units.size()):
+        truce_units[truce_index]["order"] = "hold"
+        truce_units[truce_index]["target"] = truce_units[truce_index]["pos"]
+    var truce_player: Dictionary = truce_units[0]
+    truce_player["hp"] = 100.0
+    truce_player["pos"] = Vector2(1300.0, 3000.0)
+    truce_player["cooldown"] = 0.0
+    truce_player["order"] = "idle"
+    truce_player["target_scan_ready"] = false
+    truce_units[0] = truce_player
+    var truce_enemy: Dictionary = truce_units[7]
+    truce_enemy["hp"] = 100.0
+    truce_enemy["pos"] = Vector2(1320.0, 3000.0)
+    truce_enemy["cooldown"] = 0.0
+    truce_enemy["order"] = "idle"
+    truce_enemy["target_scan_ready"] = false
+    truce_units[7] = truce_enemy
+    truce_battle.set("units", truce_units)
+    truce_battle.set("campaign_truce_until", 90.0)
+    truce_battle.call("_process", 0.2)
+    truce_units = truce_battle.get("units")
+    if float(truce_units[0]["hp"]) < 100.0 or float(truce_units[7]["hp"]) < 100.0:
+        _fail("The council's 90-second truce must prevent all unit damage.")
+        return
+    truce_battle.set("campaign_truce_until", 0.0)
+    truce_battle.queue_free()
 
     print("PASS: battle scene, palace assault capture, plunder, governor appointment, rebellion suppression, local food production, honourable and unconditional surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
     quit(0)

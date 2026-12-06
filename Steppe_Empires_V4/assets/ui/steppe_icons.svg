@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="128" viewBox="0 0 384 128">
+  <title>Steppe Empires interface icon atlas</title>
+  <desc>Twelve monochrome gold line icons for resources, construction, military, diplomacy and world systems. Each icon occupies a 64 by 64 cell.</desc>
+  <defs>
+    <style>
+      .g{fill:none;stroke:#d9b66f;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+      .f{fill:#287d78;stroke:#d9b66f;stroke-width:2.6;stroke-linejoin:round}
+      .s{fill:#e8d2a0}
+    </style>
+  </defs>
+  <!-- Row 1: food, wood, stone, gold, population, authority -->
+  <g transform="translate(0 0)"><path class="g" d="M32 49V20m0 9c-12 0-17-8-17-16 12 0 17 6 17 16Zm0 8c12 0 17-8 17-16-12 0-17 6-17 16Z"/><path class="g" d="M18 50h28"/></g>
+  <g transform="translate(64 0)"><path class="g" d="m15 46 34-28m-27 35 34-28M18 20l28 28M13 26l28 28"/></g>
+  <g transform="translate(128 0)"><path class="f" d="m12 39 12-19 13 7 14 17-13 12H20Z"/><path class="g" d="m24 20 4 17 23 7M12 39l16-2"/></g>
+  <g transform="translate(192 0)"><path class="g" d="M32 12c-8 12-16 19-16 28a16 16 0 0 0 32 0c0-9-8-16-16-28Z"/><path class="g" d="M25 42c1 5 4 7 8 8"/></g>
+  <g transform="translate(256 0)"><circle class="g" cx="24" cy="23" r="8"/><circle class="g" cx="43" cy="27" r="6"/><path class="g" d="M9 51c1-10 7-15 15-15s14 5 15 15m-1-12c8-2 15 2 17 10"/></g>
+  <g transform="translate(320 0)"><path class="f" d="M32 10 51 18v15c0 12-8 19-19 24-11-5-19-12-19-24V18Z"/><path class="g" d="m23 32 6 6 13-14"/></g>
+  <!-- Row 2: house, barracks, horse, sword, treaty, seasons -->
+  <g transform="translate(0 64)"><path class="f" d="m10 31 22-18 22 18v22H10Z"/><path class="g" d="M25 53V38h14v15M7 31l25-21 25 21"/></g>
+  <g transform="translate(64 64)"><path class="g" d="M12 50V25l20-12 20 12v25ZM12 25h40M24 50V35h16v15"/><path class="s" d="M29 19h6v6h-6z"/></g>
+  <g transform="translate(128 64)"><path class="g" d="M9 43h8l8-10 12 1 7 9h8l-3-12-9-7-11 1-8-8-9 5 3 10Z"/><path class="g" d="m39 24 6-8 7 2 2 7M19 43v8m26-8v8"/></g>
+  <g transform="translate(192 64)"><path class="g" d="m17 48 30-34m-25 3 22 22m-29 13 9-9"/><path class="f" d="m12 52 8-8 6 6-8 8Z"/></g>
+  <g transform="translate(256 64)"><path class="g" d="M11 20h42v29H11zM18 29h28M18 37h18"/><path class="g" d="m24 20 8-8 8 8"/></g>
+  <g transform="translate(320 64)"><circle class="g" cx="32" cy="32" r="20"/><path class="g" d="M32 12v40M12 32h40M18 18l28 28M46 18 18 46"/></g>
+</svg>

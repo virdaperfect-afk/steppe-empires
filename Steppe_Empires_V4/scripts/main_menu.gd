@@ -1,5 +1,7 @@
 extends Control
 
+const CampaignRuntime = preload("res://scripts/campaign_runtime.gd")
+
 const GOLD := Color("#d8b46c")
 const IVORY := Color("#f0e2c2")
 const MUTED := Color("#b8b39f")
@@ -69,8 +71,8 @@ func _build_menu() -> void:
     frame.anchor_bottom = 0.5
     frame.offset_left = -230
     frame.offset_right = 230
-    frame.offset_top = -335
-    frame.offset_bottom = 335
+    frame.offset_top = -405
+    frame.offset_bottom = 405
     frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_panel(frame, PANEL, Color("#9b7945"), 22)
     add_child(frame)
@@ -81,7 +83,9 @@ func _build_menu() -> void:
     frame.add_child(content)
 
     var emblem := TextureRect.new()
-    emblem.texture = load("res://assets/steppe_empires_icon.svg")
+    var _icon = load("res://assets/steppe_empires_icon.svg")
+    if _icon != null:
+        emblem.texture = _icon
     emblem.custom_minimum_size = Vector2(100, 100)
     emblem.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
     emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -115,14 +119,33 @@ func _build_menu() -> void:
     content.add_child(divider)
 
     var campaign := _make_button("⚔  НАЧАТЬ КАМПАНИЮ", true)
-    campaign.pressed.connect(func() -> void:
+    campaign.pressed.connect(_open_campaign)
+    content.add_child(campaign)
+
+    var world_3d := _make_button("3D ПОЛЕ БОЯ", false)
+    world_3d.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
+        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    )
+    content.add_child(world_3d)
+
+    var building_showcase := _make_button("АРХИТЕКТУРА · 3D МОДЕЛИ", false)
+    building_showcase.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
+        get_tree().change_scene_to_file("res://scenes/BuildingShowcase3D.tscn")
+    )
+    content.add_child(building_showcase)
+
+    var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
+    free_play.pressed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = false
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
     )
-    content.add_child(campaign)
+    content.add_child(free_play)
 
     var help_dialog := AcceptDialog.new()
     help_dialog.title = "Как управлять"
-    help_dialog.dialog_text = "ПК: ЛКМ — выбрать отряд или протянуть рамку; Shift — добавить к выбору; ПКМ — приказ, двойной ПКМ — атака-марш; WASD — камера; колесо — масштаб.\n\nAndroid: кнопка «Армия» выбирает боевые отряды; касание — выбрать или отдать приказ; перетаскивание одним пальцем по свободному месту — двигать камеру; щипок двумя пальцами — масштабировать.\n\nСтройка: выбери крестьянина, нажми кнопку здания и укажи свободное место рядом с аилом. Для найма войск нужны казарма или конюшня.\n\nВыбери отряды и нажми «Атака-марш», затем укажи цель. Крестьяне добывают ресурсы через кнопку «Собирать»." 
+    help_dialog.dialog_text = "ПК: ЛКМ — выбор/рамка; ПКМ — умный приказ; A — атака-марш; G — сбор; H — рабочие; Esc — сброс режима/выбора; WASD — камера.\n\nAndroid: кнопка «Армия» выбирает боевые отряды; касание — выбрать или отдать приказ; перетаскивание одним пальцем по свободному месту — двигать камеру; щипок двумя пальцами — масштабировать.\n\nСтройка: выбери крестьянина, нажми кнопку здания и укажи свободное место рядом с аилом. Для найма войск нужны казарма или конюшня.\n\nВыбери отряды и нажми «Атака-марш», затем укажи цель. Крестьяне добывают ресурсы через кнопку «Собирать»." 
     add_child(help_dialog)
 
     var help_button := _make_button("КАК УПРАВЛЯТЬ", false)
@@ -146,8 +169,33 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ФАЗА 1 · ВЕРСИЯ 0.6  ✦"
+    footer.text = "✦  КАМПАНИЯ · ОТКРЫТЫЙ МИР · 3D  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)
     content.add_child(footer)
+
+
+func _open_campaign() -> void:
+    var path := "res://data/campaign.json"
+    if not FileAccess.file_exists(path):
+        push_warning("campaign.json missing")
+        return
+    var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    if not data is Dictionary:
+        return
+    var missions: Array = data.get("missions", [])
+    var lines: PackedStringArray = PackedStringArray(["Кампания «Степные Империи»:"])
+    for m in missions:
+        lines.append("%s — %s" % [str(m.get("title", "")), str(m.get("summary", ""))])
+    lines.append("")
+    lines.append("В каждом сценарии действуют цели кампании, сезонные события и награды. Победа открывает следующий исторический этап.")
+    var dialog := AcceptDialog.new()
+    dialog.title = "Кампания"
+    dialog.dialog_text = "\n".join(lines)
+    add_child(dialog)
+    dialog.confirmed.connect(func() -> void:
+        CampaignRuntime.campaign_requested = true
+        get_tree().change_scene_to_file("res://scenes/Battle.tscn")
+    )
+    dialog.popup_centered(Vector2i(760, 560))
