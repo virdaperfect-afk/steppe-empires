@@ -275,6 +275,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run experience and internal events tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/events_experience_test.gd 2>&1 | tee logs/events-experience-test.log
+          if grep -E "EE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/events-experience-test.log; then
+            echo "Experience/internal events tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "EVENTS_EXPERIENCE TESTS PASSED" logs/events-experience-test.log; then
+            echo "Experience/internal events tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
