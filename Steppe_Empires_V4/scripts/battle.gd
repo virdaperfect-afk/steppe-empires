@@ -76,6 +76,7 @@ var event_log_label: Label
 var event_log: Array[String] = []
 var city_label: Label
 var surrender_button: Button
+var unconditional_surrender_button: Button
 var governor_option: OptionButton
 var governor_button: Button
 var plunder_button: Button
@@ -265,11 +266,17 @@ func _make_hud() -> void:
     city_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(city_label)
     surrender_button = Button.new()
-    surrender_button.text = "Предложить почётную сдачу"
+    surrender_button.text = "Принять почётную сдачу"
     surrender_button.position = Vector2(10, 360)
     surrender_button.custom_minimum_size = Vector2(250, 48)
     surrender_button.pressed.connect(_accept_honourable_surrender)
     hud.add_child(surrender_button)
+    unconditional_surrender_button = Button.new()
+    unconditional_surrender_button.text = "Принять безоговорочную сдачу"
+    unconditional_surrender_button.position = Vector2(10, 414)
+    unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
+    unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
+    hud.add_child(unconditional_surrender_button)
     governor_option = OptionButton.new()
     governor_option.position = Vector2(270, 360)
     governor_option.custom_minimum_size = Vector2(170, 48)
@@ -287,7 +294,7 @@ func _make_hud() -> void:
     hud.add_child(governor_button)
     plunder_button = Button.new()
     plunder_button.text = "Разграбить город"
-    plunder_button.position = Vector2(10, 414)
+    plunder_button.position = Vector2(10, 468)
     plunder_button.custom_minimum_size = Vector2(250, 48)
     plunder_button.pressed.connect(_plunder_city)
     hud.add_child(plunder_button)
@@ -363,6 +370,8 @@ func _refresh_hud() -> void:
         city_label.text = "БУХАРА · %s · Лояльность %d · %s · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), wall_text, str(city_state.get("governor_type", "нет"))]
     if is_instance_valid(surrender_button):
         surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
+    if is_instance_valid(unconditional_surrender_button):
+        unconditional_surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
     if is_instance_valid(governor_option):
         governor_option.disabled = not bool(city_state.get("captured", false))
     if is_instance_valid(governor_button):
@@ -1307,6 +1316,32 @@ func _accept_honourable_surrender() -> void:
     city_state["held_timer"] = 0.0
     player_respect += float(terms.get("respect_delta", 10))
     _set_status("Бухара приняла почётную сдачу. Половина гарнизона уходит под нейтральным флагом; грабёж запрещён.")
+    _refresh_hud()
+
+
+func _accept_unconditional_surrender() -> void:
+    if not _city_surrender_eligible():
+        _set_status("Бухара ещё не готова к капитуляции. Ослабь гарнизон, цитадель или запасы города.")
+        return
+    var snapshot := _city_siege_snapshot()
+    var terms := CityRules.unconditional_surrender_terms(snapshot)
+    for i in range(units.size()):
+        if bool(units[i].get("enemy", false)) and str(units[i].get("kind", "")) != "peasant" and float(units[i].get("hp", 0.0)) > 0.0 and Vector2(units[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 520.0:
+            units[i]["hp"] = 0.0
+    for i in range(buildings.size()):
+        if bool(buildings[i].get("enemy", false)) and Vector2(buildings[i].get("pos", Vector2.ZERO)).distance_to(Vector2(3500.0, 900.0)) <= 620.0:
+            buildings[i]["enemy"] = false
+    city_state["captured"] = true
+    city_state["owner_enemy"] = false
+    city_surrender_available = false
+    city_state["plunder_allowed"] = false
+    city_state["honourable_surrender"] = false
+    city_state["loyalty"] = int(terms.get("loyalty", 20))
+    city_state["governor_type"] = ""
+    city_state["governor_fidelity"] = 0.0
+    city_state["held_timer"] = 0.0
+    player_authority += float(terms.get("authority_delta", 0))
+    _set_status("Бухара капитулировала безоговорочно. Гарнизон сложил оружие; город перешёл под ваш контроль. Лояльность — 20.")
     _refresh_hud()
 
 
