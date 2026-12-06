@@ -16,6 +16,7 @@ The Battle scene uses a world-space 2D camera transform. Camera movement is clam
 - **One finger drag on empty ground** — pan the camera.
 - **Tap a unit** — select it; drag from a friendly unit to box-select as before.
 - **Two-finger pinch** — zoom around the pinch midpoint; moving the midpoint also moves the camera.
+- **On-screen − / + buttons** — zoom out/in; **⌖** returns to the starting view.
 - Camera movement remains clamped to the world bounds.
 
 ## Zoom behavior
