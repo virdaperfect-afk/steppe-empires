@@ -1,4 +1,5 @@
 name: Godot CI
+run-name: Godot CI validation - ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
