@@ -117,10 +117,14 @@ func _build_menu() -> void:
     content.add_child(divider)
 
     var campaign := _make_button("⚔  НАЧАТЬ КАМПАНИЮ", true)
-    campaign.pressed.connect(func() -> void:
+    campaign.pressed.connect(_open_campaign)
+    content.add_child(campaign)
+
+    var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
+    free_play.pressed.connect(func() -> void:
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
     )
-    content.add_child(campaign)
+    content.add_child(free_play)
 
     var help_dialog := AcceptDialog.new()
     help_dialog.title = "Как управлять"
@@ -148,8 +152,32 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ФАЗА 1 · ВЕРСИЯ 0.6  ✦"
+    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.9  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)
     content.add_child(footer)
+
+
+func _open_campaign() -> void:
+    var path := "res://data/campaign.json"
+    if not FileAccess.file_exists(path):
+        push_warning("campaign.json missing")
+        return
+    var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    if not data is Dictionary:
+        return
+    var missions: Array = data.get("missions", [])
+    var lines: PackedStringArray = PackedStringArray(["Кампания «Степные Империи»:"])
+    for m in missions:
+        lines.append("%s — %s" % [str(m.get("title", "")), str(m.get("summary", ""))])
+    lines.append("")
+    lines.append("Сейчас доступна общая карта боя; отдельные условия победы миссий будут подключены следующим этапом.")
+    var dialog := AcceptDialog.new()
+    dialog.title = "Кампания"
+    dialog.dialog_text = "\n".join(lines)
+    add_child(dialog)
+    dialog.confirmed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/Battle.tscn")
+    )
+    dialog.popup_centered(Vector2i(760, 560))
