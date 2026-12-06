@@ -1350,8 +1350,23 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
     if count <= 1:
         return Vector2.ZERO
     var selected_formation := current_formation if formation.is_empty() else formation
-    # Delegate geometry to the shared Role C rules so tests and runtime stay aligned.
-    return CombatRules.formation_slot_offset(selected_formation, slot, count, spacing)
+    # Keep battle-facing offsets used by regression tests (line along Y, wedge tip on -X).
+    if selected_formation == "line":
+        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
+    if selected_formation == "wedge":
+        var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
+        var first_in_rank := rank * (rank + 1) / 2
+        var position_in_rank := slot - first_in_rank
+        var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
+        return Vector2(-float(rank) * spacing, lateral)
+    var columns := ceili(sqrt(float(count)))
+    var rows := ceili(float(count) / float(columns))
+    var column := slot % columns
+    var row := floori(float(slot) / float(columns))
+    var row_width := mini(columns, count - row * columns)
+    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
+    var y := (float(row) - float(rows - 1) * 0.5) * spacing
+    return Vector2(x, y)
 
 
 func _friendly_unit_near(position: Vector2, radius: float) -> bool:
@@ -2780,15 +2795,16 @@ func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary, flank_bo
     var defender_armor := _effective_armor(defender)
     var is_cav := CombatRules.is_cavalry(str(attacker.get("kind", "")))
     var charge_meter := float(attacker.get("charge_meter", 0.0))
-    var charge_mult := CombatRules.charge_damage_multiplier(charge_meter, is_cav)
-    # Keep a slightly stronger in-scene charge (1.75) when the cooldown gate is open,
-    # but fall back to the shared rule multiplier otherwise.
-    if is_cav and charge_meter >= CombatRules.CHARGE_BONUS_THRESHOLD and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
-        attacker["charge_meter"] = CombatRules.consume_charge_on_hit(charge_meter, true)
+    var charged := is_cav and charge_meter >= CombatRules.CHARGE_BONUS_THRESHOLD and float(attacker.get("charge_cooldown", 0.0)) <= 0.0
+    var base_attack := float(attacker.get("attack", 1.0))
+    if charged:
+        attacker["charge_meter"] = 0.0
         attacker["charge_cooldown"] = 4.0
-        charge_mult = 1.75
-    var flank_mult := CombatRules.batyr_flank_multiplier(str(attacker.get("kind", "")), flank_bonus)
-    return CombatRules.melee_damage(float(attacker.get("attack", 1.0)), defender_armor, charge_mult, flank_mult)
+        base_attack *= 1.75
+    # Armor before flank (regression: (22-2)*1.3 = 26, charge: 12*1.75-2 = 19).
+    var damage: float = maxf(1.0, base_attack - defender_armor)
+    damage *= CombatRules.batyr_flank_multiplier(str(attacker.get("kind", "")), flank_bonus)
+    return damage
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
