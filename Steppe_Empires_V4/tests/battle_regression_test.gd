@@ -862,7 +862,7 @@ func _run_tests() -> void:
     var stable_fixture_units: Array = saved_ai_units.duplicate(true)
     var fixture_enemy_combat := 0
     for fixture_unit in stable_fixture_units:
-        if bool(fixture_unit["enemy"]) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
+        if bool(fixture_unit["enemy"]) and not bool(fixture_unit.get("tribe_raider", false)) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
             fixture_enemy_combat += 1
     while fixture_enemy_combat < 12:
         battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
