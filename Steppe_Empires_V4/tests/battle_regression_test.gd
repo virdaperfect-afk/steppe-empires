@@ -1570,7 +1570,8 @@ func _run_tests() -> void:
     await process_frame
     var truce_units: Array = truce_battle.get("units")
     for truce_index in range(truce_units.size()):
-        truce_units[truce_index]["hp"] = 0.0
+        truce_units[truce_index]["order"] = "hold"
+        truce_units[truce_index]["target"] = truce_units[truce_index]["pos"]
     var truce_player: Dictionary = truce_units[0]
     truce_player["hp"] = 100.0
     truce_player["pos"] = Vector2(1300.0, 3000.0)
