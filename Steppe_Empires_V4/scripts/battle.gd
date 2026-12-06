@@ -17,6 +17,8 @@ const FatigueRules = preload("res://scripts/fatigue.gd")
 const CoalitionRules = preload("res://scripts/coalitions.gd")
 const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
+const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
+const UnitVisuals = preload("res://scripts/presentation/unit_visual_registry.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -1058,7 +1060,10 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "night_march": false,
         "kills": 0,
         "xp_level": 0,
-        "fatigue": 0.0
+        "fatigue": 0.0,
+        "anim_state": "idle",
+        "attack_anim_timer": 0.0,
+        "hit_flash": 0.0
     })
     if not enemy:
         population += 1
@@ -1673,6 +1678,12 @@ func _update_coalition_ai(delta: float) -> void:
         _set_status("Против вас сложилась коалиция: %s" % ", ".join(members))
 
 
+
+func _update_unit_anim_states(delta: float) -> void:
+    # Presentation-only: keeps anim_state in sync for ChatGPT sprites/AnimationTree.
+    for i in range(units.size()):
+        units[i] = UnitAnimState.tick_timers(units[i], delta)
+
 func _update_fatigue(delta: float) -> void:
     for i in range(units.size()):
         var unit: Dictionary = units[i]
@@ -1931,6 +1942,7 @@ func _process(delta: float) -> void:
     _update_internal_events(delta)
     _update_coalition_ai(delta)
     _update_fatigue(delta)
+    _update_unit_anim_states(delta)
     _update_pastures(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
