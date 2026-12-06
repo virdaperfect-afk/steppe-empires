@@ -564,14 +564,22 @@ func _run_tests() -> void:
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
-    if int(battle.get("population")) != 8:
-        _fail("Hiring a spear unit did not increase population.")
+    if int(battle.get("population")) != 7:
+        _fail("Queued spear recruitment increased population before training completed.")
+        return
+    var player_queue: Array = battle.get("recruitment_queue")
+    if player_queue.size() != 1 or not is_equal_approx(float(player_queue[0]["remaining"]), 12.0):
+        _fail("Spearman did not enter the twelve-second training queue.")
         return
     if int(battle.get("resources")["food"]) != food_before - 60:
         _fail("Hiring did not deduct the correct food cost.")
         return
     if int(battle.get("resources")["wood"]) != wood_before - 20:
         _fail("Hiring did not deduct the correct wood cost.")
+        return
+    battle.call("_process_recruitment", 12.0)
+    if int(battle.get("population")) != 8 or not (battle.get("recruitment_queue") as Array).is_empty():
+        _fail("Spearman did not join the army after its training time.")
         return
 
     battle.call("_handle_tap", Vector2(650, 3000))
@@ -657,8 +665,23 @@ func _run_tests() -> void:
     for unit in units:
         if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
+    if enemy_count != enemy_count_before_ai:
+        _fail("Enemy AI spawned a combat unit before its training timer finished.")
+        return
+    var enemy_queue: Array = battle.get("enemy_recruitment_queue")
+    if enemy_queue.size() != 1:
+        _fail("Enemy AI did not queue one unit for training.")
+        return
+    var enemy_train_kind := str(enemy_queue[0]["kind"])
+    var enemy_train_time := float(battle.get("defs")[enemy_train_kind]["train_time"])
+    battle.call("_process_enemy_recruitment", enemy_train_time)
+    units = battle.get("units")
+    enemy_count = 0
+    for unit in units:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+            enemy_count += 1
     if enemy_count != enemy_count_before_ai + 1:
-        _fail("Enemy AI did not recruit exactly one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
+        _fail("Enemy AI did not finish one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
         return
     var enemy_resources_after_ai: Dictionary = battle.get("enemy_resources")
     var enemy_spent_resources := (
