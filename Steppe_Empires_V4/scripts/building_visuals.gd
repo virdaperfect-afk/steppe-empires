@@ -260,8 +260,8 @@ static func _draw_wall(canvas: CanvasItem, p: Vector2, building: Dictionary, tea
 
 static func draw_terrain_texture(canvas: CanvasItem, world_size: Vector2) -> void:
 	# Deterministic, lightweight painted texture marks; no external texture dependency.
-	for y in range(48, int(world_size.y), 112):
-		for x in range(42, int(world_size.x), 112):
+	for y in range(48, int(world_size.y), 160):
+		for x in range(42, int(world_size.x), 160):
 			var seed := posmod(x * 17 + y * 31, 101)
 			var point := Vector2(float(x) + float(seed % 37), float(y) + float(seed % 29))
 			var in_river := point.x > 1750.0 and point.x < 2110.0
