@@ -492,6 +492,7 @@ func _refresh_hud() -> void:
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
     _refresh_world_hud()
+    _refresh_diplomacy_hud()
 
 
 func _add_world_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
@@ -541,6 +542,108 @@ func _refresh_world_hud() -> void:
     tribe_quest_button.disabled = str(tribe.get("quest", "")) != "deliver_food" or bool(tribe.get("quest_completed", false)) or int(resources.get("food", 0)) < 200
     court_feast_button.disabled = int(resources.get("food", 0)) < 200 or int(resources.get("gold", 0)) < 100
     religion_bless_button.disabled = int(resources.get("gold", 0)) < 50
+
+
+func _selected_nation_index() -> int:
+    if not is_instance_valid(nation_option) or nations.is_empty():
+        return -1
+    var index := nation_option.get_selected_id()
+    return index if index >= 0 and index < nations.size() else -1
+
+
+func _refresh_diplomacy_hud() -> void:
+    if not is_instance_valid(diplomacy_info_label):
+        return
+    var index := _selected_nation_index()
+    if index < 0:
+        diplomacy_info_label.text = "Дипломатические отношения не загружены."
+        return
+    var nation: Dictionary = nations[index]
+    var status_names := {"war":"война", "peace":"мир", "alliance":"союз", "tributary":"данник", "puppet":"марионетка"}
+    var hostage_text := "Заложник: нет" if hostage_nation_id == "" else "Заложник: " + hostage_nation_id
+    var secret_text := " · тайный союз" if bool(nation.get("secret_alliance", false)) else ""
+    diplomacy_info_label.text = "%s · отношение %d · статус: %s%s · %s" % [
+        str(nation.get("name", "Ханство")), int(nation.get("relation", 0)),
+        str(status_names.get(str(nation.get("status", "peace")), "мир")), secret_text, hostage_text
+    ]
+    nation_war_button.disabled = str(nation.get("status", "")) == "puppet"
+    nation_alliance_button.disabled = int(nation.get("relation", -100)) < 40 or str(nation.get("status", "")) != "peace"
+    nation_tribute_button.disabled = int(nation.get("relation", -100)) < 60 or str(nation.get("status", "")) not in ["peace", "alliance"]
+    nation_secret_button.disabled = int(nation.get("relation", -100)) < 40 or str(nation.get("status", "")) != "peace" or bool(nation.get("secret_alliance", false))
+    nation_hostage_button.disabled = hostage_nation_id != "" and hostage_nation_id != str(nation.get("id", ""))
+
+
+func _on_nation_selected(_index: int) -> void:
+    _refresh_diplomacy_hud()
+
+
+func _on_nation_war_or_peace() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var nation: Dictionary = nations[index]
+    if str(nation.get("status", "")) == "war":
+        nations[index] = DiplomacyRules.make_peace(nation)
+        _set_status("Мир заключён с ханством %s." % str(nation.get("name", "")))
+    else:
+        var result: Dictionary = DiplomacyRules.declare_war(nation, player_respect, hostage_nation_id != "")
+        nations[index] = result["nation"]
+        player_respect = float(result["respect"])
+        _set_status("Объявлена война ханству %s. Отношение −30." % str(nation.get("name", "")))
+    _refresh_world_hud()
+
+
+func _on_nation_alliance() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.form_alliance(nations[index])
+    if str(updated.get("status", "")) != "alliance":
+        _set_status("Для союза требуется отношение не ниже 40 и мир.")
+        return
+    nations[index] = updated
+    _set_status("Заключён открытый союз с ханством %s." % str(updated.get("name", "")))
+    _refresh_world_hud()
+
+
+func _on_nation_tribute() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.demand_tribute(nations[index])
+    if str(updated.get("status", "")) != "tributary":
+        _set_status("Дань можно потребовать при отношении 60 и выше в мирное время.")
+        return
+    nations[index] = updated
+    _set_status("Ханство %s согласилось платить дань." % str(updated.get("name", "")))
+    _refresh_world_hud()
+
+
+func _on_nation_secret_alliance() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var updated: Dictionary = DiplomacyRules.make_secret_alliance(nations[index])
+    if not bool(updated.get("secret_alliance", false)):
+        _set_status("Тайный союз требует отношения 40 и мирного статуса.")
+        return
+    nations[index] = updated
+    _set_status("Заключён тайный союз с ханством %s. Он не отображается другим державам." % str(updated.get("name", "")))
+    _refresh_world_hud()
+
+
+func _on_nation_hostage() -> void:
+    var index := _selected_nation_index()
+    if index < 0:
+        return
+    var nation_id := str(nations[index].get("id", ""))
+    var result: Dictionary = DiplomacyRules.hostage_action(hostage_nation_id, nation_id)
+    if not bool(result["accepted"]):
+        _set_status("В дипломатии можно удерживать только одного заложника.")
+        return
+    hostage_nation_id = str(result["hostage_id"])
+    _set_status("Заложник отпущен." if hostage_nation_id == "" else "В ханстве %s принят заложник." % str(nations[index].get("name", "")))
+    _refresh_world_hud()
 
 
 func _on_tribe_selected(_index: int) -> void:
