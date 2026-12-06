@@ -14,12 +14,26 @@ func _run_tests() -> void:
     root.add_child(battle)
     await process_frame
 
-    if battle.get("units").size() != 17:
-        _fail("Expected 17 starting units.")
+    if battle.get("units").size() != 19:
+        _fail("Expected 19 starting units: 7 player units and 12 Bukhara defenders.")
         return
     if int(battle.get("population")) != 7:
         _fail("Starting player population should be 7.")
         return
+    var starting_units: Array = battle.get("units")
+    var starting_enemy_spears := 0
+    var starting_enemy_archers := 0
+    for starting_unit in starting_units:
+        if not bool(starting_unit["enemy"]):
+            continue
+        if str(starting_unit["kind"]) == "spear":
+            starting_enemy_spears += 1
+        elif str(starting_unit["kind"]) == "archer":
+            starting_enemy_archers += 1
+    if starting_enemy_spears != 8 or starting_enemy_archers != 4:
+        _fail("Bukhara must start with 8 spearmen and 4 archers.")
+        return
+
 
     battle.call("_select_rectangle", Vector2(400, 2900), Vector2(800, 3220))
     var initial_group_selection: Array = battle.get("selected")
