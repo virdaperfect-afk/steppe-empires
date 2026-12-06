@@ -29,12 +29,14 @@ var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
 var headless_test_mode := false
+var structures: Array[Node3D] = []
 
 
 func _ready() -> void:
     headless_test_mode = DisplayServer.get_name() == "headless"
     _build_world()
     _build_navigation_grid()
+    _spawn_structures()
     _build_camera()
     _build_hud()
     _spawn_test_armies()
@@ -106,6 +108,131 @@ func _mark_obstacle_cells(obstacle: Vector4) -> void:
         for z in range(min_cell.y, max_cell.y + 1):
             if navigation_grid.is_in_bounds(x, z):
                 navigation_grid.set_point_solid(Vector2i(x, z), true)
+
+
+
+func _structure_specs() -> Array[Dictionary]:
+    # Edge camps. Kept off the central obstacle corridor used by the smoke path test.
+    return [
+        {"kind": "aul", "pos": Vector3(-46.0, 0.0, 24.0), "size": Vector3(4.2, 2.4, 4.2), "solid": true},
+        {"kind": "house", "pos": Vector3(-38.0, 0.0, 28.0), "size": Vector3(3.2, 2.0, 2.8), "solid": true},
+        {"kind": "barracks", "pos": Vector3(-50.0, 0.0, 14.0), "size": Vector3(6.0, 2.4, 3.4), "solid": true},
+        {"kind": "stable", "pos": Vector3(-40.0, 0.0, 14.0), "size": Vector3(5.2, 2.2, 3.6), "solid": true},
+        {"kind": "smithy", "pos": Vector3(-52.0, 0.0, 24.0), "size": Vector3(3.0, 2.2, 3.0), "solid": true},
+        {"kind": "market", "pos": Vector3(-32.0, 0.0, 20.0), "size": Vector3(5.0, 2.0, 4.0), "solid": true},
+        {"kind": "palace", "pos": Vector3(44.0, 0.0, -26.0), "size": Vector3(6.5, 4.2, 5.5), "solid": true},
+        {"kind": "watchtower", "pos": Vector3(36.0, 0.0, -32.0), "size": Vector3(2.2, 5.0, 2.2), "solid": true},
+        {"kind": "watchtower", "pos": Vector3(52.0, 0.0, -32.0), "size": Vector3(2.2, 5.0, 2.2), "solid": true},
+        {"kind": "watchtower", "pos": Vector3(36.0, 0.0, -18.0), "size": Vector3(2.2, 5.0, 2.2), "solid": true},
+        {"kind": "watchtower", "pos": Vector3(52.0, 0.0, -18.0), "size": Vector3(2.2, 5.0, 2.2), "solid": true},
+        {"kind": "wall", "pos": Vector3(44.0, 0.0, -34.0), "size": Vector3(18.0, 2.6, 1.2), "solid": true},
+        {"kind": "wall", "pos": Vector3(44.0, 0.0, -16.0), "size": Vector3(10.0, 2.6, 1.2), "solid": true},
+        {"kind": "wall", "pos": Vector3(34.5, 0.0, -26.0), "size": Vector3(1.2, 2.6, 16.0), "solid": true},
+        {"kind": "wall", "pos": Vector3(53.5, 0.0, -26.0), "size": Vector3(1.2, 2.6, 16.0), "solid": true},
+    ]
+
+
+func _spawn_structures() -> void:
+    var root_node := Node3D.new()
+    root_node.name = "Structures"
+    add_child(root_node)
+    for spec in _structure_specs():
+        var node := Node3D.new()
+        node.name = str(spec["kind"])
+        node.position = spec["pos"]
+        node.set_meta("kind", str(spec["kind"]))
+        var size: Vector3 = spec["size"]
+        node.set_meta("size", size)
+        root_node.add_child(node)
+        structures.append(node)
+        if bool(spec.get("solid", false)):
+            var obstacle := Vector4(node.position.x - size.x * 0.5, node.position.z - size.z * 0.5, size.x, size.z)
+            _mark_obstacle_cells(obstacle)
+        if not headless_test_mode:
+            _attach_structure_meshes(node, str(spec["kind"]), size)
+
+
+func _mesh_box(parent: Node3D, size: Vector3, local_pos: Vector3, color: Color) -> void:
+    var mesh_node := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    mesh_node.mesh = mesh
+    mesh_node.position = local_pos
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.92
+    mesh_node.material_override = material
+    parent.add_child(mesh_node)
+
+
+func _mesh_cylinder(parent: Node3D, radius: float, height: float, local_pos: Vector3, color: Color) -> void:
+    var mesh_node := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh_node.mesh = mesh
+    mesh_node.position = local_pos
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.9
+    mesh_node.material_override = material
+    parent.add_child(mesh_node)
+
+
+func _mesh_cone(parent: Node3D, radius: float, height: float, local_pos: Vector3, color: Color) -> void:
+    var mesh_node := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = 0.05
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh_node.mesh = mesh
+    mesh_node.position = local_pos
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.85
+    mesh_node.material_override = material
+    parent.add_child(mesh_node)
+
+
+func _attach_structure_meshes(node: Node3D, kind: String, size: Vector3) -> void:
+    match kind:
+        "aul":
+            _mesh_cylinder(node, size.x * 0.42, size.y * 0.7, Vector3(0.0, size.y * 0.35, 0.0), Color("#c4a36a"))
+            _mesh_cone(node, size.x * 0.5, size.y * 0.55, Vector3(0.0, size.y * 0.85, 0.0), Color("#8e3f2f"))
+        "house":
+            _mesh_box(node, Vector3(size.x, size.y * 0.7, size.z), Vector3(0.0, size.y * 0.35, 0.0), Color("#8d6a45"))
+            _mesh_cone(node, maxf(size.x, size.z) * 0.55, size.y * 0.45, Vector3(0.0, size.y * 0.85, 0.0), Color("#6e3b2c"))
+        "barracks":
+            _mesh_box(node, Vector3(size.x, size.y * 0.75, size.z), Vector3(0.0, size.y * 0.38, 0.0), Color("#7a5a3c"))
+            _mesh_box(node, Vector3(size.x + 0.4, size.y * 0.22, size.z + 0.4), Vector3(0.0, size.y * 0.82, 0.0), Color("#8e3f2f"))
+        "stable":
+            _mesh_box(node, Vector3(size.x, size.y * 0.55, size.z), Vector3(0.0, size.y * 0.28, 0.0), Color("#6d5438"))
+            _mesh_box(node, Vector3(size.x + 0.3, 0.25, size.z + 0.3), Vector3(0.0, size.y * 0.7, 0.0), Color("#4e3824"))
+            _mesh_box(node, Vector3(0.25, size.y * 0.7, 0.25), Vector3(-size.x * 0.4, size.y * 0.35, -size.z * 0.4), Color("#3a2a1c"))
+            _mesh_box(node, Vector3(0.25, size.y * 0.7, 0.25), Vector3(size.x * 0.4, size.y * 0.35, size.z * 0.4), Color("#3a2a1c"))
+        "smithy":
+            _mesh_box(node, Vector3(size.x, size.y * 0.7, size.z), Vector3(0.0, size.y * 0.35, 0.0), Color("#5c5148"))
+            _mesh_cylinder(node, 0.35, size.y * 0.7, Vector3(size.x * 0.28, size.y * 0.85, 0.0), Color("#3a3430"))
+        "market":
+            _mesh_box(node, Vector3(size.x, 0.25, size.z), Vector3(0.0, 0.12, 0.0), Color("#c4a36a"))
+            _mesh_box(node, Vector3(size.x, 0.18, size.z), Vector3(0.0, size.y * 0.85, 0.0), Color("#8e3f2f"))
+            for corner in [Vector3(-1.0, 0.0, -1.0), Vector3(1.0, 0.0, -1.0), Vector3(-1.0, 0.0, 1.0), Vector3(1.0, 0.0, 1.0)]:
+                _mesh_box(node, Vector3(0.22, size.y * 0.8, 0.22), Vector3(corner.x * size.x * 0.42, size.y * 0.4, corner.z * size.z * 0.42), Color("#4b3020"))
+        "palace":
+            _mesh_box(node, Vector3(size.x, size.y * 0.72, size.z), Vector3(0.0, size.y * 0.36, 0.0), Color("#d8c59a"))
+            _mesh_cone(node, maxf(size.x, size.z) * 0.42, size.y * 0.4, Vector3(0.0, size.y * 0.9, 0.0), Color("#8e3f2f"))
+            _mesh_cylinder(node, 0.55, size.y, Vector3(-size.x * 0.32, size.y * 0.5, 0.0), Color("#cbb98a"))
+            _mesh_cone(node, 0.7, 1.1, Vector3(-size.x * 0.32, size.y + 0.3, 0.0), Color("#8e3f2f"))
+        "watchtower":
+            _mesh_box(node, Vector3(size.x, size.y * 0.78, size.z), Vector3(0.0, size.y * 0.39, 0.0), Color("#765438"))
+            _mesh_box(node, Vector3(size.x + 0.5, 0.28, size.z + 0.5), Vector3(0.0, size.y * 0.82, 0.0), Color("#b38a52"))
+            _mesh_cone(node, size.x * 0.7, 1.3, Vector3(0.0, size.y * 0.95, 0.0), Color("#8e3f2f"))
+        "wall":
+            _mesh_box(node, size, Vector3(0.0, size.y * 0.5, 0.0), Color("#8a7658"))
+            _mesh_box(node, Vector3(size.x, 0.28, size.z + 0.25), Vector3(0.0, size.y + 0.05, 0.0), Color("#b38a52"))
+        _:
+            _mesh_box(node, size, Vector3(0.0, size.y * 0.5, 0.0), Color("#77664c"))
 
 
 func _build_obstacle_visuals() -> void:
