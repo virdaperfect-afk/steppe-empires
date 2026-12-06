@@ -269,7 +269,7 @@ func _make_hud() -> void:
     minimap.offset_right = -15.0
     minimap.offset_top = -245.0
     minimap.offset_bottom = -15.0
-    minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    minimap.mouse_filter = Control.MOUSE_FILTER_STOP
     hud.add_child(minimap)
 
 
