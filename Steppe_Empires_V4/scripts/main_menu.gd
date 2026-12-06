@@ -81,7 +81,7 @@ func _build_menu() -> void:
     frame.add_child(content)
 
     var emblem := TextureRect.new()
-    var _icon = load("res://assets/steppe_empires_icon.png")
+    var _icon = load("res://assets/steppe_empires_icon.svg")
     if _icon != null:
         emblem.texture = _icon
     emblem.custom_minimum_size = Vector2(100, 100)
