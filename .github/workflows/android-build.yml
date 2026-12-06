@@ -75,6 +75,38 @@ jobs:
           godot --headless --editor --path Steppe_Empires_V4 --quit 2>&1 | tee godot-import.log
           grep -E "Godot Engine v4\\.3" godot-import.log || true
 
+      - name: Run battle scene smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path Steppe_Empires_V4 res://scenes/Battle.tscn --quit-after 30 2>&1 | tee battle-runtime.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" battle-runtime.log; then
+            echo "Battle scene reported runtime errors."
+            exit 1
+          fi
+
+      - name: Run 2D gameplay regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path Steppe_Empires_V4 --script res://tests/battle_regression_test.gd 2>&1 | tee battle-regression.log
+          if grep -E "REGRESSION TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" battle-regression.log; then
+            echo "Battle regression test reported errors."
+            exit 1
+          fi
+          grep -q "PASS:" battle-regression.log
+
+      - name: Run 3D RTS smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path Steppe_Empires_V4 --quit-after 120 --script res://tests/world3d_smoke_test.gd 2>&1 | tee world3d-smoke.log
+          if grep -E "3D WORLD SMOKE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" world3d-smoke.log; then
+            echo "3D world smoke test reported errors."
+            exit 1
+          fi
+          grep -q "PASS: 3D world scene" world3d-smoke.log
+
       - name: Configure Godot Android editor paths
         shell: bash
         run: |
