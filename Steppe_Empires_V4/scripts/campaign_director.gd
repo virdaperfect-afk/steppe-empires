@@ -6,6 +6,42 @@ class_name SteppeCampaignDirector
 const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
 
+const TERRAIN_FERTILITY := {
+	"grassland": 100.0,
+	"river_valley": 120.0,
+	"steppe": 85.0,
+	"forest": 65.0,
+	"desert": 20.0,
+	"mountain": 35.0
+}
+
+static func pasture_capacity(terrain: String, fertility: float, domain_size: int, stewardship: float = 0.0) -> float:
+	if not TERRAIN_FERTILITY.has(terrain) or domain_size <= 0:
+		return 0.0
+	var terrain_factor: float = TERRAIN_FERTILITY[terrain] / 100.0
+	var domain_factor := clampf(1.0 / sqrt(float(domain_size)), 0.25, 1.0)
+	var skill_factor := clampf(1.0 + stewardship * 0.005, 0.75, 1.5)
+	return maxf(0.0, fertility) * terrain_factor * domain_factor * skill_factor
+
+static func update_pasture_fertility(fertility: float, herd: int, grazing_rate: float, recovery_rate: float, delta: float) -> float:
+	if delta <= 0.0:
+		return clampf(fertility, 0.0, 100.0)
+	var grazing := maxf(0.0, float(herd)) * maxf(0.0, grazing_rate) * delta
+	var recovery := maxf(0.0, recovery_rate) * delta
+	return clampf(fertility - grazing + recovery, 0.0, 100.0)
+
+static func should_migrate(fertility: float, herd: int, capacity: float, low_fertility_threshold: float = 25.0) -> bool:
+	return herd > 0 and capacity > 0.0 and fertility <= clampf(low_fertility_threshold, 0.0, 100.0)
+
+static func subject_obedience_score(relation: float, friendship: float, granted_position: bool, intimidation: float = 0.0) -> float:
+	var score := relation * 0.55 + friendship * 0.25 + clampf(intimidation, 0.0, 100.0) * 0.20
+	if granted_position:
+		score += 10.0
+	return clampf(score, 0.0, 100.0)
+
+static func follows_migration(obedience: float, threshold: float = 50.0) -> bool:
+	return obedience >= clampf(threshold, 0.0, 100.0)
+
 static func scenario_definition(scenario_id: String) -> Dictionary:
 	## Historical-inspired campaign briefs; rewards are granted by the caller after victory.
 	var scenarios := {
