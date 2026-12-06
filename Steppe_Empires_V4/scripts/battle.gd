@@ -303,6 +303,9 @@ func _hire(kind: String) -> void:
     if population + recruitment_queue.size() >= population_limit:
         _set_status("Достигнут предел населения. Построй дом.")
         return
+    if kind == "peasant" and not _has_building("aul"):
+        _set_status("Для найма крестьян нужен действующий аил.")
+        return
     if kind in ["spear", "archer"] and not _has_building("barracks"):
         _set_status("Для копейщиков и лучников сначала построй казарму.")
         return
