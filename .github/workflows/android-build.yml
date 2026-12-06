@@ -4,7 +4,7 @@ name: Android APK build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
     paths:
       - "Steppe_Empires_V4/**"
       - ".github/workflows/android-build.yml"
@@ -83,21 +83,32 @@ jobs:
           godot --headless --editor --path Steppe_Empires_V4 --quit 2>&1 | tee godot-import.log
           grep -E "Godot Engine v4\\.3" godot-import.log
 
-      - name: Configure Godot Android editor paths
+      - name: Configure Godot Android editor paths and debug signing
         shell: bash
         run: |
           set -euo pipefail
           SETTINGS="$HOME/.config/godot/editor_settings-4.3.tres"
-          mkdir -p "$(dirname "$SETTINGS")"
+          KEYSTORE="$HOME/.android/debug.keystore"
+          mkdir -p "$(dirname "$SETTINGS")" "$HOME/.android"
           if [ ! -s "$SETTINGS" ]; then
             printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS"
           fi
-          sed -i '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
-          sed -i '/^export\/android\/android_sdk_path = /d' "$SETTINGS"
+          keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -list -keystore "$KEYSTORE" -storepass android -alias androiddebugkey
+          sed -i '\|^export/android/java_sdk_path = |d' "$SETTINGS"
+          sed -i '\|^export/android/android_sdk_path = |d' "$SETTINGS"
+          sed -i '\|^export/android/debug_keystore = |d' "$SETTINGS"
+          sed -i '\|^export/android/debug_keystore_user = |d' "$SETTINGS"
+          sed -i '\|^export/android/debug_keystore_pass = |d' "$SETTINGS"
           printf '\nexport/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
           printf 'export/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> "$SETTINGS"
+          printf 'export/android/debug_keystore = "%s"\n' "$KEYSTORE" >> "$SETTINGS"
+          printf 'export/android/debug_keystore_user = "androiddebugkey"\n' >> "$SETTINGS"
+          printf 'export/android/debug_keystore_pass = "android"\n' >> "$SETTINGS"
           grep -F "export/android/java_sdk_path = \"$JAVA_HOME\"" "$SETTINGS"
           grep -F "export/android/android_sdk_path = \"$ANDROID_HOME\"" "$SETTINGS"
+          grep -F "export/android/debug_keystore = \"$KEYSTORE\"" "$SETTINGS"
+          test -s "$KEYSTORE"
 
       - name: Export Android APK
         run: |
