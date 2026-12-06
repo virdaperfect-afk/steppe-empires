@@ -18,7 +18,7 @@
   "coalitions": false,
   "disease": false,
   "night": false,
-  "ambush": false,
-  "prisoners": false,
+  "ambush": true,
+  "prisoners": true,
   "slaves": false
 }
