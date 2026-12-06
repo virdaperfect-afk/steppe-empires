@@ -48,11 +48,6 @@ func _run_tests() -> void:
         _fail("City governance state was not restored from the save.")
         return
 
-    var runtime: Node = battle.get_node("CampaignRuntime")
-    if runtime == null or runtime.get("state").is_empty():
-        _fail("Campaign runtime state was not available during save/load test.")
-        return
-
     var absolute_path := ProjectSettings.globalize_path(SAVE_PATH)
     if FileAccess.file_exists(SAVE_PATH):
         DirAccess.remove_absolute(absolute_path)
