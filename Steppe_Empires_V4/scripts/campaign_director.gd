@@ -1,7 +1,7 @@
 extends RefCounted
 class_name SteppeCampaignDirector
 ## Campaign objective and world-event rules (Role E).
-## Pure deterministic rules; Battle/UI integration is intentionally a separate step.
+## Deterministic campaign rules consumed by campaign_runtime.gd in the live Battle scene.
 
 const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
@@ -98,10 +98,10 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 		"silk_road_caravan": {
 			"title": "Караван Шёлкового пути",
 			"era": "Центральная Азия, XIII век",
-			"description": "Сохраните торговый караван и обеспечьте безопасный путь между поселениями.",
+			"description": "Сохраните торговый путь и подготовьте две укреплённые стоянки для каравана.",
 			"objectives": [
 				create_objective("survive", 480, "Сопроводить караван"),
-				create_objective("hold_positions", 2, "Удержать переправы")
+				create_objective("own_buildings", 2, "Подготовить две торговые стоянки")
 			],
 			"rewards": {"gold": 180, "food": 150}
 		},
