@@ -454,7 +454,7 @@ func _refresh_hud() -> void:
 func _add_world_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
     var button := Button.new()
     button.text = caption
-    button.custom_minimum_size = Vector2(82, 48)
+    button.custom_minimum_size = Vector2(72, 48)
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     button.pressed.connect(callback)
     parent.add_child(button)
