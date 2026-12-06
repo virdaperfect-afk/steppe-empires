@@ -24,8 +24,9 @@ const UnitDrawAnimation = preload("res://scripts/presentation/unit_draw_animatio
 const UnitVisualRegistry = preload("res://scripts/presentation/unit_visual_registry.gd")
 const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
+const WorldMapRules = preload("res://scripts/world_map.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
-const WORLD_SIZE := Vector2(4096.0, 4096.0)
+const WORLD_SIZE := Vector2(6144.0, 6144.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
 
@@ -97,6 +98,8 @@ var fog_visibility_initialized := false
 var _player_vision_observers: Array = []
 var _visible_enemy_ids: Dictionary = {}
 var _known_enemy_building_ids: Dictionary = {}
+var explored_regions: Dictionary = {}
+var current_region_name := "Родная степь"
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -191,16 +194,9 @@ func _ready() -> void:
     nations = DiplomacyRules.initialize_nations(parsed_nations["nations"])
     _generate_terrain_details()
     _build_navigation_grid()
-    resource_nodes = [
-        {"type": "food", "pos": Vector2(900, 3450), "amount": 1800.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
-        {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0},
-        {"type": "stone", "pos": Vector2(1050, 2250), "amount": 1600.0, "radius": 46.0},
-        {"type": "stone", "pos": Vector2(2450, 1450), "amount": 1800.0, "radius": 50.0}
-    ]
+    resource_nodes = WorldMapRules.resource_layout()
+    resource_nodes.append({"type": "stone", "pos": Vector2(1050, 2250), "amount": 1600.0, "radius": 46.0, "region": "home_steppe"})
+    resource_nodes.append({"type": "stone", "pos": Vector2(2450, 1450), "amount": 1800.0, "radius": 50.0, "region": "ridge_pass"})
     _create_initial_buildings()
     _refresh_siege_navigation()
     city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
@@ -639,11 +635,11 @@ func _refresh_hud() -> void:
         var night_tag := ""
         if NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed):
             night_tag = " · НОЧЬ"
-        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Авторитет %d  |  %s%s  |  Плен %d%s" % [
+        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Авторитет %d  |  %s%s  |  %s  |  Плен %d%s" % [
             int(resources.get("food", 0)), int(resources.get("wood", 0)), int(resources.get("gold", 0)),
             int(resources.get("stone", 0)), int(resources.get("horses", 0)),
             population, population_limit, int(player_fear), int(player_respect), int(player_authority),
-            str(season_state.get("name", "")), night_tag, player_prisoners, training_status
+            str(season_state.get("name", "")), night_tag, current_region_name, player_prisoners, training_status
         ]
     _refresh_world_hud()
     _refresh_diplomacy_hud()
@@ -2199,6 +2195,7 @@ func _process(delta: float) -> void:
     _update_coalition_ai(delta)
     _update_fatigue(delta)
     _update_pastures(delta)
+    _update_exploration()
     fog_refresh_timer += delta
     if not fog_visibility_initialized or fog_refresh_timer >= 0.25:
         fog_refresh_timer = 0.0
@@ -3246,9 +3243,10 @@ func _is_mountain(position: Vector2) -> bool:
 
 
 func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
+    var multiplier := WorldMapRules.terrain_speed_at(position)
     if not is_enemy and _is_cavalry(kind) and _is_steppe(position):
-        return 1.15
-    return 1.0
+        multiplier *= 1.15
+    return multiplier
 
 
 func _effective_armor(unit: Dictionary) -> float:
@@ -3871,7 +3869,7 @@ func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vect
 
 func _build_navigation_grid() -> void:
     navigation_grid = AStarGrid2D.new()
-    navigation_grid.region = Rect2i(0, 0, 64, 64)
+    navigation_grid.region = Rect2i(0, 0, 96, 96)
     navigation_grid.cell_size = Vector2(64.0, 64.0)
     navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
     navigation_grid.update()
@@ -3880,8 +3878,8 @@ func _build_navigation_grid() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    for x in range(96):
+        for y in range(96):
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked_river := river.has_point(center) and not ford.has_point(center)
             var blocked_mountain := mountain_range.has_point(center) and not mountain_pass.has_point(center)
