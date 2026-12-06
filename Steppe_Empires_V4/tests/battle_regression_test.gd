@@ -811,7 +811,31 @@ func _run_tests() -> void:
         if bool(fixture_unit["enemy"]) and str(fixture_unit["kind"]) == "peasant" and str(fixture_unit["order"]) == "build" and fixture_unit.has("build_id"):
             stable_builder_found = true
     if not stable_building_found or not stable_builder_found:
-        _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
+        var stable_debug_workers: Array[String] = []
+        for debug_unit in battle.get("units"):
+            if bool(debug_unit.get("enemy", false)) and str(debug_unit.get("kind", "")) == "peasant":
+                stable_debug_workers.append("order=%s build_id=%s gather_node=%s hp=%s" % [
+                    str(debug_unit.get("order", "")),
+                    str(debug_unit.get("build_id", -1)),
+                    str(debug_unit.get("gather_node", -1)),
+                    str(debug_unit.get("hp", 0.0))
+                ])
+        var stable_debug_buildings: Array[String] = []
+        for debug_building in battle.get("buildings"):
+            if bool(debug_building.get("enemy", false)):
+                stable_debug_buildings.append("%s id=%s completed=%s hp=%s pos=%s" % [
+                    str(debug_building.get("kind", "")),
+                    str(debug_building.get("id", -1)),
+                    str(debug_building.get("completed", false)),
+                    str(debug_building.get("hp", 0.0)),
+                    str(debug_building.get("pos", Vector2.ZERO))
+                ])
+        _fail("Bukhara stable assignment failed. army=%s treasury=%s workers=%s buildings=%s" % [
+            str(fixture_enemy_combat),
+            str(battle.get("enemy_resources")),
+            str(stable_debug_workers),
+            str(stable_debug_buildings)
+        ])
         return
     if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
         _fail("Bukhara stable construction did not deduct its wood and gold costs: " + str(battle.get("enemy_resources")))
