@@ -238,11 +238,11 @@ jobs:
         run: |
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/spies_night_disease_test.gd 2>&1 | tee logs/spies-night-disease-test.log
-          if grep -E "SPIES/NIGHT/DISEASE TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/spies-night-disease-test.log; then
+          if grep -E "SND TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/spies-night-disease-test.log; then
             echo "Spies/night/disease tests reported errors."
             exit 1
           fi
-          if ! grep -q "SPIES/NIGHT/DISEASE TESTS PASSED" logs/spies-night-disease-test.log; then
+          if ! grep -q "SPIES_NIGHT_DISEASE TESTS PASSED" logs/spies-night-disease-test.log; then
             echo "Spies/night/disease tests did not reach their success assertion."
             exit 1
           fi
