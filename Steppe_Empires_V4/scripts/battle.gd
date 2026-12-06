@@ -3,6 +3,7 @@ extends Node2D
 const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
+const TradeRules = preload("res://scripts/trade_systems.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -103,6 +104,9 @@ var tribe_annex_button: Button
 var tribe_quest_button: Button
 var court_feast_button: Button
 var religion_bless_button: Button
+var trade_resource_option: OptionButton
+var trade_send_button: Button
+var trade_info_label: Label
 var nation_option: OptionButton
 var diplomacy_info_label: Label
 var nation_war_button: Button
@@ -254,7 +258,8 @@ func _make_hud() -> void:
         ["Казарма · 150", "barracks"],
         ["Конюшня · 120+80", "stable"],
         ["Кузница · 100+60", "smithy"],
-        ["Башня · 120+25", "watchtower"]
+        ["Башня · 120+25", "watchtower"],
+        ["Рынок · 100/160/80", "market"]
     ]
     for item in build_actions:
         var build_button := Button.new()
@@ -442,6 +447,27 @@ func _make_hud() -> void:
     nation_tribute_button = _add_world_button(diplomacy_row, "Дань", _on_nation_tribute)
     nation_secret_button = _add_world_button(diplomacy_row, "Тайный союз", _on_nation_secret_alliance)
     nation_hostage_button = _add_world_button(diplomacy_row, "Заложник", _on_nation_hostage)
+
+    var trade_panel := PanelContainer.new()
+    trade_panel.name = "CaravanTradePanel"
+    trade_panel.position = Vector2(570, 260)
+    trade_panel.custom_minimum_size = Vector2(720, 90)
+    hud.add_child(trade_panel)
+    var trade_column := VBoxContainer.new()
+    trade_column.add_theme_constant_override("separation", 3)
+    trade_panel.add_child(trade_column)
+    trade_info_label = Label.new()
+    trade_info_label.add_theme_font_size_override("font_size", 12)
+    trade_column.add_child(trade_info_label)
+    var trade_row := HBoxContainer.new()
+    trade_row.add_theme_constant_override("separation", 5)
+    trade_column.add_child(trade_row)
+    trade_resource_option = OptionButton.new()
+    trade_resource_option.custom_minimum_size = Vector2(150, 48)
+    trade_resource_option.add_item("100 еды", 0)
+    trade_resource_option.add_item("100 дерева", 1)
+    trade_row.add_child(trade_resource_option)
+    trade_send_button = _add_world_button(trade_row, "Отправить караван", _on_send_trade_caravan)
 
 
 func _set_formation(formation: String) -> void:
