@@ -30,6 +30,8 @@ const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(6144.0, 6144.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
+const BATTLE_SAVE_PATH := "user://steppe_battle_save.dat"
+const BATTLE_SAVE_VERSION := 1
 
 var defs: Dictionary = {}
 var building_defs: Dictionary = {}
@@ -327,6 +329,8 @@ func _make_hud() -> void:
         ["Собирать", "gather"],
         ["Армия", "select_all"],
         ["Стоп", "stop"],
+        ["Сохранить", "save_game"],
+        ["Загрузить", "load_game"],
         ["Заново", "restart"]
     ]
     for item in actions:
@@ -1446,7 +1450,201 @@ func _update_building_repairs(delta: float) -> void:
             _set_status("Отремонтировано: " + str(building.get("name", "здание")))
 
 
+func _save_game() -> void:
+    if game_over:
+        _set_status("Нельзя сохранять завершённое сражение.")
+        return
+    var snapshot: Dictionary = {
+        "version": BATTLE_SAVE_VERSION,
+        "game_time": game_time,
+        "units": units.duplicate(true),
+        "buildings": buildings.duplicate(true),
+        "resource_nodes": resource_nodes.duplicate(true),
+        "projectiles": projectiles.duplicate(true),
+        "resources": resources.duplicate(true),
+        "enemy_resources": enemy_resources.duplicate(true),
+        "recruitment_queue": recruitment_queue.duplicate(true),
+        "enemy_recruitment_queue": enemy_recruitment_queue.duplicate(true),
+        "population": population,
+        "population_limit": population_limit,
+        "next_unit_id": next_unit_id,
+        "next_building_id": next_building_id,
+        "palace_id": palace_id,
+        "commander_unit_id": commander_unit_id,
+        "city_state": city_state.duplicate(true),
+        "tribes": tribes.duplicate(true),
+        "nations": nations.duplicate(true),
+        "season_state": season_state.duplicate(true),
+        "court_state": court_state.duplicate(true),
+        "religion_state": religion_state.duplicate(true),
+        "coalition_state": coalition_state.duplicate(true),
+        "player_upgrades": player_upgrades.duplicate(true),
+        "world_features": world_features.duplicate(true),
+        "player_authority": player_authority,
+        "player_prisoners": player_prisoners,
+        "player_fame": player_fame,
+        "player_epithet": player_epithet,
+        "player_fear": player_fear,
+        "player_respect": player_respect,
+        "player_slaves": player_slaves,
+        "slaves_on_mine": slaves_on_mine,
+        "region_fertility": region_fertility,
+        "irrigation_timer": irrigation_timer,
+        "battle_captures": battle_captures,
+        "cavalry_wins": cavalry_wins,
+        "player_has_spy": player_has_spy,
+        "hostage_nation_id": hostage_nation_id,
+        "tribe_peace_seconds": tribe_peace_seconds,
+        "tribes_destroyed_count": tribes_destroyed_count,
+        "night_elapsed": night_elapsed,
+        "pasture_timer": pasture_timer,
+        "explored_regions": explored_regions.duplicate(true),
+        "current_region_name": current_region_name,
+        "camera_pos": camera_pos,
+        "camera_zoom": camera_zoom,
+        "city_loyalty_timer": city_loyalty_timer,
+        "city_production_timer": city_production_timer,
+        "city_production_remainders": city_production_remainders.duplicate(true),
+        "city_rebellion_timer": city_rebellion_timer,
+        "city_suppression_timer": city_suppression_timer,
+        "city_cruelty_timer": city_cruelty_timer,
+        "city_surrender_available": city_surrender_available,
+        "field_victory_awarded": field_victory_awarded,
+        "event_timer": event_timer,
+        "pending_event": pending_event.duplicate(true),
+        "recent_casualties": recent_casualties.duplicate(true),
+        "leader_death_events": leader_death_events.duplicate(true),
+        "next_morale_event_id": next_morale_event_id,
+        "player_stance": player_stance,
+        "enemy_stance": enemy_stance,
+        "current_formation": current_formation,
+        "control_groups": control_groups.duplicate(true),
+        "event_log": event_log.duplicate(),
+        "campaign_runtime": _campaign_runtime_snapshot()
+    }
+    var file := FileAccess.open(BATTLE_SAVE_PATH, FileAccess.WRITE)
+    if file == null:
+        _set_status("Не удалось открыть файл сохранения: %s" % error_string(FileAccess.get_open_error()))
+        return
+    file.store_var(snapshot)
+    file.close()
+    _set_status("Сохранение записано на устройство.")
+    _refresh_hud()
+
+
+func _campaign_runtime_snapshot() -> Dictionary:
+    var runtime := get_node_or_null("CampaignRuntime")
+    if runtime == null:
+        return {}
+    return {
+        "state": runtime.get("state"),
+        "progression": runtime.get("progression"),
+        "seen_enemies": runtime.get("seen_enemies"),
+        "defeated_enemies": runtime.get("defeated_enemies"),
+        "timer": runtime.get("timer"),
+        "finished": runtime.get("finished")
+    }
+
+
+func _load_game() -> void:
+    if not FileAccess.file_exists(BATTLE_SAVE_PATH):
+        _set_status("Сохранение не найдено. Сначала сохрани игру.")
+        return
+    var file := FileAccess.open(BATTLE_SAVE_PATH, FileAccess.READ)
+    if file == null:
+        _set_status("Не удалось открыть сохранение.")
+        return
+    var loaded: Variant = file.get_var()
+    file.close()
+    if not loaded is Dictionary or int(loaded.get("version", -1)) != BATTLE_SAVE_VERSION:
+        _set_status("Файл сохранения повреждён или имеет неподдерживаемую версию.")
+        return
+    var saved: Dictionary = loaded
+    for property_name in [
+        "units", "buildings", "resource_nodes", "projectiles",
+        "recruitment_queue", "enemy_recruitment_queue", "tribes", "nations",
+        "recent_casualties", "leader_death_events"
+    ]:
+        var value: Variant = saved.get(property_name, [])
+        if not value is Array:
+            _set_status("Сохранение повреждено: неверный массив %s." % property_name)
+            return
+        var restored: Array[Dictionary] = []
+        for entry in value:
+            if not entry is Dictionary:
+                _set_status("Сохранение повреждено: неверная запись в %s." % property_name)
+                return
+            restored.append(entry)
+        set(property_name, restored)
+    for property_name in [
+        "resources", "enemy_resources", "city_state", "season_state", "court_state",
+        "religion_state", "coalition_state", "player_upgrades", "world_features",
+        "explored_regions", "city_production_remainders", "pending_event", "control_groups"
+    ]:
+        var value: Variant = saved.get(property_name, {})
+        if not value is Dictionary:
+            _set_status("Сохранение повреждено: неверный словарь %s." % property_name)
+            return
+        set(property_name, value.duplicate(true))
+    for property_name in [
+        "game_time", "population", "population_limit", "next_unit_id", "next_building_id",
+        "palace_id", "commander_unit_id", "player_authority", "player_prisoners",
+        "player_fame", "player_fear", "player_respect", "player_slaves", "slaves_on_mine",
+        "region_fertility", "irrigation_timer", "battle_captures", "cavalry_wins",
+        "tribe_peace_seconds", "tribes_destroyed_count", "night_elapsed", "pasture_timer",
+        "city_loyalty_timer", "city_production_timer", "city_rebellion_timer",
+        "city_suppression_timer", "city_cruelty_timer", "event_timer",
+        "next_morale_event_id", "camera_zoom"
+    ]:
+        if saved.has(property_name):
+            set(property_name, saved[property_name])
+    for property_name in [
+        "player_epithet", "hostage_nation_id", "current_region_name",
+        "player_stance", "enemy_stance", "current_formation"
+    ]:
+        if saved.has(property_name):
+            set(property_name, str(saved[property_name]))
+    for property_name in ["player_has_spy", "city_surrender_available", "field_victory_awarded"]:
+        if saved.has(property_name):
+            set(property_name, bool(saved[property_name]))
+    if saved.get("camera_pos") is Vector2:
+        camera_pos = saved["camera_pos"]
+    event_log.clear()
+    var saved_log: Variant = saved.get("event_log", [])
+    if saved_log is Array:
+        for line in saved_log:
+            event_log.append(str(line))
+    selected.clear()
+    navigation_path_cache.clear()
+    ai_timer = 0.0
+    fog_refresh_timer = 0.0
+    _refresh_siege_navigation()
+    _refresh_fog_visibility()
+    var runtime_data: Variant = saved.get("campaign_runtime", {})
+    var runtime := get_node_or_null("CampaignRuntime")
+    if runtime != null and runtime_data is Dictionary and not runtime_data.is_empty():
+        for key in ["state", "progression", "seen_enemies", "defeated_enemies"]:
+            if runtime_data.has(key):
+                runtime.set(key, runtime_data[key].duplicate(true) if runtime_data[key] is Dictionary else runtime_data[key])
+        if runtime_data.has("timer"):
+            runtime.set("timer", float(runtime_data["timer"]))
+        if runtime_data.has("finished"):
+            runtime.set("finished", bool(runtime_data["finished"]))
+        if runtime.has_method("_refresh_hud"):
+            runtime.call("_refresh_hud")
+    _clamp_camera()
+    _refresh_hud()
+    queue_redraw()
+    _set_status("Сохранение загружено. Сражение восстановлено.")
+
+
 func _action(action: String) -> void:
+    if action == "save_game":
+        _save_game()
+        return
+    if action == "load_game":
+        _load_game()
+        return
     if action == "restart":
         get_tree().reload_current_scene()
         return
