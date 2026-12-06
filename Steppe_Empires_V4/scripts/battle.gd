@@ -2803,6 +2803,20 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    for tribe in tribes:
+        if bool(tribe.get("destroyed", false)):
+            continue
+        var position_data: Array = tribe.get("position", [0.0, 0.0])
+        var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+        var camp_color := Color(str(tribe.get("color", "#a58b5c")))
+        draw_circle(camp_position, 32.0, Color("#493a2a"))
+        draw_circle(camp_position, 25.0, camp_color)
+        draw_circle(camp_position, 10.0, Color("#e8d5a5"))
+        draw_line(camp_position + Vector2(-22, 0), camp_position + Vector2(22, 0), Color("#493a2a"), 3.0)
+        draw_line(camp_position + Vector2(0, -22), camp_position + Vector2(0, 22), Color("#493a2a"), 3.0)
+        var camp_status := "СОЮЗ" if bool(tribe.get("alliance", false)) else ("ВАССАЛ" if bool(tribe.get("vassal", false)) else "")
+        draw_string(ThemeDB.fallback_font, camp_position + Vector2(-65, -42), str(tribe.get("name", "Племя")), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 16, Color("#30271d"))
+        draw_string(ThemeDB.fallback_font, camp_position + Vector2(-25, 50), "%d вс." % int(tribe.get("riders", 0)) + (" · " + camp_status if camp_status != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 12, Color("#30271d"))
     # Open southern gate: visible stone posts and outward-swung wooden leaves.
     draw_rect(Rect2(Vector2(3376.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
     draw_rect(Rect2(Vector2(3606.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
