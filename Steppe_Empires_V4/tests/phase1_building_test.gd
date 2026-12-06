@@ -69,16 +69,37 @@ func _run_tests() -> void:
         _fail("Barracks did not complete after construction.")
         return
 
+    var smithy_id := int(battle.call("_add_building", "smithy", Vector2(1240, 2920), false, false))
+    if smithy_id < 0:
+        _fail("Smithy construction site could not be created.")
+        return
+    units = battle.get("units")
+    units[2]["pos"] = Vector2(1240, 2920)
+    units[2]["build_id"] = smithy_id
+    units[2]["order"] = "build"
+    battle.set("units", units)
+    battle.call("_update_construction", 22.0)
+    if not bool(battle.get("player_upgrades")["steel_tips"]):
+        _fail("Completed smithy did not unlock the steel arrowhead upgrade.")
+        return
+
     var population_before := int(battle.get("population"))
     battle.call("_hire", "spear")
-    if int(battle.get("population")) != population_before + 1:
-        _fail("Completed barracks did not unlock spearman recruitment.")
+    if int(battle.get("population")) != population_before:
+        _fail("Completed barracks spawned a spearman before training finished.")
+        return
+    if (battle.get("recruitment_queue") as Array).size() != 1:
+        _fail("Completed barracks did not unlock the spearman training queue.")
         return
     if int(battle.get("resources")["food"]) != starting_food - 60:
         _fail("Spearman recruitment did not deduct its food cost.")
         return
+    battle.call("_process_recruitment", 12.0)
+    if int(battle.get("population")) != population_before + 1:
+        _fail("Trained spearman did not join the army after twelve seconds.")
+        return
 
-    print("PASS: Phase 1 house and barracks placement, construction, resource costs, population capacity, and recruitment prerequisites.")
+    print("PASS: Phase 1 house, barracks and smithy construction, steel arrowhead upgrade, resource costs, population capacity, and timed recruitment.")
     quit(0)
 
 
