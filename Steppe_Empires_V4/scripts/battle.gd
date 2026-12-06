@@ -204,12 +204,13 @@ func _make_hud() -> void:
         ["Дом · 80 дерева", "house"],
         ["Казарма · 150", "barracks"],
         ["Конюшня · 120+80", "stable"],
-        ["Кузница · 100+60", "smithy"]
+        ["Кузница · 100+60", "smithy"],
+        ["Башня · 120+25", "watchtower"]
     ]
     for item in build_actions:
         var build_button := Button.new()
         build_button.text = item[0]
-        build_button.custom_minimum_size = Vector2(118, 48)
+        build_button.custom_minimum_size = Vector2(98, 48)
         build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         build_button.pressed.connect(_begin_build.bind(item[1]))
         build_row.add_child(build_button)
@@ -531,7 +532,8 @@ func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool
         "pos": _world_clamp(position), "hp": hp, "max_hp": hp,
         "enemy": enemy, "completed": completed,
         "progress": 1.0 if completed else 0.0,
-        "build_time": float(data.get("build_time", 18.0)), "builder_id": -1
+        "build_time": float(data.get("build_time", 18.0)), "builder_id": -1,
+        "defense_cooldown": 0.0
     })
     if kind == "palace":
         palace_id = building_id
@@ -996,6 +998,7 @@ func _process(delta: float) -> void:
     ai_timer += delta
     _process_recruitment(delta)
     _process_enemy_recruitment(delta)
+    _update_defensive_towers(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
@@ -1467,6 +1470,40 @@ func _wall_incoming_damage_multiplier(unit: Dictionary) -> float:
         if unit_position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 82.0:
             return 0.75
     return 1.0
+
+func _update_defensive_towers(delta: float) -> void:
+    for building_index in range(buildings.size()):
+        var tower: Dictionary = buildings[building_index]
+        if str(tower.get("kind", "")) != "watchtower" or not bool(tower.get("completed", false)) or float(tower.get("hp", 0.0)) <= 0.0:
+            continue
+        var cooldown := maxf(0.0, float(tower.get("defense_cooldown", 0.0)) - maxf(0.0, delta))
+        if cooldown > 0.0:
+            tower["defense_cooldown"] = cooldown
+            buildings[building_index] = tower
+            continue
+        var target_index := -1
+        var nearest_distance := 300.0
+        for unit_index in range(units.size()):
+            var candidate: Dictionary = units[unit_index]
+            if bool(candidate.get("neutral", false)) or bool(candidate.get("enemy", false)) == bool(tower.get("enemy", false)) or float(candidate.get("hp", 0.0)) <= 0.0:
+                continue
+            var distance := Vector2(tower["pos"]).distance_to(Vector2(candidate["pos"]))
+            if distance < nearest_distance:
+                nearest_distance = distance
+                target_index = unit_index
+        if target_index >= 0:
+            var target: Dictionary = units[target_index]
+            projectiles.append({
+                "pos": Vector2(tower["pos"]) + (Vector2(target["pos"]) - Vector2(tower["pos"])).normalized() * 22.0,
+                "target_id": int(target.get("id", -1)),
+                "damage": 10.0,
+                "speed": 340.0
+            })
+            tower["defense_cooldown"] = 1.8
+        else:
+            tower["defense_cooldown"] = 0.0
+        buildings[building_index] = tower
+
 
 func _update_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
@@ -2364,6 +2401,19 @@ func _draw() -> void:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
         var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        if kind == "watchtower":
+            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
+            draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
+            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#d2b579"), false, 3.0)
+            draw_line(p + Vector2(-28, -25), p + Vector2(-28, 22), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(28, -25), p + Vector2(28, 22), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-20, -35), p + Vector2(20, -35), Color("#ead6ad"), 3.0)
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-36, -27), p + Vector2(0, -55), p + Vector2(36, -27)]), Color("#8e3f2f"))
+            draw_circle(p + Vector2(0, -8), 8.0, tint.lightened(0.25))
+            if float(building["hp"]) < float(building["max_hp"]):
+                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64, 5)), Color("#342820"))
+                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
+            continue
         if kind == "wall" and float(building["hp"]) <= 0.0:
             draw_colored_polygon(PackedVector2Array([
                 p + Vector2(-48, -5), p + Vector2(-34, -16), p + Vector2(-18, -3),
