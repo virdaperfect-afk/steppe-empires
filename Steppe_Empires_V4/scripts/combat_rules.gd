@@ -32,7 +32,7 @@ static func formation_slot_offset(formation: String, index: int, total: int, spa
 				pos_in_rank = remaining
 			var width := rank + 1
 			var lateral := (float(pos_in_rank) - float(width - 1) * 0.5) * spacing
-			var forward := -float(rank) * spacing * 0.85
+			var forward := -float(rank) * spacing
 			# Preserve the existing battle convention: forward is -X, lateral is Y.
 			return Vector2(forward, lateral)
 		"square":
