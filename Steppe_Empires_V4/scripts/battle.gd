@@ -1611,9 +1611,16 @@ func _try_enemy_build_stable(enemy_army: int) -> void:
         enemy_resources["wood"] += int(stable_cost[1])
         enemy_resources["gold"] += int(stable_cost[2])
         return
-    units[builder_index]["order"] = "build"
-    units[builder_index]["target"] = build_position
-    units[builder_index]["build_id"] = building_id
+    # Write the modified worker dictionary back explicitly so the assigned
+    # construction order is preserved by the typed unit array.
+    var builder: Dictionary = units[builder_index]
+    builder["order"] = "build"
+    builder["target"] = build_position
+    builder["build_id"] = building_id
+    units[builder_index] = builder
+    if str(units[builder_index].get("order", "")) != "build" or int(units[builder_index].get("build_id", -1)) != building_id:
+        push_error("Bukhara stable builder assignment was not persisted.")
+        return
     _set_status("Бухара строит конюшню: противник расширяет армию.")
 
 
