@@ -603,7 +603,13 @@ func _issue_order_at(world_position: Vector2) -> void:
         var index := selected[slot]
         if index < 0 or index >= units.size() or bool(units[index].get("morale_fleeing", false)):
             continue
-        var offset := _formation_offset(slot, count)
+        var unit_formation := current_formation
+        var unit_kind := str(units[index]["kind"])
+        if unit_formation == "wedge" and not _is_cavalry(unit_kind):
+            unit_formation = "line"
+        elif unit_formation == "square" and unit_kind != "spear":
+            unit_formation = "line"
+        var offset := _formation_offset(slot, count, 42.0, unit_formation)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = pending_order
         units[index]["combat_target_index"] = -1
@@ -614,12 +620,13 @@ func _issue_order_at(world_position: Vector2) -> void:
     queue_redraw()
 
 
-func _formation_offset(slot: int, count: int, spacing: float = 42.0) -> Vector2:
+func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: String = "") -> Vector2:
     if count <= 1:
         return Vector2.ZERO
-    if current_formation == "line":
+    var selected_formation := current_formation if formation.is_empty() else formation
+    if selected_formation == "line":
         return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
-    if current_formation == "wedge":
+    if selected_formation == "wedge":
         var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
         var first_in_rank := rank * (rank + 1) / 2
         var position_in_rank := slot - first_in_rank
