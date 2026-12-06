@@ -2268,7 +2268,7 @@ func _process(delta: float) -> void:
                 unit["combat_target_index"] = -1
                 unit["target_scan_ready"] = false
             if scan_timer >= 0.4 or not bool(unit.get("target_scan_ready", false)):
-                var scan_radius := 160.0 if order == "idle" else 220.0
+                var scan_radius := 160.0 if order == "idle" else StrategyRules.scan_radius_for_stance(player_stance if not bool(unit.get("enemy", false)) else enemy_stance)
                 cached_target_index = _nearest_enemy(i, scan_radius)
                 unit["combat_target_index"] = cached_target_index
                 unit["target_scan_ready"] = true
@@ -3354,7 +3354,18 @@ func _ai_tick() -> void:
     _try_enemy_rebuild_barracks()
     var palace_threat_index := _nearest_player_to(Vector2(3500.0, 900.0), 520.0)
     var enemy_army := 0
+    var player_army := 0
     var enemy_frontline := _enemy_frontline_count()
+    for living_unit in units:
+        if float(living_unit.get("hp", 0.0)) <= 0.0 or str(living_unit.get("kind", "")) == "peasant" or bool(living_unit.get("tribe_raider", false)):
+            continue
+        if bool(living_unit.get("enemy", false)):
+            enemy_army += 1
+        else:
+            player_army += 1
+    var low_resources := int(enemy_resources.get("food", 0)) < 80 or int(enemy_resources.get("gold", 0)) < 40
+    enemy_stance = StrategyRules.choose_ai_stance(enemy_army, player_army, palace_threat_index >= 0, low_resources)
+    var enemy_engage_distance := StrategyRules.engage_distance_for_stance(enemy_stance)
     for unit_index in range(units.size()):
         var unit: Dictionary = units[unit_index]
         if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
@@ -3395,9 +3406,18 @@ func _ai_tick() -> void:
             unit["target_scan_timer"] = 0.0
             units[unit_index] = unit
             continue
-        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
-            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
-            unit["order"] = "attack_move"
+        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"]:
+            if enemy_stance in ["hold", "defensive"] and palace_threat_index < 0:
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                unit["order"] = "attack_move" if unit["pos"].distance_to(Vector2(3500.0, 900.0)) > 90.0 else "idle"
+            elif unit["pos"].distance_to(START_POSITION) > 60.0:
+                var focus_target := _nearest_player_to(Vector2(unit["pos"]), enemy_engage_distance)
+                if focus_target >= 0:
+                    unit["target"] = units[focus_target]["pos"]
+                    unit["order"] = "attack_move"
+                else:
+                    unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                    unit["order"] = "attack_move"
         if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
             var flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
             if flank_threat >= 0:
