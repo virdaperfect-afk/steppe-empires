@@ -38,6 +38,7 @@ var ai_timer := 0.0
 var camera_pos := Vector2(650.0, 3000.0)
 var camera_zoom := 1.0
 var mouse_dragging := false
+var mouse_edge_scroll_enabled := false
 var mouse_drag_start := Vector2.ZERO
 var mouse_drag_screen_start := Vector2.ZERO
 var touch_active := false
@@ -701,6 +702,8 @@ func _handle_control_group_key(keycode: int, save_group: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
     if game_over:
         return
+    if event is InputEventMouseMotion:
+        mouse_edge_scroll_enabled = true
 
     if event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -808,12 +811,36 @@ func _unhandled_input(event: InputEvent) -> void:
         queue_redraw()
 
 
+func _process_mouse_edge_scroll(delta: float) -> void:
+    if not mouse_edge_scroll_enabled:
+        return
+    var display_name := DisplayServer.get_name()
+    if display_name not in ["windows", "macos", "x11", "wayland"]:
+        return
+    var mouse_position := get_viewport().get_mouse_position()
+    var viewport_size := get_viewport_rect().size
+    var direction := Vector2.ZERO
+    var edge_margin := 18.0
+    if mouse_position.x <= edge_margin:
+        direction.x -= 1.0
+    elif mouse_position.x >= viewport_size.x - edge_margin:
+        direction.x += 1.0
+    if mouse_position.y <= edge_margin:
+        direction.y -= 1.0
+    elif mouse_position.y >= viewport_size.y - edge_margin:
+        direction.y += 1.0
+    if direction.length_squared() > 0.0:
+        camera_pos += direction.normalized() * (520.0 / camera_zoom) * delta
+        _clamp_camera()
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
 
     game_time += delta
     _prune_morale_events()
+    _process_mouse_edge_scroll(delta)
     ai_timer += delta
     _process_recruitment(delta)
     _process_enemy_recruitment(delta)
