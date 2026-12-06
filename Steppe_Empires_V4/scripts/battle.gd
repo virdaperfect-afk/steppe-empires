@@ -752,9 +752,9 @@ func _process(delta: float) -> void:
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
                             "damage": float(unit["attack"]) * _morale_damage_factor(unit),
-                            "speed": 460.0
+                            "speed": 280.0
                         })
-                        unit["cooldown"] = 1.35
+                        unit["cooldown"] = 1.4
                     else:
                         target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target) * _morale_damage_factor(unit)
                         unit["cooldown"] = 1.0
