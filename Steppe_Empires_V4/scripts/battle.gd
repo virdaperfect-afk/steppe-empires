@@ -4,6 +4,7 @@ const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
+const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -994,6 +995,52 @@ func _process_enemy_recruitment(delta: float) -> void:
         units[units.size() - 1]["reserve"] = true
 
 
+func _begin_repair_nearest() -> void:
+    # Assign selected peasants to repair the nearest damaged friendly building.
+    if game_over or selected.is_empty():
+        _set_status("Выбери крестьянина для ремонта.")
+        return
+    var target_index := -1
+    var best_dist := INF
+    var ref_pos := Vector2(units[selected[0]]["pos"]) if selected[0] < units.size() else START_POSITION
+    for i in range(buildings.size()):
+        var b: Dictionary = buildings[i]
+        if bool(b.get("enemy", true)):
+            continue
+        if not BuildingEconomy.can_repair(b):
+            continue
+        var d := Vector2(b["pos"]).distance_to(ref_pos)
+        if d < best_dist:
+            best_dist = d
+            target_index = i
+    if target_index < 0:
+        _set_status("Нет повреждённых зданий для ремонта.")
+        return
+    var building: Dictionary = buildings[target_index]
+    var cost := BuildingEconomy.repair_wood_cost(building, building_defs)
+    if int(resources.get("wood", 0)) < cost:
+        _set_status("Нужно %d дерева для ремонта." % cost)
+        return
+    resources["wood"] = int(resources.get("wood", 0)) - cost
+    var assigned := 0
+    for index in selected:
+        if index < 0 or index >= units.size():
+            continue
+        if bool(units[index]["enemy"]) or str(units[index]["kind"]) != "peasant":
+            continue
+        units[index]["order"] = "repair"
+        units[index]["target"] = building["pos"]
+        units[index]["repair_id"] = int(building["id"])
+        assigned += 1
+    if assigned == 0:
+        resources["wood"] = int(resources.get("wood", 0)) + cost
+        _set_status("Строить и чинить могут только крестьяне.")
+        return
+    _set_status("Крестьяне чинят: %s (−%d дерева)" % [str(building.get("name", "здание")), cost])
+    _refresh_hud()
+    queue_redraw()
+
+
 func _begin_build(kind: String) -> void:
     if game_over or selected.is_empty():
         _set_status("Выбери крестьянина, затем здание.")
@@ -1149,6 +1196,45 @@ func _update_construction(delta: float) -> void:
                 if not bool(building["enemy"]):
                     _set_status("Построено: " + str(building["name"]))
         buildings[i] = building
+    _update_building_repairs(delta)
+
+
+func _update_building_repairs(delta: float) -> void:
+    # Peasants with order "repair" restore HP on damaged completed friendly buildings.
+    for i in range(buildings.size()):
+        var building: Dictionary = buildings[i]
+        if not BuildingEconomy.can_repair(building):
+            continue
+        if bool(building.get("enemy", true)):
+            continue
+        var worker_index := -1
+        for j in range(units.size()):
+            var u: Dictionary = units[j]
+            if bool(u.get("enemy", false)) or str(u.get("kind", "")) != "peasant":
+                continue
+            if str(u.get("order", "")) != "repair":
+                continue
+            if int(u.get("repair_id", -1)) != int(building.get("id", -1)):
+                continue
+            if float(u.get("hp", 0.0)) <= 0.0:
+                continue
+            worker_index = j
+            break
+        if worker_index < 0:
+            continue
+        var worker: Dictionary = units[worker_index]
+        if Vector2(worker["pos"]).distance_to(Vector2(building["pos"])) > 48.0:
+            worker["pos"] = _move_with_terrain(Vector2(worker["pos"]), Vector2(building["pos"]), float(worker["speed"]), delta, str(worker["kind"]), false)
+            units[worker_index] = worker
+            continue
+        var before_hp := float(building.get("hp", 0.0))
+        building = BuildingEconomy.apply_repair(building, delta, true)
+        buildings[i] = building
+        if float(building["hp"]) >= float(building["max_hp"]) - 0.01:
+            worker["order"] = "idle"
+            worker.erase("repair_id")
+            units[worker_index] = worker
+            _set_status("Отремонтировано: " + str(building.get("name", "здание")))
 
 
 func _action(action: String) -> void:
