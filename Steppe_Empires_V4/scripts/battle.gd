@@ -2272,6 +2272,13 @@ func _process(delta: float) -> void:
                 scan_timer = 0.0
             unit["target_scan_timer"] = scan_timer
             target_index = cached_target_index
+            # Archers must react immediately to a nearby melee threat, even
+            # while their normal target-scan cache is still valid.
+            if str(unit.get("kind", "")) == "archer":
+                var close_threat := _nearest_enemy(i, _archer_retreat_distance())
+                if close_threat >= 0:
+                    target_index = close_threat
+                    unit["combat_target_index"] = close_threat
         else:
             unit["combat_target_index"] = -1
             unit["target_scan_ready"] = false
