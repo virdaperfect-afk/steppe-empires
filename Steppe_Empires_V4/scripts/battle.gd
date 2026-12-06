@@ -909,7 +909,7 @@ func _process(delta: float) -> void:
                 unit["order"] = "idle"
                 unit.erase("build_id")
             else:
-                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), float(unit["speed"]), delta)
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
@@ -1296,7 +1296,7 @@ func _is_steppe(position: Vector2) -> bool:
 
 
 func _is_mountain(position: Vector2) -> bool:
-    return Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0)).has_point(position) and not Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0)).has_point(position)
+    return Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0)).has_point(position)
 
 
 func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
