@@ -4,7 +4,7 @@ extends Node
 const Director = preload("res://scripts/campaign_director.gd")
 static var campaign_requested := false
 const SAVE_PATH := "user://steppe_campaign_progress.cfg"
-const SCENARIOS := ["bukhara_siege", "silk_road_caravan", "steppe_alliance"]
+const SCENARIOS := ["ail", "two_tribes", "gorge", "council", "steppe", "bukhara_city", "finale"]
 var battle: Node
 var state: Dictionary = {}
 var progression: Dictionary = {}
@@ -75,9 +75,14 @@ func _snapshot() -> Dictionary:
 		if building is Dictionary and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 1.0)) > 0.0:
 			friendly_buildings += 1
 	var allied_tribes := 0
+	var resolved_tribes := 0
 	for tribe in battle.get("tribes"):
-		if tribe is Dictionary and bool(tribe.get("alliance", false)) and not bool(tribe.get("destroyed", false)):
+		if not tribe is Dictionary:
+			continue
+		if bool(tribe.get("alliance", false)) and not bool(tribe.get("destroyed", false)):
 			allied_tribes += 1
+		if bool(tribe.get("alliance", false)) or bool(tribe.get("vassal", false)) or bool(tribe.get("joined", false)) or bool(tribe.get("destroyed", false)):
+			resolved_tribes += 1
 	var city_state: Dictionary = battle.get("city_state")
 	return {
 		"resources": (battle.get("resources") as Dictionary).duplicate(true),
@@ -85,6 +90,8 @@ func _snapshot() -> Dictionary:
 		"enemy_units_defeated": defeated_enemies.size(),
 		"completed_caravans": completed_caravans.size(),
 		"tribe_alliances": allied_tribes,
+		"tribes_resolved": resolved_tribes,
+		"player_flanking_kills": int(battle.get("player_flanking_kills")),
 		"city_captured": bool(city_state.get("captured", false)),
 		"elapsed_seconds": floori(float(battle.get("game_time")))
 	}
