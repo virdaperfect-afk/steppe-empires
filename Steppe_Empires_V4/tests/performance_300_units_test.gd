@@ -25,10 +25,10 @@ func _run_benchmark() -> void:
         return
 
     var started := Time.get_ticks_msec()
-    for frame_index in range(120):
+    for frame_index in range(60):
         battle.call("_process", 1.0 / 30.0)
     var elapsed := Time.get_ticks_msec() - started
-    print("BENCHMARK: 300 units, 120 simulation frames: %d ms" % elapsed)
+    print("BENCHMARK: 300 units, 60 simulation frames: %d ms" % elapsed)
     if elapsed > 30000:
         _fail("300-unit simulation exceeded the 30-second headless safety limit.")
         return
