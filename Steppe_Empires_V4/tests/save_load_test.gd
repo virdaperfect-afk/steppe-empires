@@ -1,6 +1,7 @@
 extends SceneTree
 
 const SAVE_PATH := "user://steppe_battle_save.dat"
+const CampaignRuntimeScript = preload("res://scripts/campaign_runtime.gd")
 
 
 func _initialize() -> void:
@@ -12,6 +13,7 @@ func _run_tests() -> void:
     if packed == null:
         _fail("Battle scene could not be loaded for save/load testing.")
         return
+    CampaignRuntimeScript.campaign_requested = true
     var battle: Node = packed.instantiate()
     root.add_child(battle)
     await process_frame
