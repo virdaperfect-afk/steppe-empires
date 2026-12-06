@@ -30,6 +30,45 @@ static func update_pasture_fertility(fertility: float, herd: int, grazing_rate: 
 	var recovery := maxf(0.0, recovery_rate) * delta
 	return clampf(fertility - grazing + recovery, 0.0, 100.0)
 
+static func migration_route_cost(distance: float, terrain_sequence: Array[String]) -> float:
+	if distance < 0.0:
+		return INF
+	var terrain_cost := 0.0
+	for terrain in terrain_sequence:
+		match terrain:
+			"grassland", "river_valley":
+				terrain_cost += 1.0
+			"steppe":
+				terrain_cost += 1.1
+			"forest":
+				terrain_cost += 1.35
+			"mountain":
+				terrain_cost += 2.0
+			"desert":
+				terrain_cost += 2.4
+			_:
+				terrain_cost += 1.5
+	return distance * (1.0 + terrain_cost / maxf(1.0, float(terrain_sequence.size())) * 0.25)
+
+static func choose_migration_destination(candidates: Array[Dictionary], herd: int) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score := -INF
+	if herd <= 0:
+		return best
+	for candidate in candidates:
+		if bool(candidate.get("occupied", false)) or bool(candidate.get("hostile", false)):
+			continue
+		var fertility := clampf(float(candidate.get("fertility", 0.0)), 0.0, 100.0)
+		var capacity := maxf(0.0, float(candidate.get("capacity", 0.0)))
+		var distance := maxf(0.0, float(candidate.get("route_cost", INF)))
+		if capacity < float(herd) or distance == INF:
+			continue
+		var score := fertility * 0.7 + minf(capacity / float(herd), 3.0) * 10.0 - distance * 0.02
+		if score > best_score:
+			best_score = score
+			best = candidate.duplicate(true)
+	return best
+
 static func should_migrate(fertility: float, herd: int, capacity: float, low_fertility_threshold: float = 25.0) -> bool:
 	return herd > 0 and capacity > 0.0 and fertility <= clampf(low_fertility_threshold, 0.0, 100.0)
 
