@@ -714,7 +714,7 @@ func _process(delta: float) -> void:
                 unit["order"] = "idle"
                 unit.erase("build_id")
             else:
-                unit["pos"] = unit["pos"].move_toward(buildings[build_index]["pos"], float(unit["speed"]) * delta)
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(buildings[build_index]["pos"]), float(unit["speed"]), delta)
         elif order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
@@ -724,7 +724,7 @@ func _process(delta: float) -> void:
                 var node: Dictionary = resource_nodes[node_index]
                 var node_distance: float = unit["pos"].distance_to(node["pos"])
                 if node_distance > float(node["radius"]):
-                    unit["pos"] = unit["pos"].move_toward(node["pos"], float(unit["speed"]) * delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), float(unit["speed"]), delta)
                 else:
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
@@ -763,7 +763,7 @@ func _process(delta: float) -> void:
                 var movement_step: float = minf(distance - float(unit["range"]), float(unit["speed"]) * delta)
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
-                unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
+                unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), float(unit["speed"]), delta)
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
             for b in range(buildings.size()):
@@ -780,7 +780,7 @@ func _process(delta: float) -> void:
                     buildings[aul_index] = aul
                     unit["cooldown"] = 1.0
         elif order in ["move", "attack_move", "retreat"]:
-            unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
+            unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(unit["target"]), float(unit["speed"]), delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
 
@@ -1229,6 +1229,22 @@ func _check_end() -> void:
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
     return (screen_position - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
+
+
+func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vector2:
+    var river_left := 1750.0
+    var river_right := 2110.0
+    var crosses_river := (from_position.x < river_left and target_position.x > river_right) or (from_position.x > river_right and target_position.x < river_left)
+    if crosses_river:
+        var ford_center := Vector2(1930.0, 2065.0)
+        if from_position.distance_to(ford_center) > 85.0:
+            return ford_center
+    return target_position
+
+
+func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float) -> Vector2:
+    var waypoint := _terrain_waypoint(position, target_position)
+    return _world_clamp(position.move_toward(waypoint, speed * delta))
 
 
 func _world_clamp(position: Vector2) -> Vector2:
