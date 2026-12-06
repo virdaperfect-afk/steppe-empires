@@ -54,13 +54,13 @@ func _run_tests() -> void:
         _fail("Bukhara's starting defensive wall was not created.")
         return
     wall_test_archer["pos"] = wall_position
-    if not is_equal_approx(float(battle.call("_wall_defense_multiplier", wall_test_archer)), 1.25):
-        _fail("An archer stationed behind an intact friendly wall must receive the 25% defense bonus.")
+    if not is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", wall_test_archer)), 0.75):
+        _fail("An archer behind an intact friendly wall must take 25% less incoming projectile damage.")
         return
     enemy_walls[wall_index]["hp"] = 0.0
     battle.set("buildings", enemy_walls)
-    if not is_equal_approx(float(battle.call("_wall_defense_multiplier", wall_test_archer)), 1.0):
-        _fail("A breached wall must no longer grant its archer defense bonus.")
+    if not is_equal_approx(float(battle.call("_wall_incoming_damage_multiplier", wall_test_archer)), 1.0):
+        _fail("A breached wall must no longer reduce incoming damage to its archer.")
         return
     battle.set("buildings", enemy_walls)
 
