@@ -4,6 +4,8 @@ const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
+const SteppeBuildingVisuals = preload("res://scripts/building_visuals.gd")
+const WorldMapRules = preload("res://scripts/world_map.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
 const StrategyRules = preload("res://scripts/strategy_tactics.gd")
 const PrisonersRules = preload("res://scripts/prisoners.gd")
@@ -25,7 +27,7 @@ const UnitVisualRegistry = preload("res://scripts/presentation/unit_visual_regis
 const HorsesRules = preload("res://scripts/horses.gd")
 const FogRules = preload("res://scripts/fog_of_war.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
-const WORLD_SIZE := Vector2(4096.0, 4096.0)
+const WORLD_SIZE := Vector2(6144.0, 6144.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
 
@@ -97,6 +99,9 @@ var fog_visibility_initialized := false
 var _player_vision_observers: Array = []
 var _visible_enemy_ids: Dictionary = {}
 var _known_enemy_building_ids: Dictionary = {}
+var explored_regions: Dictionary = {}
+var current_region_name := "Родная степь"
+var exploration_timer := 0.0
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -191,16 +196,9 @@ func _ready() -> void:
     nations = DiplomacyRules.initialize_nations(parsed_nations["nations"])
     _generate_terrain_details()
     _build_navigation_grid()
-    resource_nodes = [
-        {"type": "food", "pos": Vector2(900, 3450), "amount": 1800.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
-        {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0},
-        {"type": "stone", "pos": Vector2(1050, 2250), "amount": 1600.0, "radius": 46.0},
-        {"type": "stone", "pos": Vector2(2450, 1450), "amount": 1800.0, "radius": 50.0}
-    ]
+    resource_nodes = WorldMapRules.resource_layout()
+    resource_nodes.append({"type": "stone", "pos": Vector2(1050, 2250), "amount": 1600.0, "radius": 46.0, "region": "home_steppe"})
+    resource_nodes.append({"type": "stone", "pos": Vector2(2450, 1450), "amount": 1800.0, "radius": 50.0, "region": "ridge_pass"})
     _create_initial_buildings()
     _refresh_siege_navigation()
     city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
@@ -639,11 +637,11 @@ func _refresh_hud() -> void:
         var night_tag := ""
         if NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed):
             night_tag = " · НОЧЬ"
-        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Авторитет %d  |  %s%s  |  Плен %d%s" % [
+        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Авторитет %d  |  %s%s  |  %s  |  Плен %d%s" % [
             int(resources.get("food", 0)), int(resources.get("wood", 0)), int(resources.get("gold", 0)),
             int(resources.get("stone", 0)), int(resources.get("horses", 0)),
             population, population_limit, int(player_fear), int(player_respect), int(player_authority),
-            str(season_state.get("name", "")), night_tag, player_prisoners, training_status
+            str(season_state.get("name", "")), night_tag, current_region_name, player_prisoners, training_status
         ]
     _refresh_world_hud()
     _refresh_diplomacy_hud()
@@ -2205,6 +2203,10 @@ func _process(delta: float) -> void:
     _update_coalition_ai(delta)
     _update_fatigue(delta)
     _update_pastures(delta)
+    exploration_timer += delta
+    if exploration_timer >= 0.75:
+        exploration_timer = 0.0
+        _update_exploration()
     fog_refresh_timer += delta
     if not fog_visibility_initialized or fog_refresh_timer >= 0.25:
         fog_refresh_timer = 0.0
@@ -3252,9 +3254,10 @@ func _is_mountain(position: Vector2) -> bool:
 
 
 func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
+    var multiplier := WorldMapRules.terrain_speed_at(position)
     if not is_enemy and _is_cavalry(kind) and _is_steppe(position):
-        return 1.15
-    return 1.0
+        multiplier *= 1.15
+    return multiplier
 
 
 func _effective_armor(unit: Dictionary) -> float:
@@ -3877,7 +3880,7 @@ func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vect
 
 func _build_navigation_grid() -> void:
     navigation_grid = AStarGrid2D.new()
-    navigation_grid.region = Rect2i(0, 0, 64, 64)
+    navigation_grid.region = Rect2i(0, 0, 96, 96)
     navigation_grid.cell_size = Vector2(64.0, 64.0)
     navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
     navigation_grid.update()
@@ -3886,8 +3889,8 @@ func _build_navigation_grid() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    for x in range(96):
+        for y in range(96):
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked_river := river.has_point(center) and not ford.has_point(center)
             var blocked_mountain := mountain_range.has_point(center) and not mountain_pass.has_point(center)
@@ -3902,8 +3905,8 @@ func _refresh_siege_navigation() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    for x in range(96):
+        for y in range(96):
             var cell := Vector2i(x, y)
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked := (river.has_point(center) and not ford.has_point(center)) or (mountain_range.has_point(center) and not mountain_pass.has_point(center))
@@ -3922,8 +3925,8 @@ func _refresh_siege_navigation() -> void:
 
 func _world_to_grid(position: Vector2) -> Vector2i:
     return Vector2i(
-        clampi(floori(position.x / 64.0), 0, 63),
-        clampi(floori(position.y / 64.0), 0, 63)
+        clampi(floori(position.x / 64.0), 0, 95),
+        clampi(floori(position.y / 64.0), 0, 95)
     )
 
 
@@ -3936,7 +3939,7 @@ func _nearest_walkable_cell(origin: Vector2i) -> Vector2i:
                 if abs(x) != radius and abs(y) != radius:
                     continue
                 var candidate := origin + Vector2i(x, y)
-                if candidate.x < 0 or candidate.x >= 64 or candidate.y < 0 or candidate.y >= 64:
+                if candidate.x < 0 or candidate.x >= 96 or candidate.y < 0 or candidate.y >= 96:
                     continue
                 if not navigation_grid.is_point_solid(candidate):
                     return candidate
@@ -4013,6 +4016,76 @@ func _clamp_camera() -> void:
     camera_pos.y = clampf(camera_pos.y, min_y, max_y)
 
 
+func _update_exploration() -> void:
+    var current_region: Dictionary = {}
+    for unit in units:
+        if bool(unit.get("enemy", false)) or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var region := WorldMapRules.region_at(Vector2(unit.get("pos", Vector2.ZERO)))
+        if region.is_empty():
+            continue
+        var region_id := str(region.get("id", ""))
+        if region_id != "":
+            explored_regions[region_id] = true
+        if current_region.is_empty() or int(unit.get("id", -1)) == commander_unit_id:
+            current_region = region
+    if not current_region.is_empty():
+        current_region_name = str(current_region.get("name", current_region_name))
+
+
+func _draw_world_regions() -> void:
+    for region in WorldMapRules.regions():
+        var region_id := str(region.get("id", ""))
+        var tint: Color = region.get("color", Color("#bca77d"))
+        tint.a = 0.16 if bool(explored_regions.get(region_id, false)) else 0.045
+        draw_rect(Rect2(region.get("rect", Rect2())), tint)
+        if bool(explored_regions.get(region_id, false)):
+            var region_rect: Rect2 = region.get("rect", Rect2())
+            draw_string(ThemeDB.fallback_font, region_rect.position + Vector2(24, 42), str(region.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.18, 0.16, 0.12, 0.72))
+
+
+func _draw_world_overlays() -> void:
+    for road in WorldMapRules.roads():
+        var points: Array = road
+        for i in range(points.size() - 1):
+            draw_line(points[i], points[i + 1], Color("#876a45"), 20.0)
+            draw_line(points[i], points[i + 1], Color("#c6a879"), 11.0)
+    for item in WorldMapRules.scenery():
+        var p: Vector2 = item.get("pos", Vector2.ZERO)
+        var scale := float(item.get("scale", 1.0))
+        match str(item.get("kind", "")):
+            "tree":
+                draw_circle(p + Vector2(0, 7) * scale, 9.0 * scale, Color("#594b31"))
+                draw_circle(p, 15.0 * scale, Color("#526c3d"))
+                draw_circle(p + Vector2(-4, -5) * scale, 7.0 * scale, Color("#78934d"))
+            "hill":
+                draw_colored_polygon(PackedVector2Array([p + Vector2(-34, 8) * scale, p + Vector2(0, -22) * scale, p + Vector2(38, 8) * scale]), Color("#a18b64"))
+                draw_line(p + Vector2(-24, 3) * scale, p + Vector2(0, -18) * scale, Color("#c5ad82"), 3.0)
+            "lake":
+                draw_circle(p, 20.0 * scale, Color("#5d8791"))
+                draw_circle(p, 16.0 * scale, Color("#83aeb0"))
+            "mine":
+                draw_circle(p, 13.0 * scale, Color("#625b50"))
+                draw_circle(p + Vector2(-4, -4) * scale, 4.0 * scale, Color("#d2b579"))
+            "mountain":
+                draw_colored_polygon(PackedVector2Array([p + Vector2(-34, 15) * scale, p + Vector2(0, -38) * scale, p + Vector2(36, 15) * scale]), Color("#827b70"))
+                draw_colored_polygon(PackedVector2Array([p + Vector2(-7, -25) * scale, p + Vector2(0, -38) * scale, p + Vector2(9, -24) * scale]), Color("#ded7c9"))
+            "dune":
+                draw_arc(p, 34.0 * scale, PI, TAU, 18, Color("#a77d45"), 3.0)
+    for settlement in WorldMapRules.settlements():
+        var p: Vector2 = settlement.get("pos", Vector2.ZERO)
+        var c := Color(str(settlement.get("color", "#a58b5c")))
+        draw_circle(p, 24.0, Color("#3d3024"))
+        draw_circle(p, 18.0, c)
+        draw_circle(p, 7.0, Color("#ead7ae"))
+        draw_string(ThemeDB.fallback_font, p + Vector2(24, -18), str(settlement.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 220.0, 13, Color("#3d3024"))
+    for landmark in WorldMapRules.landmark_labels():
+        var p: Vector2 = landmark.get("pos", Vector2.ZERO)
+        var region := WorldMapRules.region_at(p)
+        if region.is_empty() or bool(explored_regions.get(str(region.get("id", "")), false)):
+            draw_string(ThemeDB.fallback_font, p + Vector2(10, -10), str(landmark.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, 220.0, 16, Color("#fff0cf"))
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -4020,19 +4093,21 @@ func _draw() -> void:
         Vector2(camera_zoom, camera_zoom)
     )
     draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#c5ad78"))
+    _draw_world_regions()
 
     # Terrain bands and the river corridor with a single ford.
     draw_rect(Rect2(Vector2(0, 1800), Vector2(1850, 2296)), Color("#91a45d"))
     draw_rect(Rect2(Vector2(250, 2550), Vector2(1250, 1050)), Color("#82964f"))
-    draw_rect(Rect2(Vector2(2550, 0), Vector2(1546, 4096)), Color("#d5bd8c"))
-    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, 4096)), Color("#7199a8"))
+    draw_rect(Rect2(Vector2(2550, 0), Vector2(WORLD_SIZE.x - 2550.0, WORLD_SIZE.y)), Color("#d5bd8c"))
+    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, WORLD_SIZE.y)), Color("#7199a8"))
     draw_rect(Rect2(Vector2(1690, 1940), Vector2(480, 250)), Color("#d9c58f"))
-    draw_line(Vector2(1750, 0), Vector2(1750, 4096), Color("#527f91"), 10.0)
-    draw_line(Vector2(2110, 0), Vector2(2110, 4096), Color("#527f91"), 10.0)
+    draw_line(Vector2(1750, 0), Vector2(1750, WORLD_SIZE.y), Color("#527f91"), 10.0)
+    draw_line(Vector2(2110, 0), Vector2(2110, WORLD_SIZE.y), Color("#527f91"), 10.0)
     draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"))
     # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
     draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
     draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
+    SteppeBuildingVisuals.draw_terrain_texture(self, WORLD_SIZE)
     for ridge_index in range(6):
         var ridge_x := 2460.0 + float(ridge_index) * 82.0
         var ridge_y := 980.0 + float((ridge_index % 3)) * 150.0
@@ -4059,6 +4134,7 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    _draw_world_overlays()
     for tribe in tribes:
         if bool(tribe.get("destroyed", false)):
             continue
@@ -4082,82 +4158,10 @@ func _draw() -> void:
     draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#c09a63"), 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(3440.0, 1210.0), "ЮЖНЫЕ ВОРОТА", HORIZONTAL_ALIGNMENT_LEFT, 140.0, 13, Color("#4c3928"))
     for building in buildings:
-        var p: Vector2 = building["pos"]
-        var kind := str(building["kind"])
+        var p: Vector2 = building.get("pos", Vector2.ZERO)
         if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _known_enemy_building_ids.has(int(building.get("id", -1))):
             continue
-        var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
-        if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _is_position_visible_to_player(p):
-            tint = Color("#77736b")
-        if kind == "watchtower":
-            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
-            draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
-            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#d2b579"), false, 3.0)
-            draw_line(p + Vector2(-28, -25), p + Vector2(-28, 22), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(28, -25), p + Vector2(28, 22), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(-20, -35), p + Vector2(20, -35), Color("#ead6ad"), 3.0)
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-36, -27), p + Vector2(0, -55), p + Vector2(36, -27)]), Color("#8e3f2f"))
-            draw_circle(p + Vector2(0, -8), 8.0, tint.lightened(0.25))
-            if float(building["hp"]) < float(building["max_hp"]):
-                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64, 5)), Color("#342820"))
-                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
-            continue
-        if kind == "wall":
-            var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
-            var wall_normal := wall_axis.orthogonal()
-            if float(building["hp"]) <= 0.0:
-                var rubble := PackedVector2Array([
-                    p - wall_axis * 48.0 - wall_normal * 5.0,
-                    p - wall_axis * 34.0 - wall_normal * 16.0,
-                    p - wall_axis * 18.0 - wall_normal * 3.0,
-                    p - wall_axis * 4.0 - wall_normal * 13.0,
-                    p + wall_axis * 12.0 - wall_normal * 2.0,
-                    p + wall_axis * 31.0 - wall_normal * 12.0,
-                    p + wall_axis * 48.0 + wall_normal * 4.0,
-                    p + wall_axis * 28.0 + wall_normal * 12.0,
-                    p + wall_axis * 4.0 + wall_normal * 7.0,
-                    p - wall_axis * 16.0 + wall_normal * 16.0,
-                    p - wall_axis * 36.0 + wall_normal * 8.0
-                ])
-                draw_colored_polygon(rubble, Color("#74634f"))
-                draw_line(p - wall_axis * 34.0 - wall_normal * 2.0, p + wall_axis * 32.0 + wall_normal * 5.0, Color("#b49a72"), 4.0)
-                continue
-            var wall_corners := PackedVector2Array([
-                p - wall_axis * 58.0 - wall_normal * 18.0,
-                p + wall_axis * 58.0 - wall_normal * 18.0,
-                p + wall_axis * 58.0 + wall_normal * 18.0,
-                p - wall_axis * 58.0 + wall_normal * 18.0
-            ])
-            draw_colored_polygon(wall_corners, tint)
-            for corner_index in range(4):
-                draw_line(wall_corners[corner_index], wall_corners[(corner_index + 1) % 4], Color("#d2b579"), 3.0)
-            for crenel_index in range(5):
-                var crenel_position := p + wall_axis * (float(crenel_index) - 2.0) * 24.0
-                draw_line(crenel_position - wall_normal * 18.0, crenel_position - wall_normal * 28.0, Color("#ead6ad"), 5.0)
-            if float(building["hp"]) < float(building["max_hp"]):
-                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * 32.0, Color("#342820"), 5.0)
-                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * (32.0 * float(building["hp"]) / float(building["max_hp"])), Color("#76bb61"), 5.0)
-            continue
-        var half := Vector2(48, 38)
-        if kind == "aul": half = Vector2(82, 68)
-        elif kind == "palace": half = Vector2(94, 82)
-        elif kind == "wall": half = Vector2(58, 18)
-        elif kind == "house": half = Vector2(42, 34)
-        elif kind == "barracks" or kind == "stable": half = Vector2(58, 42)
-        draw_rect(Rect2(p - half, half * 2.0), tint, true)
-        draw_rect(Rect2(p - half, half * 2.0), Color("#d2b579"), false, 3.0)
-        if kind == "palace":
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-62, -10), p, p + Vector2(62, -10), p + Vector2(0, -75)]), Color("#bd8b4e"))
-            draw_string(ThemeDB.fallback_font, p + Vector2(-42, 5), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, 100, 15, Color("#fff0cf"))
-        elif kind == "aul":
-            draw_string(ThemeDB.fallback_font, p + Vector2(-36, 5), "АИЛ", HORIZONTAL_ALIGNMENT_LEFT, 80, 18, Color.WHITE)
-        elif kind == "wall":
-            draw_line(p + Vector2(-50, 0), p + Vector2(50, 0), Color("#9d8b6d"), 8.0)
-        if not bool(building["completed"]):
-            draw_arc(p, 58.0, 0.0, TAU * float(building["progress"]), 24, Color("#f3d37a"), 4.0)
-        if float(building["hp"]) < float(building["max_hp"]):
-            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64, 5)), Color("#342820"))
-            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
+        SteppeBuildingVisuals.draw_building(self, building)
 
     for projectile in projectiles:
         var arrow_position: Vector2 = projectile["pos"]

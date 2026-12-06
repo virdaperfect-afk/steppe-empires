@@ -407,6 +407,15 @@ jobs:
           fi
           grep -q "PASS: 3D meshes" logs/world3d-buildings-test.log
 
+      - name: Run campaign director and building asset regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/campaign_director_test.gd 2>&1 | tee logs/campaign-director-test.log
+          grep -q "CAMPAIGN DIRECTOR TESTS PASSED" logs/campaign-director-test.log
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/building_assets_test.gd 2>&1 | tee logs/building-assets-test.log
+          grep -q "BUILDING ASSET TESTS PASSED" logs/building-assets-test.log
+
       - name: Run 3D RTS world smoke test
         shell: bash
         run: |

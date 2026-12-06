@@ -1,0 +1,82 @@
+name: Build and import 3D buildings
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/build-3d-assets.yml"
+      - "Steppe_Empires_V4/project.godot"
+  push:
+    branches:
+      - "ai/chatgpt/visual-polish-foundation"
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/build-3d-assets.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Blender and validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+
+      - name: Generate six GLB building models
+        run: blender --background --python tools/blender/generate_buildings.py
+
+      - name: Verify generated GLB assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=(nomad_yurt bukhara_palace steppe_barracks steppe_stable silk_road_market fortress_watchtower)
+          for asset in "${expected[@]}"; do
+            file="Steppe_Empires_V4/assets/3d/buildings/${asset}.glb"
+            test -s "$file"
+            size=$(stat -c%s "$file")
+            test "$size" -gt 1024
+            echo "OK $file ($size bytes)"
+          done
+
+      - name: Install Godot 4.3
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import generated assets with Godot
+        run: |
+          godot --headless --editor --path Steppe_Empires_V4 --quit
+
+      - name: Commit validated GLB assets to the PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Steppe_Empires_V4/assets/3d/buildings/*.glb
+          if git diff --cached --quiet; then
+            echo "No generated asset changes to commit."
+          else
+            git commit -m "Add generated and Godot-validated 3D building models"
+            git push origin HEAD:${{ github.head_ref }}
+          fi
+
+      - name: Upload generated models
+        uses: actions/upload-artifact@v4
+        with:
+          name: steppe-empires-3d-buildings
+          path: Steppe_Empires_V4/assets/3d/buildings/*.glb
+          if-no-files-found: error
+          retention-days: 30

@@ -10,6 +10,15 @@ const UNIT_SEPARATION := 1.15
 const COMBAT_DETECTION_RANGE := 22.0
 const MELEE_RANGE := 1.8
 const PROJECTILE_SPEED := 22.0
+const BUILDING_MODEL_PATHS := {
+    "aul": "res://assets/3d/buildings/nomad_yurt.glb",
+    "palace": "res://assets/3d/buildings/bukhara_palace.glb",
+    "barracks": "res://assets/3d/buildings/steppe_barracks.glb",
+    "stable": "res://assets/3d/buildings/steppe_stable.glb",
+    "market": "res://assets/3d/buildings/silk_road_market.glb",
+    "watchtower": "res://assets/3d/buildings/fortress_watchtower.glb"
+}
+const BUILDING_MODEL_SCALES := {"aul": 0.9, "palace": 0.62, "barracks": 0.78, "stable": 0.74, "market": 0.78, "watchtower": 0.72}
 const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
 
 var camera: Camera3D
@@ -122,6 +131,17 @@ func _build_settlement() -> void:
 
 
 func _build_structure_visual(structure: Node3D, plan: Dictionary) -> void:
+    var kind := str(plan.get("kind", ""))
+    var model_path := str(BUILDING_MODEL_PATHS.get(kind, ""))
+    if model_path != "" and ResourceLoader.exists(model_path):
+        var packed_model := load(model_path) as PackedScene
+        if packed_model != null:
+            var model := packed_model.instantiate() as Node3D
+            if model != null:
+                model.scale = Vector3.ONE * float(BUILDING_MODEL_SCALES.get(kind, 0.75))
+                model.position = Vector3.ZERO
+                structure.add_child(model)
+                return
     var footprint: Vector3 = plan["size"]
     var body := MeshInstance3D.new()
     var body_mesh := BoxMesh.new()

@@ -28,6 +28,8 @@ TESTS=(
   tests/fatigue_test.gd
   tests/fog_horses_test.gd
   tests/world_map_test.gd
+  tests/campaign_director_test.gd
+  tests/building_assets_test.gd
   tests/unit_anim_state_test.gd
   tests/unit_draw_animation_test.gd
   tests/strategy_formations_test.gd
