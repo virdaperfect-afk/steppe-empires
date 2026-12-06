@@ -71,6 +71,7 @@ var tribes_destroyed_count := 0
 var event_choice_buttons: Array[Button] = []
 var player_epithet := ""
 var cavalry_wins := 0
+var player_flanking_kills := 0
 var player_has_spy := false
 var night_elapsed := 0.0
 var player_slaves := 0
@@ -2441,7 +2442,8 @@ func _process(delta: float) -> void:
                         unit["cooldown"] = 1.4
                     else:
                         var combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
-                        var melee_hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index))
+                        var flanking_strike := _is_flanking_position(i, target_index)
+                        var melee_hit := _cavalry_attack_damage(unit, target, flanking_strike)
                         if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
                             var on_mountain := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
                             melee_hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mountain, true)
@@ -2469,9 +2471,12 @@ func _process(delta: float) -> void:
                                 var upgraded_max_hp := base_max_hp * ExperienceRules.hp_multiplier(next_level)
                                 unit["max_hp"] = upgraded_max_hp
                                 unit["hp"] = float(unit.get("hp", previous_max_hp)) + upgraded_max_hp - previous_max_hp
-                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))):
-                            cavalry_wins += 1
-                            player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)):
+                            if flanking_strike:
+                                player_flanking_kills += 1
+                            if _is_cavalry(str(unit.get("kind", ""))):
+                                cavalry_wins += 1
+                                player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
