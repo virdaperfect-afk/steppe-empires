@@ -334,6 +334,35 @@ func _run_tests() -> void:
             if separation < 41.9:
                 _fail("Movement formation assigned overlapping destinations.")
                 return
+    battle.call("_set_formation", "line")
+    var line_offsets: Array[Vector2] = []
+    for slot in range(5):
+        line_offsets.append(battle.call("_formation_offset", slot, 5))
+        if not is_zero_approx(line_offsets[slot].x):
+            _fail("Line formation did not keep units on a single front.")
+            return
+    battle.call("_set_formation", "wedge")
+    var wedge_offsets: Array[Vector2] = []
+    for slot in range(6):
+        wedge_offsets.append(battle.call("_formation_offset", slot, 6))
+    if wedge_offsets[0].x <= wedge_offsets[1].x or wedge_offsets[1].x != wedge_offsets[2].x:
+        _fail("Wedge formation did not create a leading point and paired rear ranks.")
+        return
+    for first in range(wedge_offsets.size()):
+        for second in range(first + 1, wedge_offsets.size()):
+            if wedge_offsets[first].distance_to(wedge_offsets[second]) < 41.9:
+                _fail("Wedge formation assigned overlapping destinations.")
+                return
+    battle.call("_set_formation", "square")
+    var square_offsets: Array[Vector2] = []
+    for slot in range(5):
+        square_offsets.append(battle.call("_formation_offset", slot, 5))
+    for first in range(square_offsets.size()):
+        for second in range(first + 1, square_offsets.size()):
+            if square_offsets[first].distance_to(square_offsets[second]) < 41.9:
+                _fail("Square formation assigned overlapping destinations.")
+                return
+    battle.call("_set_formation", "line")
     battle.set("selected", [0, 1, 2, 3, 4])
     battle.call("_issue_order_at", Vector2(1100, 1100))
     formation_units = battle.get("units")
