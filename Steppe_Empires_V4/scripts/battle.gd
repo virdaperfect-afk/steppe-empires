@@ -18,6 +18,8 @@ const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
+const HorsesRules = preload("res://scripts/horses.gd")
+const FogRules = preload("res://scripts/fog_of_war.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
@@ -84,7 +86,13 @@ var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
-var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50}
+var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50, "horses": 8}
+var pasture_timer := 0.0
+var fog_refresh_timer := 0.0
+var fog_visibility_initialized := false
+var _player_vision_observers: Array = []
+var _visible_enemy_ids: Dictionary = {}
+var _known_enemy_building_ids: Dictionary = {}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -588,8 +596,8 @@ func _refresh_hud() -> void:
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
-            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0),
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Лошади %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
+            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0), resources.get("horses", 0),
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
     _refresh_world_hud()
@@ -1012,8 +1020,71 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "kills": 0,
         "xp_level": 0
     })
+    if FogRules.feature_enabled(world_features):
+        _refresh_fog_visibility()
     if not enemy:
         population += 1
+
+
+func _can_train_unit(kind: String) -> bool:
+    if not bool(world_features.get("horses", false)):
+        return true
+    if not HorsesRules.can_recruit_cavalry(kind, int(resources.get("horses", 0))):
+        _set_status("Нужна лошадь для конницы.")
+        return false
+    return true
+
+
+func _spend_unit_horses(kind: String) -> bool:
+    if not bool(world_features.get("horses", false)):
+        return true
+    var result: Dictionary = HorsesRules.spend_on_recruit(kind, int(resources.get("horses", 0)))
+    if not bool(result.get("accepted", false)):
+        return false
+    resources["horses"] = int(result["horses"])
+    return true
+
+
+func _update_pastures(delta: float) -> void:
+    if not bool(world_features.get("horses", false)):
+        return
+    # The starting Kyrgyz steppe contains usable pasture.
+    var tick: Dictionary = HorsesRules.pasture_tick(pasture_timer, delta, true)
+    pasture_timer = float(tick["timer"])
+    if int(tick.get("produced", 0)) > 0:
+        resources["horses"] = int(resources.get("horses", 0)) + int(tick["produced"])
+        _refresh_hud()
+
+
+func _refresh_fog_visibility() -> void:
+    fog_visibility_initialized = true
+    _player_vision_observers.clear()
+    _visible_enemy_ids.clear()
+    for unit in units:
+        if not bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0:
+            _player_vision_observers.append(unit)
+    if not FogRules.feature_enabled(world_features):
+        for unit in units:
+            if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                _visible_enemy_ids[int(unit.get("id", -1))] = true
+        for building in buildings:
+            if bool(building.get("enemy", false)):
+                _known_enemy_building_ids[int(building.get("id", -1))] = true
+        return
+    for unit in units:
+        if not bool(unit.get("enemy", false)) or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        if FogRules.any_observer_sees(_player_vision_observers, Vector2(unit.get("pos", Vector2.ZERO))):
+            _visible_enemy_ids[int(unit.get("id", -1))] = true
+    for building in buildings:
+        if bool(building.get("enemy", false)) and _is_position_visible_to_player(Vector2(building.get("pos", Vector2.ZERO))):
+            _known_enemy_building_ids[int(building.get("id", -1))] = true
+
+
+func _is_position_visible_to_player(position: Vector2) -> bool:
+    if not FogRules.feature_enabled(world_features):
+        return true
+    return FogRules.any_observer_sees(_player_vision_observers, position)
 
 
 func _hire(kind: String) -> void:
@@ -1036,6 +1107,8 @@ func _hire(kind: String) -> void:
     if kind == "ram" and not _has_building("barracks"):
         _set_status("Для осадного тарана сначала построй казарму.")
         return
+    if not _can_train_unit(kind):
+        return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
         return
@@ -1043,6 +1116,12 @@ func _hire(kind: String) -> void:
     resources["food"] -= cost[0]
     resources["wood"] -= cost[1]
     resources["gold"] -= cost[2]
+    if not _spend_unit_horses(kind):
+        resources["food"] += cost[0]
+        resources["wood"] += cost[1]
+        resources["gold"] += cost[2]
+        _set_status("Нужна лошадь для конницы.")
+        return
     var training_time := float(data.get("train_time", 8.0))
     recruitment_queue.append({"kind": kind, "remaining": training_time})
     _set_status("Начато обучение: %s (%d сек.)" % [str(data.get("name", kind)), int(training_time)])
@@ -1971,6 +2050,11 @@ func _process(delta: float) -> void:
     _update_internal_events(delta)
     _update_coalition_ai(delta)
     _update_fatigue(delta)
+    _update_pastures(delta)
+    fog_refresh_timer += delta
+    if not fog_visibility_initialized or fog_refresh_timer >= 0.25:
+        fog_refresh_timer = 0.0
+        _refresh_fog_visibility()
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2784,6 +2868,10 @@ func _nearest_enemy(index: int, radius: float) -> int:
     for j in range(units.size()):
         if j == index or bool(units[j].get("neutral", false)) or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
+        if not side and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(units[j].get("id", -1))):
+            if not _is_position_visible_to_player(Vector2(units[j].get("pos", Vector2.ZERO))):
+                continue
+            _visible_enemy_ids[int(units[j].get("id", -1))] = true
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
         if is_spearman and _enemy_threatens_archer(j, side):
@@ -3738,7 +3826,11 @@ func _draw() -> void:
     for building in buildings:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
+        if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _known_enemy_building_ids.has(int(building.get("id", -1))):
+            continue
         var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        if bool(building.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _is_position_visible_to_player(p):
+            tint = Color("#77736b")
         if kind == "watchtower":
             draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
             draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
@@ -3824,6 +3916,8 @@ func _draw() -> void:
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
+        if bool(unit.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(unit.get("id", -1))):
+            continue
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
         if str(unit["kind"]) == "siege_tower":
