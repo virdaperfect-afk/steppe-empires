@@ -4,6 +4,7 @@ const Diplomacy = preload("res://scripts/diplomacy.gd")
 var failed := false
 
 func _initialize() -> void:
+    _test_nation_definitions()
     _test_war_and_hostage()
     _test_peace_alliance_and_tribute()
     _test_secret_alliance_and_puppet()
@@ -18,6 +19,18 @@ func _expect(condition: bool, message: String) -> void:
     if not condition:
         failed = true
         push_error("DIPLOMACY TEST FAILED: " + message)
+
+func _test_nation_definitions() -> void:
+    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/nations.json"))
+    _expect(parsed is Dictionary and parsed.has("nations"), "Nation data must be valid JSON with a nations collection.")
+    if not parsed is Dictionary or not parsed.has("nations"):
+        return
+    var definitions: Array = parsed["nations"]
+    _expect(definitions.size() == 7, "The world must define seven playable nations.")
+    var initialized: Array[Dictionary] = Diplomacy.initialize_nations(definitions)
+    _expect(initialized.size() == 7 and str(initialized[1].get("status", "")) == "war", "All seven nations must initialize and Bukhara must start at war in the siege scenario.")
+    for nation in definitions:
+        _expect(bool(nation.get("playable", false)) and (nation.get("unique_units", []) as Array).size() == 2, "Every playable nation must declare two unique units.")
 
 func _test_war_and_hostage() -> void:
     var result: Dictionary = Diplomacy.declare_war({"id":"khiva","relation":20,"status":"peace"},0.0,true)
