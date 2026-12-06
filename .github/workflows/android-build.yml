@@ -83,41 +83,40 @@ jobs:
           godot --headless --editor --path Steppe_Empires_V4 --quit 2>&1 | tee godot-import.log
           grep -E "Godot Engine v4\\.3" godot-import.log
 
-      - name: Configure Godot Android editor paths
+      - name: Configure Godot Android editor paths and debug signing
         shell: bash
         run: |
           set -euo pipefail
           SETTINGS="$HOME/.config/godot/editor_settings-4.3.tres"
-          mkdir -p "$(dirname "$SETTINGS")"
+          KEYSTORE="$HOME/.android/debug.keystore"
+          mkdir -p "$(dirname "$SETTINGS")" "$HOME/.android"
           if [ ! -s "$SETTINGS" ]; then
-            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS"
+            printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\n' > "$SETTINGS"
           fi
-          sed -i '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
-          sed -i '/^export\/android\/android_sdk_path = /d' "$SETTINGS"
-          printf '\nexport/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
-          printf 'export/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> "$SETTINGS"
-          grep -F "export/android/java_sdk_path = \"$JAVA_HOME\"" "$SETTINGS"
-          grep -F "export/android/android_sdk_path = \"$ANDROID_HOME\"" "$SETTINGS"
-
-      - name: Create temporary Android debug keystore
-        shell: bash
-        run: |
-          set -euo pipefail
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
+          keytool -genkeypair -v \\
+            -keystore "$KEYSTORE" \\
+            -storepass android \\
+            -alias androiddebugkey \\
+            -keypass android \\
+            -keyalg RSA -keysize 2048 -validity 10000 \\
             -dname "CN=Android Debug,O=Android,C=US"
-          keytool -list -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey
-          test -s "$RUNNER_TEMP/debug.keystore"
+          keytool -list -keystore "$KEYSTORE" -storepass android -alias androiddebugkey
+          sed -i '/^export\\/android\\/java_sdk_path = /d' "$SETTINGS"
+          sed -i '/^export\\/android\\/android_sdk_path = /d' "$SETTINGS"
+          sed -i '/^export\\/android\\/debug_keystore = /d' "$SETTINGS"
+          sed -i '/^export\\/android\\/debug_keystore_user = /d' "$SETTINGS"
+          sed -i '/^export\\/android\\/debug_keystore_pass = /d' "$SETTINGS"
+          printf '\\nexport/android/java_sdk_path = "%s"\\n' "$JAVA_HOME" >> "$SETTINGS"
+          printf 'export/android/android_sdk_path = "%s"\\n' "$ANDROID_HOME" >> "$SETTINGS"
+          printf 'export/android/debug_keystore = "%s"\\n' "$KEYSTORE" >> "$SETTINGS"
+          printf 'export/android/debug_keystore_user = "androiddebugkey"\\n' >> "$SETTINGS"
+          printf 'export/android/debug_keystore_pass = "android"\\n' >> "$SETTINGS"
+          grep -F "export/android/java_sdk_path = \\"$JAVA_HOME\\"" "$SETTINGS"
+          grep -F "export/android/android_sdk_path = \\"$ANDROID_HOME\\"" "$SETTINGS"
+          grep -F "export/android/debug_keystore = \\"$KEYSTORE\\"" "$SETTINGS"
+          test -s "$KEYSTORE"
 
       - name: Export Android APK
-        env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           set -euo pipefail
           mkdir -p Steppe_Empires_V4/dist
