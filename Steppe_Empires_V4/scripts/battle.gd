@@ -2212,8 +2212,12 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
     if navigation_grid == null:
         return [target_position]
     var start_cell := _nearest_walkable_cell(_world_to_grid(from_position))
-    var target_cell := _nearest_walkable_cell(_world_to_grid(target_position))
+    var original_target_cell := _world_to_grid(target_position)
+    var target_was_blocked := navigation_grid.is_point_solid(original_target_cell)
+    var target_cell := _nearest_walkable_cell(original_target_cell)
     if start_cell == target_cell:
+        if target_was_blocked:
+            return [Vector2(float(start_cell.x) * 64.0 + 32.0, float(start_cell.y) * 64.0 + 32.0)]
         return [target_position]
 
     var cache_key := "%d:%d>%d:%d" % [start_cell.x, start_cell.y, target_cell.x, target_cell.y]
@@ -2245,7 +2249,7 @@ func _move_with_terrain(position: Vector2, target_position: Vector2, speed: floa
     var path := _find_path(position, target_position)
     if path.is_empty():
         return position
-    var waypoint := target_position
+    var waypoint: Vector2 = path[path.size() - 1] if target_blocked else target_position
     for candidate in path:
         if position.distance_to(candidate) > 18.0:
             waypoint = candidate
