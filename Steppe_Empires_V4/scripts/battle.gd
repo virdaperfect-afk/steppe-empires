@@ -348,7 +348,9 @@ func _refresh_hud() -> void:
         event_log_label.text = "\n".join(event_log)
     if is_instance_valid(city_label) and not city_state.is_empty():
         var owner_text := "под контролем Бухары" if bool(city_state.get("owner_enemy", true)) else "под вашим контролем"
-        city_label.text = "БУХАРА · %s · Лояльность %d · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), str(city_state.get("governor_type", "нет"))]
+        var siege := _city_siege_snapshot() if bool(city_state.get("owner_enemy", true)) else city_state
+        var wall_text := "Стены: %d/4 проломов · Цитадель: %d%%" % [int(siege.get("breached_segments", 0)), roundi(100.0 * float(siege.get("citadel_hp", 0.0)) / maxf(1.0, float(siege.get("initial_citadel_hp", 1.0))))]
+        city_label.text = "БУХАРА · %s · Лояльность %d · %s · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), wall_text, str(city_state.get("governor_type", "нет"))]
     if is_instance_valid(surrender_button):
         surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
     if is_instance_valid(governor_option):
@@ -1186,20 +1188,21 @@ func _city_siege_snapshot() -> Dictionary:
     var center := Vector2(3500.0, 900.0)
     var wall_hp := 0.0
     var wall_max_hp := 0.0
+    var breached_segments := 0
     for building in buildings:
         if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
             wall_hp += float(building.get("hp", 0.0))
             wall_max_hp += float(building.get("max_hp", 400.0))
-    if wall_max_hp > 0.0:
-        snapshot["citadel_hp"] = wall_hp
-        snapshot["initial_citadel_hp"] = wall_max_hp
-        snapshot["wall_integrity"] = wall_hp / wall_max_hp
-    else:
-        for building in buildings:
-            if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
-                snapshot["citadel_hp"] = float(building.get("hp", 0.0))
-                snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
-                break
+            if float(building.get("hp", 0.0)) <= 0.0:
+                breached_segments += 1
+    snapshot["wall_integrity"] = wall_hp / wall_max_hp if wall_max_hp > 0.0 else 0.0
+    snapshot["breached_segments"] = breached_segments
+    # The citadel is the palace; wall HP must never be substituted for palace HP.
+    for building in buildings:
+        if str(building.get("kind", "")) == "palace" and bool(building.get("enemy", false)):
+            snapshot["citadel_hp"] = float(building.get("hp", 0.0))
+            snapshot["initial_citadel_hp"] = maxf(1.0, float(building.get("max_hp", 1400.0)))
+            break
     var defenders := 0
     var attack_power := 0.0
     var defense_power := 0.0
