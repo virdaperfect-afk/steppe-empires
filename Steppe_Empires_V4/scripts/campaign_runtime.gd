@@ -11,6 +11,7 @@ var progression: Dictionary = {}
 var seen_enemies: Dictionary = {}
 var defeated_enemies: Dictionary = {}
 var completed_caravans: Dictionary = {}
+var max_stockpile := 0
 var timer := 0.0
 var finished := false
 var title_label: Label
@@ -24,6 +25,8 @@ func _ready() -> void:
 	campaign_requested = false
 	battle = get_parent()
 	progression = _load_progression()
+	var starting_resources: Dictionary = battle.get("resources")
+	max_stockpile = int(starting_resources.get("food", 0)) + int(starting_resources.get("wood", 0)) + int(starting_resources.get("gold", 0))
 	var scenario := _next_scenario()
 	if scenario.is_empty():
 		finished = true
@@ -88,8 +91,12 @@ func _snapshot() -> Dictionary:
 		if bool(tribe.get("alliance", false)) or bool(tribe.get("vassal", false)) or bool(tribe.get("joined", false)) or bool(tribe.get("destroyed", false)):
 			resolved_tribes += 1
 	var city_state: Dictionary = battle.get("city_state")
+	var current_resources: Dictionary = battle.get("resources")
+	var current_stockpile := int(current_resources.get("food", 0)) + int(current_resources.get("wood", 0)) + int(current_resources.get("gold", 0))
+	max_stockpile = maxi(max_stockpile, current_stockpile)
 	return {
-		"resources": (battle.get("resources") as Dictionary).duplicate(true),
+		"resources": current_resources.duplicate(true),
+		"stockpile_total": max_stockpile,
 		"friendly_completed_buildings": friendly_buildings,
 		"enemy_units_defeated": defeated_enemies.size(),
 		"completed_caravans": completed_caravans.size(),
