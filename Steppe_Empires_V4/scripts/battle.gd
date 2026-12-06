@@ -2275,7 +2275,7 @@ func _process(delta: float) -> void:
             # Archers must react immediately to a nearby melee threat, even
             # while their normal target-scan cache is still valid.
             if str(unit.get("kind", "")) == "archer":
-                var close_threat := _nearest_enemy(i, _archer_retreat_distance())
+                var close_threat := _nearest_enemy(i, _archer_retreat_distance() + 1.0) # Include exact-boundary contacts despite strict distance comparison.
                 if close_threat >= 0:
                     target_index = close_threat
                     unit["combat_target_index"] = close_threat
