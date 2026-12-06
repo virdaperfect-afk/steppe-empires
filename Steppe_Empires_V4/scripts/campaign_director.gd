@@ -3,7 +3,7 @@ class_name SteppeCampaignDirector
 ## Campaign objective and world-event rules (Role E).
 ## Deterministic campaign rules consumed by campaign_runtime.gd in the live Battle scene.
 
-const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions", "capture_city", "complete_caravans", "tribe_alliances", "tribes_resolved", "flank_kills"]
+const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions", "capture_city", "complete_caravans", "tribe_alliances", "tribes_resolved", "flank_kills", "alliances_at_time"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
 
 const TERRAIN_FERTILITY := {
@@ -119,7 +119,7 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 			"description": "Удержите перемирие и добейтесь союза двух племён дипломатией.",
 			"objectives": [
 				create_objective("survive", 90, "Выдержать первые 90 секунд совета"),
-				create_objective("tribe_alliances", 2, "Заключить союзы с двумя племенами")
+				create_objective("alliances_at_time", 2, "Иметь два союза к концу совета")
 			],
 			"rewards": {"gold": 180, "authority": 12}
 		},
@@ -150,7 +150,7 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 			"description": "Удержите ханскую ставку под натиском противника и сохраните союз двух племён.",
 			"objectives": [
 				create_objective("survive", 240, "Удерживать ставку четыре минуты"),
-				create_objective("tribe_alliances", 2, "Сохранить союз двух племён")
+				create_objective("alliances_at_time", 2, "Сохранить два союза до конца обороны")
 			],
 			"rewards": {"gold": 400, "authority": 25}
 		}
@@ -286,6 +286,8 @@ static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> D
 			progress = mini(target, int(snapshot.get("tribes_resolved", 0)))
 		"flank_kills":
 			progress = mini(target, int(snapshot.get("player_flanking_kills", 0)))
+		"alliances_at_time":
+			progress = target if int(snapshot.get("elapsed_seconds", 0)) >= int(updated.get("duration_seconds", 90)) and int(snapshot.get("tribe_alliances", 0)) >= target else 0
 	updated["progress"] = maxi(0, progress)
 	updated["completed"] = int(updated["progress"]) >= target
 	return updated
