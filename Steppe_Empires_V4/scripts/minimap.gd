@@ -6,6 +6,30 @@ func _process(_delta: float) -> void:
     queue_redraw()
 
 
+func _gui_input(event: InputEvent) -> void:
+    var clicked := false
+    var local_position := Vector2.ZERO
+    if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+        clicked = true
+        local_position = event.position
+    elif event is InputEventScreenTouch and event.pressed:
+        clicked = true
+        local_position = event.position
+    if not clicked:
+        return
+    var world := get_parent().get_parent()
+    if world == null or size.x <= 0.0 or size.y <= 0.0:
+        return
+    var target := Vector2(
+        clampf(local_position.x / size.x, 0.0, 1.0) * WORLD_SIZE.x,
+        clampf(local_position.y / size.y, 0.0, 1.0) * WORLD_SIZE.y
+    )
+    world.set("camera_pos", target)
+    world.call("_clamp_camera")
+    world.queue_redraw()
+    accept_event()
+
+
 func _draw() -> void:
     var world := get_parent().get_parent()
     if world == null:
