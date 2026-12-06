@@ -22,6 +22,11 @@ func _run_tests() -> void:
         _fail("Campaign runtime state was not initialized before saving.")
         return
     campaign_runtime.set("completed_caravans", {4242: true})
+    campaign_runtime.set("max_stockpile", 1450)
+    campaign_runtime.set("finale_wave_timer", 17.5)
+    campaign_runtime.set("finale_wave_index", 2)
+    battle.set("player_flanking_kills", 5)
+    battle.set("campaign_truce_until", 90.0)
     var campaign_state: Dictionary = campaign_runtime.get("state").duplicate(true)
     campaign_state["save_test_marker"] = 77
     campaign_runtime.set("state", campaign_state)
@@ -44,6 +49,11 @@ func _run_tests() -> void:
     battle.get("units")[0]["pos"] = Vector2.ZERO
     battle.get("city_state")["loyalty"] = 1
     campaign_runtime.set("completed_caravans", {})
+    campaign_runtime.set("max_stockpile", 0)
+    campaign_runtime.set("finale_wave_timer", 0.0)
+    campaign_runtime.set("finale_wave_index", 0)
+    battle.set("player_flanking_kills", 0)
+    battle.set("campaign_truce_until", 0.0)
     campaign_state = campaign_runtime.get("state").duplicate(true)
     campaign_state.erase("save_test_marker")
     campaign_runtime.set("state", campaign_state)
@@ -69,6 +79,18 @@ func _run_tests() -> void:
     var restored_caravans: Dictionary = runtime.get("completed_caravans")
     if not restored_caravans.has(4242):
         _fail("Completed caravan objective progress was not restored from the save.")
+        return
+    if int(runtime.get("max_stockpile")) != 1450:
+        _fail("Peak campaign stockpile was not restored from the save.")
+        return
+    if not is_equal_approx(float(runtime.get("finale_wave_timer")), 17.5) or int(runtime.get("finale_wave_index")) != 2:
+        _fail("Finale reinforcement wave progress was not restored from the save.")
+        return
+    if int(battle.get("player_flanking_kills")) != 5:
+        _fail("Batyr flanking kill progress was not restored from the save.")
+        return
+    if not is_equal_approx(float(battle.get("campaign_truce_until")), 90.0):
+        _fail("The active campaign truce deadline was not restored from the save.")
         return
 
     var absolute_path := ProjectSettings.globalize_path(SAVE_PATH)
