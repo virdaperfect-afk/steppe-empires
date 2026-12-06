@@ -1,4 +1,5 @@
 name: Android APK build
+# Rebuild after correcting Android preset configuration.
 
 on:
   workflow_dispatch:
