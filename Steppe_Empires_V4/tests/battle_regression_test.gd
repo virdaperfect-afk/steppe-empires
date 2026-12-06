@@ -782,7 +782,12 @@ func _run_tests() -> void:
     battle.set("units", stable_fixture_units)
     battle.set("buildings", stable_fixture_buildings)
     battle.set("enemy_resources", stable_fixture_treasury)
-    battle.set("enemy_recruitment_queue", [])
+    battle.set("enemy_recruitment_queue", [
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0}
+    ])
     battle.call("_ai_tick")
     var stable_building_found := false
     var stable_builder_found := false
