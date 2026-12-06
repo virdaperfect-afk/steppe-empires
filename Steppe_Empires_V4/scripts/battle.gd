@@ -1374,7 +1374,16 @@ func _update_morale(unit_index: int, delta: float) -> void:
             morale -= 25.0
             seen_leader_events.append(event_id)
 
-    if _nearest_enemy(unit_index, 160.0) < 0:
+    var enemy_nearby := false
+    if bool(unit.get("target_scan_ready", false)):
+        var cached_target_index := int(unit.get("combat_target_index", -1))
+        if cached_target_index >= 0 and cached_target_index < units.size():
+            var cached_target: Dictionary = units[cached_target_index]
+            if float(cached_target["hp"]) > 0.0 and bool(cached_target["enemy"]) != unit_side:
+                enemy_nearby = unit_position.distance_to(Vector2(cached_target["pos"])) <= 160.0
+    else:
+        enemy_nearby = _nearest_enemy(unit_index, 160.0) >= 0
+    if not enemy_nearby:
         morale += 10.0 * maxf(0.0, delta)
 
     unit["morale_seen_events"] = seen_events
