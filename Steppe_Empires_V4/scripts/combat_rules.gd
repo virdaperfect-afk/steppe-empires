@@ -55,6 +55,10 @@ static func formation_world_positions(center: Vector2, facing: Vector2, formatio
 	var right := Vector2(-forward.y, forward.x)
 	for i in range(count):
 		var local: Vector2 = formation_slot_offset(formation, i, count, spacing)
+		# The world-space helper orients the line across the facing vector;
+		# the battle click-order helper separately preserves its legacy axis.
+		if formation == "line":
+			local = Vector2((float(i) - float(count - 1) * 0.5) * spacing, 0.0)
 		var world := center + right * local.x + forward * local.y
 		positions.append(world)
 	return positions
