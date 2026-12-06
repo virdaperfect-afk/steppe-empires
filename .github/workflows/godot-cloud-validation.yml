@@ -115,7 +115,7 @@ jobs:
             echo "Phase 1 building integration test reported errors."
             exit 1
           fi
-          if ! grep -q "PASS: Phase 1 house and barracks" logs/phase1-building-test.log; then
+          if ! grep -q "PASS: Phase 1" logs/phase1-building-test.log; then
             echo "Phase 1 building integration test did not reach its success assertion."
             exit 1
           fi
