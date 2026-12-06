@@ -1643,12 +1643,12 @@ func _update_ambush_and_disease(delta: float) -> void:
             unit["ambush_timer"] = AmbushRules.update_hidden_timer(float(unit.get("ambush_timer", 0.0)), moving, on_ambush_terrain, delta)
 
         if disease_on and do_disease_check and food_low and not bool(unit.get("sick", false)):
-            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var disease_pos: Vector2 = unit.get("pos", Vector2.ZERO)
             var nearby := 0
             for other in units:
                 if float(other.get("hp", 0.0)) <= 0.0:
                     continue
-                if Vector2(other.get("pos", Vector2.ZERO)).distance_to(pos) <= DiseaseRules.CLUSTER_RADIUS:
+                if Vector2(other.get("pos", Vector2.ZERO)).distance_to(disease_pos) <= DiseaseRules.CLUSTER_RADIUS:
                     nearby += 1
             if nearby >= DiseaseRules.CLUSTER_UNITS:
                 var exposure := float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL
