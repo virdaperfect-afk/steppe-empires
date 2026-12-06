@@ -570,11 +570,11 @@ func _run_tests() -> void:
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     var enemy_count_before_ai := 0
     for unit in units_before_recruitment:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count_before_ai += 1
     var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
     if enemy_count_before_ai >= 12:
-        _fail("Enemy recruitment fixture unexpectedly reached the army cap.")
+        _fail("Enemy combat recruitment fixture unexpectedly reached the army cap.")
         return
     battle.call("_ai_tick")
     if int(battle.get("resources")["food"]) != player_food_before_ai:
@@ -584,10 +584,10 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
     if enemy_count != enemy_count_before_ai + 1:
-        _fail("Enemy AI did not recruit exactly one unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
+        _fail("Enemy AI did not recruit exactly one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
         return
     var enemy_resources_after_ai: Dictionary = battle.get("enemy_resources")
     var enemy_spent_resources := (
