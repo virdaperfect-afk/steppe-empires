@@ -134,6 +134,7 @@ func _generate_terrain_details() -> void:
 
 func _make_hud() -> void:
     hud = CanvasLayer.new()
+    hud.name = "HUD"
     add_child(hud)
 
     var panel := PanelContainer.new()
