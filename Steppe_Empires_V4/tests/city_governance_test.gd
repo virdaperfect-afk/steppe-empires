@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Governance = preload("res://scripts/city_governance.gd")
+var failed := false
 
 
 func _initialize() -> void:
@@ -14,14 +15,17 @@ func _run_tests() -> void:
     _test_surrender_conditions()
     _test_surrender_outcomes()
     _test_governor_assignment()
+    if failed:
+        quit(1)
+        return
     print("CITY GOVERNANCE TESTS PASSED")
     quit(0)
 
 
 func _expect(condition: bool, message: String) -> void:
     if not condition:
-        push_error(message)
-        quit(1)
+        failed = true
+        push_error("CITY GOVERNANCE TEST FAILED: " + message)
 
 
 func _test_loyalty_clamping_and_rates() -> void:
@@ -49,7 +53,7 @@ func _test_rebellion_thresholds() -> void:
     _expect(is_equal_approx(Governance.rebellion_chance(30), 0.15), "Loyalty 30-49 rebellion chance mismatch.")
     _expect(is_equal_approx(Governance.rebellion_chance(15), 0.40), "Loyalty 15-29 rebellion chance mismatch.")
     _expect(is_equal_approx(Governance.rebellion_chance(14), 0.80), "Loyalty below 15 rebellion chance mismatch.")
-    _expect(not Governance.should_rebel(40, 0.12, 0.0, ""), "A roll above the 15% threshold must not rebel.")
+    _expect(not Governance.should_rebel(40, 0.16, 0.0, ""), "A roll above the 15% threshold must not rebel.")
     _expect(Governance.should_rebel(40, 0.10, 0.0, ""), "A roll below the 15% threshold must rebel.")
     _expect(not Governance.should_rebel(40, 0.11, 50.0, "just"), "Respect and a just governor must reduce rebellion risk.")
 
