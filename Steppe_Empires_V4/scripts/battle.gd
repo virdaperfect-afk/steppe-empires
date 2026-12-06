@@ -517,11 +517,19 @@ func _create_initial_buildings() -> void:
     _add_building("aul", Vector2(560, 2920), false, true)
     _add_building("barracks", Vector2(3370, 900), true, true)
     _add_building("palace", Vector2(3500, 900), true, true)
-    for offset in [Vector2(-130, -130), Vector2(130, -130), Vector2(-130, 130), Vector2(130, 130)]:
-        _add_building("wall", Vector2(3500, 900) + offset, true, true)
+
+    # Bukhara's defensive ring: four northern sections, three on each flank,
+    # and two southern sections leaving a deliberate central gate passage.
+    for wall_x in [3320.0, 3440.0, 3560.0, 3680.0]:
+        _add_building("wall", Vector2(wall_x, 650.0), true, true)
+    for wall_y in [770.0, 890.0, 1010.0]:
+        _add_building("wall", Vector2(3200.0, wall_y), true, true, PI * 0.5)
+        _add_building("wall", Vector2(3800.0, wall_y), true, true, PI * 0.5)
+    for wall_x in [3320.0, 3680.0]:
+        _add_building("wall", Vector2(wall_x, 1150.0), true, true)
 
 
-func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool = false) -> int:
+func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool = false, rotation: float = 0.0) -> int:
     var data: Dictionary = building_defs.get(kind, {})
     if data.is_empty():
         return -1
@@ -534,7 +542,7 @@ func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool
         "enemy": enemy, "completed": completed,
         "progress": 1.0 if completed else 0.0,
         "build_time": float(data.get("build_time", 18.0)), "builder_id": -1,
-        "defense_cooldown": 0.0
+        "defense_cooldown": 0.0, "rotation": rotation
     })
     if kind == "palace":
         palace_id = building_id
@@ -2328,7 +2336,10 @@ func _refresh_siege_navigation() -> void:
             if not blocked:
                 for building in buildings:
                     if str(building.get("kind", "")) == "wall" and bool(building.get("enemy", false)) and float(building.get("hp", 0.0)) > 0.0:
-                        if center.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 52.0:
+                        var wall_position: Vector2 = building.get("pos", Vector2.ZERO)
+                        var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
+                        var wall_offset := center - wall_position
+                        if absf(wall_offset.dot(wall_axis)) <= 66.0 and absf(wall_offset.dot(wall_axis.orthogonal())) <= 50.0:
                             blocked = true
                             break
             navigation_grid.set_point_solid(cell, blocked)
@@ -2474,6 +2485,14 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    # Open southern gate: visible stone posts and outward-swung wooden leaves.
+    draw_rect(Rect2(Vector2(3376.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
+    draw_rect(Rect2(Vector2(3606.0, 1131.0), Vector2(18.0, 38.0)), Color("#8a7658"), true)
+    draw_line(Vector2(3385.0, 1135.0), Vector2(3424.0, 1098.0), Color("#69452d"), 7.0)
+    draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#69452d"), 7.0)
+    draw_line(Vector2(3385.0, 1135.0), Vector2(3424.0, 1098.0), Color("#c09a63"), 2.0)
+    draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#c09a63"), 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(3440.0, 1210.0), "ЮЖНЫЕ ВОРОТА", HORIZONTAL_ALIGNMENT_LEFT, 140.0, 13, Color("#4c3928"))
     for building in buildings:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
@@ -2491,14 +2510,41 @@ func _draw() -> void:
                 draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64, 5)), Color("#342820"))
                 draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
             continue
-        if kind == "wall" and float(building["hp"]) <= 0.0:
-            draw_colored_polygon(PackedVector2Array([
-                p + Vector2(-48, -5), p + Vector2(-34, -16), p + Vector2(-18, -3),
-                p + Vector2(-4, -13), p + Vector2(12, -2), p + Vector2(31, -12),
-                p + Vector2(48, 4), p + Vector2(28, 12), p + Vector2(4, 7),
-                p + Vector2(-16, 16), p + Vector2(-36, 8)
-            ]), Color("#74634f"))
-            draw_line(p + Vector2(-34, -2), p + Vector2(32, 5), Color("#b49a72"), 4.0)
+        if kind == "wall":
+            var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
+            var wall_normal := wall_axis.orthogonal()
+            if float(building["hp"]) <= 0.0:
+                var rubble := PackedVector2Array([
+                    p - wall_axis * 48.0 - wall_normal * 5.0,
+                    p - wall_axis * 34.0 - wall_normal * 16.0,
+                    p - wall_axis * 18.0 - wall_normal * 3.0,
+                    p - wall_axis * 4.0 - wall_normal * 13.0,
+                    p + wall_axis * 12.0 - wall_normal * 2.0,
+                    p + wall_axis * 31.0 - wall_normal * 12.0,
+                    p + wall_axis * 48.0 + wall_normal * 4.0,
+                    p + wall_axis * 28.0 + wall_normal * 12.0,
+                    p + wall_axis * 4.0 + wall_normal * 7.0,
+                    p - wall_axis * 16.0 + wall_normal * 16.0,
+                    p - wall_axis * 36.0 + wall_normal * 8.0
+                ])
+                draw_colored_polygon(rubble, Color("#74634f"))
+                draw_line(p - wall_axis * 34.0 - wall_normal * 2.0, p + wall_axis * 32.0 + wall_normal * 5.0, Color("#b49a72"), 4.0)
+                continue
+            var wall_corners := PackedVector2Array([
+                p - wall_axis * 58.0 - wall_normal * 18.0,
+                p + wall_axis * 58.0 - wall_normal * 18.0,
+                p + wall_axis * 58.0 + wall_normal * 18.0,
+                p - wall_axis * 58.0 + wall_normal * 18.0
+            ])
+            draw_colored_polygon(wall_corners, tint)
+            for corner_index in range(4):
+                draw_line(wall_corners[corner_index], wall_corners[(corner_index + 1) % 4], Color("#d2b579"), 3.0)
+            for crenel_index in range(5):
+                var crenel_position := p + wall_axis * (float(crenel_index) - 2.0) * 24.0
+                draw_line(crenel_position - wall_normal * 18.0, crenel_position - wall_normal * 28.0, Color("#ead6ad"), 5.0)
+            if float(building["hp"]) < float(building["max_hp"]):
+                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * 32.0, Color("#342820"), 5.0)
+                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * (32.0 * float(building["hp"]) / float(building["max_hp"])), Color("#76bb61"), 5.0)
             continue
         var half := Vector2(48, 38)
         if kind == "aul": half = Vector2(82, 68)
