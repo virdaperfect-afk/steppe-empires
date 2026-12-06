@@ -242,12 +242,14 @@ func _run_tests() -> void:
     archer_units[archer_index]["pos"] = Vector2(1400, 1000)
     archer_units[archer_index]["order"] = "attack_move"
     battle.set("units", archer_units)
-    var close_range_before: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    var archer_position_before := Vector2(archer_units[archer_index]["pos"])
+    var threat_position_before := Vector2(archer_units[7]["pos"])
+    var retreat_direction := (archer_position_before - threat_position_before).normalized()
     battle.call("_process", 0.1)
     archer_units = battle.get("units")
-    var close_range_after: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
-    if close_range_after <= close_range_before:
-        _fail("Archer did not retreat when an enemy entered close range.")
+    var archer_displacement := Vector2(archer_units[archer_index]["pos"]) - archer_position_before
+    if archer_displacement.dot(retreat_direction) <= 0.0:
+        _fail("Archer did not move away from a nearby enemy threat.")
         return
     archer_units[archer_index]["hp"] = 0.0
     battle.set("units", archer_units)
