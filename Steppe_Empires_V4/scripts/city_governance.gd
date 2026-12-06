@@ -42,8 +42,9 @@ static func loyalty_delta(city: Dictionary, authority: float = 0.0, elapsed: flo
 
 static func advance_loyalty(city: Dictionary, authority: float = 0.0, elapsed: float = 1.0) -> Dictionary:
     var result := city.duplicate(true)
+    # Keep fractional progress internally. Rounding every tick discards small per-second
+    # rates (for example +0.01), preventing loyalty from ever changing.
     result["loyalty"] = clampf(float(result.get("loyalty", 50.0)) + loyalty_delta(result, authority, elapsed), LOYALTY_MIN, LOYALTY_MAX)
-    result["loyalty"] = int(round(float(result["loyalty"])))
     return result
 
 
