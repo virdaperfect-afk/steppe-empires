@@ -2238,7 +2238,9 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
 
 func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float, unit_kind: String = "", is_enemy: bool = false) -> Vector2:
     var effective_speed := speed * _terrain_speed_multiplier(unit_kind, position, is_enemy)
-    if _world_to_grid(position) == _world_to_grid(target_position):
+    var target_cell := _world_to_grid(target_position)
+    var target_blocked := navigation_grid != null and navigation_grid.is_point_solid(target_cell)
+    if _world_to_grid(position) == target_cell and not target_blocked:
         return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var path := _find_path(position, target_position)
     if path.is_empty():
@@ -2248,7 +2250,7 @@ func _move_with_terrain(position: Vector2, target_position: Vector2, speed: floa
         if position.distance_to(candidate) > 18.0:
             waypoint = candidate
             break
-    if waypoint.distance_to(target_position) < 48.0:
+    if waypoint.distance_to(target_position) < 48.0 and not target_blocked:
         waypoint = target_position
     return _world_clamp(position.move_toward(waypoint, effective_speed * delta))
 
