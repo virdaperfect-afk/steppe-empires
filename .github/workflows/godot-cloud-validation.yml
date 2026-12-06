@@ -247,6 +247,34 @@ jobs:
             exit 1
           fi
 
+      - name: Run coalition system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/coalitions_test.gd 2>&1 | tee logs/coalitions-test.log
+          if grep -E "COALITIONS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/coalitions-test.log; then
+            echo "Coalition system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "COALITIONS TESTS PASSED" logs/coalitions-test.log; then
+            echo "Coalition system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run fertility and slave economy tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/fertility_slaves_test.gd 2>&1 | tee logs/fertility-slaves-test.log
+          if grep -E "FS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/fertility-slaves-test.log; then
+            echo "Fertility/slave tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "FERTILITY_SLAVES TESTS PASSED" logs/fertility-slaves-test.log; then
+            echo "Fertility/slave tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
