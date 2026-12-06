@@ -46,6 +46,7 @@ var season_state := {"index": 0, "year": 1, "elapsed": 0.0, "name": "Зима"}
 var court_state := {"military": 50, "merchants": 50, "clergy": 50, "nomad_nobility": 50, "bureaucrats": 50}
 var religion_state := {"islam": 60.0, "sufism": 60.0, "steppe": 50.0, "respect_bonus": 0.0}
 var tribe_peace_seconds := 0.0
+var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
@@ -1389,11 +1390,17 @@ func _update_phase3(delta: float) -> void:
             if not before_quests[index] and bool(tribes[index].get("quest_completed", false)):
                 _set_status("Племенное задание выполнено: %s. Отношение +20." % str(tribes[index]["name"]))
         var hostile_tribe_exists := false
+        tribe_ai_timer += delta
+        var update_tribal_ai := tribe_ai_timer >= 0.4
+        var tribal_ai_delta := tribe_ai_timer if update_tribal_ai else 0.0
+        if update_tribal_ai:
+            tribe_ai_timer = 0.0
         for index in range(tribes.size()):
             var hostile := int(tribes[index].get("relation", 0)) < -20 and not bool(tribes[index].get("alliance", false)) and not bool(tribes[index].get("joined", false)) and not bool(tribes[index].get("destroyed", false))
             tribes[index]["at_war"] = hostile
             hostile_tribe_exists = hostile_tribe_exists or hostile
-            _update_tribal_raiders(index, hostile, delta)
+            if update_tribal_ai:
+                _update_tribal_raiders(index, hostile, tribal_ai_delta)
         tribe_peace_seconds = 0.0 if hostile_tribe_exists else tribe_peace_seconds + delta
         for index in range(tribes.size()):
             if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
