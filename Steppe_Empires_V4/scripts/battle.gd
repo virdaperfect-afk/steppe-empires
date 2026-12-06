@@ -28,6 +28,7 @@ var leader_death_events: Array[Dictionary] = []
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
+var enemy_recruitment_queue: Array[Dictionary] = []
 var player_upgrades := {"steel_tips": false}
 var population := 0
 var population_limit := 40
@@ -328,6 +329,19 @@ func _process_recruitment(delta: float) -> void:
     var data: Dictionary = defs.get(kind, {})
     _spawn(kind, Vector2(560 + randf_range(-45, 45), 3000 + randf_range(-45, 45)), false)
     _set_status("Готов: " + str(data.get("name", kind)))
+
+
+func _process_enemy_recruitment(delta: float) -> void:
+    if enemy_recruitment_queue.is_empty() or not _has_completed_enemy_building("barracks"):
+        return
+    enemy_recruitment_queue[0]["remaining"] = maxf(0.0, float(enemy_recruitment_queue[0]["remaining"]) - maxf(0.0, delta))
+    if float(enemy_recruitment_queue[0]["remaining"]) > 0.0:
+        return
+    var kind := str(enemy_recruitment_queue[0]["kind"])
+    enemy_recruitment_queue.pop_front()
+    _spawn(kind, Vector2(3500 + randf_range(-50, 50), 1000 + randf_range(-70, 70)), true)
+    if kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
+        units[units.size() - 1]["reserve"] = true
 
 
 func _begin_build(kind: String) -> void:
@@ -794,6 +808,7 @@ func _process(delta: float) -> void:
     _prune_morale_events()
     ai_timer += delta
     _process_recruitment(delta)
+    _process_enemy_recruitment(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
@@ -1324,7 +1339,7 @@ func _ai_tick() -> void:
                 unit["order"] = "attack_move"
         units[unit_index] = unit
 
-    if enemy_army < 12:
+    if enemy_army + enemy_recruitment_queue.size() < 12 and _has_completed_enemy_building("barracks"):
         var recruit_kind := _choose_enemy_recruit()
         var recruit_data: Dictionary = defs[recruit_kind]
         var cost: Array = recruit_data.get("cost", [0, 0, 0])
@@ -1332,14 +1347,22 @@ func _ai_tick() -> void:
             enemy_resources["food"] -= cost[0]
             enemy_resources["wood"] -= cost[1]
             enemy_resources["gold"] -= cost[2]
-            _spawn(recruit_kind, Vector2(3500 + randf_range(-50, 50), 1000 + randf_range(-70, 70)), true)
-            if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
-                units[units.size() - 1]["reserve"] = true
+            enemy_recruitment_queue.append({
+                "kind": recruit_kind,
+                "remaining": float(recruit_data.get("train_time", 8.0))
+            })
 
 
 func _has_enemy_building(kind: String) -> bool:
     for building in buildings:
         if bool(building["enemy"]) and str(building["kind"]) == kind and float(building["hp"]) > 0.0:
+            return true
+    return false
+
+
+func _has_completed_enemy_building(kind: String) -> bool:
+    for building in buildings:
+        if bool(building["enemy"]) and str(building["kind"]) == kind and bool(building["completed"]) and float(building["hp"]) > 0.0:
             return true
     return false
 
