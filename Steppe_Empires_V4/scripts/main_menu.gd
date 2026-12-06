@@ -77,8 +77,10 @@ func _resized_menu() -> void:
 	if frame == null:
 		return
 	var viewport := get_viewport_rect().size
-	var panel_width := clampf(viewport.x - 36.0, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-	var panel_height := minf(690.0, maxf(480.0, viewport.y - 48.0))
+	var available_width := maxf(1.0, viewport.x - 24.0)
+	var available_height := maxf(1.0, viewport.y - 24.0)
+	var panel_width := clampf(available_width, minf(MIN_PANEL_WIDTH, available_width), minf(MAX_PANEL_WIDTH, available_width))
+	var panel_height := clampf(available_height, minf(300.0, available_height), minf(690.0, available_height))
 	frame.position = Vector2((viewport.x - panel_width) * 0.5, (viewport.y - panel_height) * 0.5)
 	frame.size = Vector2(panel_width, panel_height)
 
