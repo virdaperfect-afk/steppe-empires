@@ -12,6 +12,8 @@ var seen_enemies: Dictionary = {}
 var defeated_enemies: Dictionary = {}
 var completed_caravans: Dictionary = {}
 var max_stockpile := 0
+var finale_wave_timer := 0.0
+var finale_wave_index := 0
 var timer := 0.0
 var finished := false
 var title_label: Label
@@ -56,6 +58,13 @@ func _process(delta: float) -> void:
 	_refresh_hud()
 	if bool(state.get("victory", false)):
 		_finish_campaign()
+		return
+	if str(state.get("scenario_id", "")) == "finale" and finale_wave_index < 4:
+		finale_wave_timer += delta
+		if finale_wave_timer >= 45.0:
+			finale_wave_timer -= 45.0
+			finale_wave_index += 1
+			_spawn_finale_wave()
 
 func _snapshot() -> Dictionary:
 	var current: Dictionary = {}
@@ -112,6 +121,20 @@ func _scan_enemies() -> void:
 		if unit is Dictionary and bool(unit.get("enemy", false)):
 			seen_enemies[int(unit.get("id", -1))] = true
 
+func _spawn_finale_wave() -> void:
+	var spear_count := 3 + finale_wave_index
+	var archer_count := 1 + floori(float(finale_wave_index) / 2.0)
+	for index in range(spear_count):
+		var position := Vector2(2800.0 + float(index % 3) * 34.0, 1450.0 + float(index / 3) * 34.0)
+		battle.call("_spawn", "spear", position, true)
+	for index in range(archer_count):
+		var position := Vector2(2910.0 + float(index) * 38.0, 1380.0)
+		battle.call("_spawn", "archer", position, true)
+	if battle.has_method("_set_status"):
+		battle.call("_set_status", "Финал: к ханской ставке движется волна %d из 4." % finale_wave_index)
+	_refresh_hud()
+
+
 func _finish_campaign() -> void:
 	if finished:
 		return
@@ -147,6 +170,8 @@ func _refresh_hud() -> void:
 	for objective in state.get("objectives", []):
 		var marker := "✓" if bool(objective.get("completed", false)) else "○"
 		lines.append("%s %s: %d/%d" % [marker, str(objective.get("title", "Цель")), int(objective.get("progress", 0)), int(objective.get("target", 0))])
+	if str(state.get("scenario_id", "")) == "finale":
+		lines.append("ВОЛНЫ ПРОТИВНИКА: %d/4" % finale_wave_index)
 	objectives_label.text = "\n".join(lines)
 
 func _build_hud(title_text: String, details: String) -> void:
