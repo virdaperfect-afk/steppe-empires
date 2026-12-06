@@ -115,6 +115,8 @@ var game_over := false
 
 var hud: CanvasLayer
 var resource_label: Label
+var event_choice_button_1: Button
+var event_choice_button_2: Button
 var status_label: Label
 var selected_label: Label
 var event_log_label: Label
@@ -243,7 +245,7 @@ func _make_hud() -> void:
 
     var panel := PanelContainer.new()
     panel.position = Vector2(10, 10)
-    panel.custom_minimum_size = Vector2(550, 112)
+    panel.custom_minimum_size = Vector2(720, 120)
     hud.add_child(panel)
 
     var column := VBoxContainer.new()
@@ -348,16 +350,16 @@ func _make_hud() -> void:
     event_row.position = Vector2(10, 334)
     event_row.add_theme_constant_override("separation", 6)
     hud.add_child(event_row)
-    var e1 := Button.new()
-    e1.text = "Событие 1"
-    e1.custom_minimum_size = Vector2(120, 48)
-    e1.pressed.connect(_event_choice.bind(0))
-    event_row.add_child(e1)
-    var e2 := Button.new()
-    e2.text = "Событие 2"
-    e2.custom_minimum_size = Vector2(120, 48)
-    e2.pressed.connect(_event_choice.bind(1))
-    event_row.add_child(e2)
+    event_choice_button_1 = Button.new()
+    event_choice_button_1.text = "Событие 1"
+    event_choice_button_1.custom_minimum_size = Vector2(140, 48)
+    event_choice_button_1.pressed.connect(_event_choice.bind(0))
+    event_row.add_child(event_choice_button_1)
+    event_choice_button_2 = Button.new()
+    event_choice_button_2.text = "Событие 2"
+    event_choice_button_2.custom_minimum_size = Vector2(140, 48)
+    event_choice_button_2.pressed.connect(_event_choice.bind(1))
+    event_row.add_child(event_choice_button_2)
     var spy_btn := Button.new()
     spy_btn.text = "Шпион"
     spy_btn.custom_minimum_size = Vector2(110, 48)
@@ -386,24 +388,24 @@ func _make_hud() -> void:
         util_row.add_child(pb)
 
     city_label = Label.new()
-    city_label.position = Vector2(10, 330)
+    city_label.position = Vector2(10, 436)
     city_label.custom_minimum_size = Vector2(550, 28)
     city_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(city_label)
     surrender_button = Button.new()
     surrender_button.text = "Принять почётную сдачу"
-    surrender_button.position = Vector2(10, 360)
+    surrender_button.position = Vector2(10, 468)
     surrender_button.custom_minimum_size = Vector2(250, 48)
     surrender_button.pressed.connect(_accept_honourable_surrender)
     hud.add_child(surrender_button)
     unconditional_surrender_button = Button.new()
     unconditional_surrender_button.text = "Принять безоговорочную сдачу"
-    unconditional_surrender_button.position = Vector2(10, 414)
+    unconditional_surrender_button.position = Vector2(10, 522)
     unconditional_surrender_button.custom_minimum_size = Vector2(250, 48)
     unconditional_surrender_button.pressed.connect(_accept_unconditional_surrender)
     hud.add_child(unconditional_surrender_button)
     governor_option = OptionButton.new()
-    governor_option.position = Vector2(270, 360)
+    governor_option.position = Vector2(270, 468)
     governor_option.custom_minimum_size = Vector2(170, 48)
     governor_option.add_item("Родственник", 0)
     governor_option.add_item("Местный знатный", 1)
@@ -413,19 +415,19 @@ func _make_hud() -> void:
     hud.add_child(governor_option)
     governor_button = Button.new()
     governor_button.text = "Назначить"
-    governor_button.position = Vector2(445, 360)
+    governor_button.position = Vector2(450, 468)
     governor_button.custom_minimum_size = Vector2(110, 48)
     governor_button.pressed.connect(_assign_selected_governor)
     hud.add_child(governor_button)
     plunder_button = Button.new()
     plunder_button.text = "Разграбить город"
-    plunder_button.position = Vector2(10, 468)
+    plunder_button.position = Vector2(10, 576)
     plunder_button.custom_minimum_size = Vector2(250, 48)
     plunder_button.pressed.connect(_plunder_city)
     hud.add_child(plunder_button)
 
     selected_label = Label.new()
-    selected_label.position = Vector2(10, 278)
+    selected_label.position = Vector2(10, 400)
     selected_label.custom_minimum_size = Vector2(550, 32)
     selected_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(selected_label)
@@ -589,10 +591,34 @@ func _refresh_hud() -> void:
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
-            resources["food"], resources["wood"], resources["gold"],
-            population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
+        var season_name := str(season_state.get("name", ""))
+        var night_tag := ""
+        if NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed):
+            night_tag = " · НОЧЬ"
+        resource_label.text = "Еда %d  Дерево %d  Золото %d  Камень %d  Кони %d  |  Войско %d/%d  |  Страх %d  Уважение %d  Автр %d  |  %s%s  |  Плен %d%s" % [
+            int(resources.get("food", 0)), int(resources.get("wood", 0)), int(resources.get("gold", 0)),
+            int(resources.get("stone", 0)), int(resources.get("horses", 0)),
+            population, population_limit, int(player_fear), int(player_respect), int(player_authority),
+            season_name, night_tag, player_prisoners, training_status
         ]
+
+    if is_instance_valid(event_choice_button_1) and is_instance_valid(event_choice_button_2):
+        if pending_event.is_empty():
+            event_choice_button_1.text = "Событие 1"
+            event_choice_button_2.text = "Событие 2"
+            event_choice_button_1.disabled = true
+            event_choice_button_2.disabled = true
+        else:
+            var choices: Array = pending_event.get("choices", [])
+            var title := str(pending_event.get("title", "Событие"))
+            event_choice_button_1.disabled = choices.is_empty()
+            event_choice_button_2.disabled = choices.size() < 2
+            event_choice_button_1.text = str(choices[0]) if choices.size() > 0 else "—"
+            event_choice_button_2.text = str(choices[1]) if choices.size() > 1 else "—"
+            if is_instance_valid(status_label) and not pending_event.is_empty():
+                # Keep title visible via status when event is active
+                pass
+
     _refresh_world_hud()
     _refresh_diplomacy_hud()
     _refresh_trade_hud()
@@ -1590,26 +1616,33 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process_mouse_edge_scroll(delta: float) -> void:
-    if not mouse_edge_scroll_enabled:
-        return
-    var display_name := DisplayServer.get_name()
-    if display_name not in ["windows", "macos", "x11", "wayland"]:
-        return
-    var mouse_position := get_viewport().get_mouse_position()
-    var viewport_size := get_viewport_rect().size
     var direction := Vector2.ZERO
-    var edge_margin := 18.0
-    if mouse_position.x <= edge_margin:
-        direction.x -= 1.0
-    elif mouse_position.x >= viewport_size.x - edge_margin:
-        direction.x += 1.0
-    if mouse_position.y <= edge_margin:
+    # Continuous WASD / arrows for reliable camera control on all platforms.
+    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
         direction.y -= 1.0
-    elif mouse_position.y >= viewport_size.y - edge_margin:
+    if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
         direction.y += 1.0
+    if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+        direction.x -= 1.0
+    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+        direction.x += 1.0
+    var display_name := DisplayServer.get_name()
+    if mouse_edge_scroll_enabled and display_name in ["windows", "macos", "x11", "wayland"]:
+        var mouse_position := get_viewport().get_mouse_position()
+        var viewport_size := get_viewport_rect().size
+        var edge_margin := 18.0
+        if mouse_position.x <= edge_margin:
+            direction.x -= 1.0
+        elif mouse_position.x >= viewport_size.x - edge_margin:
+            direction.x += 1.0
+        if mouse_position.y <= edge_margin:
+            direction.y -= 1.0
+        elif mouse_position.y >= viewport_size.y - edge_margin:
+            direction.y += 1.0
     if direction.length_squared() > 0.0:
-        camera_pos += direction.normalized() * (520.0 / camera_zoom) * delta
+        camera_pos += direction.normalized() * (560.0 / camera_zoom) * delta
         _clamp_camera()
+        queue_redraw()
 
 
 

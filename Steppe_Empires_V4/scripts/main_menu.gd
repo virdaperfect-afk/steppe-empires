@@ -152,7 +152,7 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.9  ✦"
+    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.91 · UI FIX  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)
