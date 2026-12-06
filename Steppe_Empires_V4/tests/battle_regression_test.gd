@@ -45,7 +45,14 @@ func _run_tests() -> void:
     if battle.get("projectiles").size() != 1:
         _fail("Archer did not launch a projectile when an enemy was in range.")
         return
+    var launched_projectile: Dictionary = battle.get("projectiles")[0]
+    if not is_equal_approx(float(launched_projectile["speed"]), 280.0):
+        _fail("Archer projectile speed does not match the Phase 1 specification.")
+        return
     archer_units = battle.get("units")
+    if not is_equal_approx(float(archer_units[archer_index]["cooldown"]), 1.4):
+        _fail("Archer reload interval does not match the Phase 1 specification.")
+        return
     if float(archer_units[7]["hp"]) != target_hp_before:
         _fail("Archer projectile dealt damage before reaching its target.")
         return
