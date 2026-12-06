@@ -94,10 +94,20 @@ jobs:
           fi
           sed -i '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
           sed -i '/^export\/android\/android_sdk_path = /d' "$SETTINGS"
+          sed -i '/^export\/android\/debug_keystore = /d' "$SETTINGS"
+          sed -i '/^export\/android\/debug_keystore_user = /d' "$SETTINGS"
+          sed -i '/^export\/android\/debug_keystore_pass = /d' "$SETTINGS"
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
           printf '\nexport/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
           printf 'export/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> "$SETTINGS"
+          printf 'export/android/debug_keystore = "%s"\n' "$HOME/.android/debug.keystore" >> "$SETTINGS"
+          printf 'export/android/debug_keystore_user = "androiddebugkey"\n' >> "$SETTINGS"
+          printf 'export/android/debug_keystore_pass = "android"\n' >> "$SETTINGS"
           grep -F "export/android/java_sdk_path = \"$JAVA_HOME\"" "$SETTINGS"
           grep -F "export/android/android_sdk_path = \"$ANDROID_HOME\"" "$SETTINGS"
+          grep -F "export/android/debug_keystore = \"$HOME/.android/debug.keystore\"" "$SETTINGS"
 
       - name: Export Android APK
         run: |
