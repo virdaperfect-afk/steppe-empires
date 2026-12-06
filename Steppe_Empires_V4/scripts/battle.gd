@@ -394,6 +394,44 @@ func _make_hud() -> void:
     minimap.mouse_filter = Control.MOUSE_FILTER_STOP
     hud.add_child(minimap)
 
+    # Compact touch-friendly camera controls, anchored above the minimap.
+    var camera_panel := PanelContainer.new()
+    camera_panel.name = "CameraControls"
+    camera_panel.anchor_left = 1.0
+    camera_panel.anchor_right = 1.0
+    camera_panel.anchor_top = 1.0
+    camera_panel.anchor_bottom = 1.0
+    camera_panel.offset_left = -245.0
+    camera_panel.offset_right = -15.0
+    camera_panel.offset_top = -310.0
+    camera_panel.offset_bottom = -255.0
+    camera_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    hud.add_child(camera_panel)
+    var camera_row := HBoxContainer.new()
+    camera_row.add_theme_constant_override("separation", 6)
+    camera_panel.add_child(camera_row)
+    var zoom_out_button := Button.new()
+    zoom_out_button.text = "−"
+    zoom_out_button.tooltip_text = "Отдалить"
+    zoom_out_button.custom_minimum_size = Vector2(56, 48)
+    zoom_out_button.add_theme_font_size_override("font_size", 24)
+    zoom_out_button.pressed.connect(_zoom_camera_step.bind(1.0 / 1.2))
+    camera_row.add_child(zoom_out_button)
+    var zoom_in_button := Button.new()
+    zoom_in_button.text = "+"
+    zoom_in_button.tooltip_text = "Приблизить"
+    zoom_in_button.custom_minimum_size = Vector2(56, 48)
+    zoom_in_button.add_theme_font_size_override("font_size", 24)
+    zoom_in_button.pressed.connect(_zoom_camera_step.bind(1.2))
+    camera_row.add_child(zoom_in_button)
+    var camera_home_button := Button.new()
+    camera_home_button.text = "⌖"
+    camera_home_button.tooltip_text = "Вернуть камеру в начало"
+    camera_home_button.custom_minimum_size = Vector2(56, 48)
+    camera_home_button.add_theme_font_size_override("font_size", 22)
+    camera_home_button.pressed.connect(_reset_camera)
+    camera_row.add_child(camera_home_button)
+
     var world_panel := PanelContainer.new()
     world_panel.name = "WorldDiplomacyPanel"
     world_panel.position = Vector2(570, 10)
@@ -1483,8 +1521,7 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.keycode == KEY_D or event.keycode == KEY_RIGHT:
             camera_pos.x += step
         elif event.keycode == KEY_HOME:
-            camera_pos = START_POSITION
-            camera_zoom = 1.0
+            _reset_camera()
         elif event.keycode == KEY_ESCAPE:
             selected.clear()
             _set_status("Выбор снят.")
@@ -2983,6 +3020,18 @@ func _set_camera_zoom(next_zoom: float, anchor_screen: Vector2) -> void:
     var world_anchor := _screen_to_world(anchor_screen)
     camera_zoom = clampf(next_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM)
     camera_pos = world_anchor - (anchor_screen - get_viewport_rect().size * 0.5) / camera_zoom
+    _clamp_camera()
+    queue_redraw()
+
+
+func _zoom_camera_step(multiplier: float) -> void:
+    var viewport_center := get_viewport_rect().size * 0.5
+    _set_camera_zoom(camera_zoom * multiplier, viewport_center)
+
+
+func _reset_camera() -> void:
+    camera_pos = START_POSITION
+    camera_zoom = 1.0
     _clamp_camera()
     queue_redraw()
 
