@@ -820,8 +820,10 @@ func _run_tests() -> void:
         {"kind": "spear", "remaining": 100.0},
         {"kind": "spear", "remaining": 100.0}
     ])
+    print("STABLE_FIXTURE_PRE army=", fixture_enemy_combat, " has_stable=", battle.call("_has_enemy_building", "stable"), " barracks=", battle.call("_has_completed_enemy_building", "barracks"), " occupied=", battle.call("_building_at", Vector2(3220, 1260), 115.0), " treasury=", battle.get("enemy_resources"), " workers=", stable_fixture_units.filter(func(u): return bool(u["enemy"]) and str(u["kind"]) == "peasant"))
     # Exercise the stable-building decision directly; other AI tests cover the full tick.
     battle.call("_try_enemy_build_stable", fixture_enemy_combat)
+    print("STABLE_FIXTURE_POST buildings=", battle.get("buildings"), " workers=", battle.get("units").filter(func(u): return bool(u["enemy"]) and str(u["kind"]) == "peasant"))
     var stable_building_found := false
     var stable_builder_found := false
     for fixture_building in battle.get("buildings"):
