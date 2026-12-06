@@ -84,7 +84,7 @@ var tribe_ai_timer := 0.0
 var world_hud_timer := 0.0
 var blessing_timer := 0.0
 
-var resources := {"food": 400, "wood": 300, "gold": 200}
+var resources := {"food": 400, "wood": 300, "gold": 200, "stone": 50}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -183,7 +183,9 @@ func _ready() -> void:
         {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
         {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
         {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
+        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0},
+        {"type": "stone", "pos": Vector2(1050, 2250), "amount": 1600.0, "radius": 46.0},
+        {"type": "stone", "pos": Vector2(2450, 1450), "amount": 1800.0, "radius": 50.0}
     ]
     _create_initial_buildings()
     _refresh_siege_navigation()
@@ -366,7 +368,7 @@ func _make_hud() -> void:
     for i in range(2):
         var event_button := Button.new()
         event_button.text = "Выбор %d" % (i + 1)
-        event_button.custom_minimum_size = Vector2(220, 44)
+        event_button.custom_minimum_size = Vector2(170, 44)
         event_button.disabled = true
         event_button.pressed.connect(_event_choice.bind(i))
         event_row.add_child(event_button)
@@ -576,8 +578,8 @@ func _refresh_hud() -> void:
             var queued_kind := str(recruitment_queue[0]["kind"])
             var queued_name := str(defs.get(queued_kind, {}).get("name", queued_kind))
             training_status = "   Обучение: %s %dс" % [queued_name, ceili(float(recruitment_queue[0]["remaining"]))]
-        resource_label.text = "Еда %d   Дерево %d   Золото %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
-            resources["food"], resources["wood"], resources["gold"],
+        resource_label.text = "Еда %d   Дерево %d   Золото %d   Камень %d   Войско %d/%d   Страх %d   Уважение %d   Авторитет %d%s" % [
+            resources["food"], resources["wood"], resources["gold"], resources.get("stone", 0),
             population, population_limit, int(player_fear), int(player_respect), int(player_authority), training_status
         ]
     _refresh_world_hud()
@@ -2105,7 +2107,7 @@ func _process(delta: float) -> void:
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
                         var resource_type: String = str(node["type"])
-                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) if resource_type == "food" else 10.0
+                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) * FertilityRules.food_multiplier(region_fertility) if resource_type == "food" else 10.0
                         var amount := mini(int(floor(gather_amount)), int(node["amount"]))
                         if bool(unit["enemy"]):
                             enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
@@ -2756,6 +2758,7 @@ func _resource_name(resource_type: String) -> String:
         "food": return "еду"
         "wood": return "дерево"
         "gold": return "золото"
+        "stone": return "камень"
     return resource_type
 
 
