@@ -3943,8 +3943,14 @@ func _draw() -> void:
         var unit: Dictionary = units[i]
         if bool(unit.get("enemy", false)) and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(unit.get("id", -1))):
             continue
-        var p: Vector2 = unit["pos"]
-        var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
+        var anim_pose: Dictionary = UnitDrawAnimation.pose(unit, game_time)
+        var facing_angle := float(anim_pose.get("facing", 0.0))
+        var body_offset: Vector2 = UnitDrawAnimation.rotate_point(Vector2(anim_pose.get("body_offset", Vector2.ZERO)), facing_angle)
+        var p: Vector2 = Vector2(unit["pos"]) + body_offset
+        var team_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
+        var registry_color := UnitVisualRegistry.silhouette_color(str(unit.get("kind", "")))
+        var unit_color := team_color.lerp(registry_color, 0.18)
+        unit_color.a = float(anim_pose.get("alpha", 1.0))
         if str(unit["kind"]) == "siege_tower":
             draw_rect(Rect2(p + Vector2(-24, -31), Vector2(48, 62)), Color("#76502f"), true)
             draw_rect(Rect2(p + Vector2(-19, -25), Vector2(38, 48)), Color("#b38a52"), false, 3.0)
@@ -3978,6 +3984,19 @@ func _draw() -> void:
         else:
             draw_circle(p, 11.0, unit_color)
             draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 10)), Color("#ead8b5"), true)
+        var anim_state := str(unit.get("anim_state", "idle"))
+        if str(unit.get("kind", "")) not in ["ram", "siege_tower", "caravan"]:
+            var forward := Vector2.RIGHT.rotated(facing_angle)
+            var side := forward.orthogonal()
+            var leg_phase := float(anim_pose.get("leg_phase", 0.0))
+            if anim_state in ["walk", "run", "work"]:
+                draw_line(p + side * 4.0, p - forward * 7.0 + side * (4.0 + leg_phase * 5.0), team_color.darkened(0.35), 3.0)
+                draw_line(p - side * 4.0, p - forward * 7.0 - side * (4.0 + leg_phase * 5.0), team_color.darkened(0.35), 3.0)
+            if anim_state == "attack":
+                var weapon_dir := Vector2.RIGHT.rotated(facing_angle + float(anim_pose.get("weapon_angle", 0.0)))
+                draw_line(p + side * 3.0, p + weapon_dir * 22.0, Color("#ead8b5"), 3.0)
+            if anim_state == "hit":
+                draw_circle(p, 15.0, Color(1.0, 0.9, 0.65, 0.22))
         if float(unit["hp"]) < float(unit["max_hp"]):
             draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
             draw_rect(
