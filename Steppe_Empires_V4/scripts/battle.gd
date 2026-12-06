@@ -23,7 +23,6 @@ var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var population := 0
 var population_limit := 40
 
-var enemy_income_timer := 0.0
 var ai_timer := 0.0
 
 var camera_pos := Vector2(650.0, 3000.0)
@@ -64,7 +63,8 @@ func _ready() -> void:
         {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
         {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
         {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0}
+        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0},
+        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
     ]
     _create_initial_buildings()
     _make_hud()
@@ -77,6 +77,19 @@ func _ready() -> void:
         _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
     for i in range(4):
         _spawn("archer", Vector2(3500 + i * 25, 1100), true)
+
+    # Bukhara now funds its army through real workers instead of passive income.
+    var enemy_worker_assignments := [
+        [3, Vector2(2580, 1650)],
+        [4, Vector2(3050, 2450)],
+        [5, Vector2(3650, 1750)]
+    ]
+    for assignment in enemy_worker_assignments:
+        _spawn("peasant", assignment[1], true)
+        var worker_index := units.size() - 1
+        units[worker_index]["order"] = "gather"
+        units[worker_index]["gather_node"] = int(assignment[0])
+        units[worker_index]["target"] = resource_nodes[int(assignment[0])]["pos"]
 
     _refresh_hud()
     _clamp_camera()
@@ -671,14 +684,7 @@ func _process(delta: float) -> void:
     if game_over:
         return
 
-    enemy_income_timer += delta
     ai_timer += delta
-
-    if enemy_income_timer >= 8.0:
-        enemy_income_timer = 0.0
-        enemy_resources["food"] = mini(9999, enemy_resources["food"] + 24)
-        enemy_resources["wood"] = mini(9999, enemy_resources["wood"] + 12)
-        enemy_resources["gold"] = mini(9999, enemy_resources["gold"] + 10)
 
     if ai_timer >= 0.5:
         ai_timer = 0.0
@@ -760,7 +766,10 @@ func _process(delta: float) -> void:
                         unit["gather_timer"] = 0.0
                         var resource_type: String = str(node["type"])
                         var amount := mini(10, int(node["amount"]))
-                        resources[resource_type] = mini(9999, int(resources[resource_type]) + amount)
+                        if bool(unit["enemy"]):
+                            enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
+                        else:
+                            resources[resource_type] = mini(9999, int(resources[resource_type]) + amount)
                         node["amount"] = float(node["amount"]) - amount
                         resource_nodes[node_index] = node
                         if float(node["amount"]) <= 0.0:
@@ -1074,7 +1083,11 @@ func _ai_tick() -> void:
         var unit: Dictionary = units[unit_index]
         if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0:
             continue
-        enemy_army += 1
+        if str(unit["kind"]) != "peasant":
+            enemy_army += 1
+        if str(unit["kind"]) == "peasant":
+            units[unit_index] = unit
+            continue
         if bool(unit.get("reserve", false)):
             var reserve_flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
             if reserve_flank_threat >= 0:
@@ -1234,9 +1247,9 @@ func _check_end() -> void:
     var player_alive := false
     var enemy_alive := false
     for unit in units:
-        if unit["enemy"]:
+        if bool(unit["enemy"]) and str(unit["kind"]) != "peasant":
             enemy_alive = true
-        else:
+        elif not bool(unit["enemy"]):
             player_alive = true
 
     var player_aul_alive := true
