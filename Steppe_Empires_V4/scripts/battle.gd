@@ -412,7 +412,7 @@ func _make_hud() -> void:
     hud.add_child(plunder_button)
 
     selected_label = Label.new()
-    selected_label.position = Vector2(10, 278)
+    selected_label.position = Vector2(10, 580)
     selected_label.custom_minimum_size = Vector2(550, 32)
     selected_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(selected_label)
@@ -1706,6 +1706,10 @@ func _update_coalition_ai(delta: float) -> void:
             coalition_state["attack_in"] = 90.0
         return
 
+    tribes_destroyed_count = 0
+    for tribe in tribes:
+        if bool(tribe.get("destroyed", false)):
+            tribes_destroyed_count += 1
     var player_settlements := 1
     for building in buildings:
         if not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and str(building.get("kind", "")) in ["aul", "palace", "house"]:
@@ -1729,9 +1733,7 @@ func _update_fatigue(delta: float) -> void:
         var order := str(unit.get("order", "idle"))
         if order in ["move", "attack_move", "retreat", "attack_building"]:
             unit["fatigue"] = FatigueRules.on_march(float(unit.get("fatigue", 0.0)), delta)
-        if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80 and int(unit.get("combat_target_index", -1)) >= 0:
-            unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
-        for building in buildings:
+         for building in buildings:
             if bool(building.get("enemy", true)) or str(building.get("kind", "")) != "aul":
                 continue
             if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(Vector2(building.get("pos", Vector2.ZERO))) < 160.0:
@@ -2134,6 +2136,7 @@ func _process(delta: float) -> void:
                             var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
                             projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectile_damage *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
+                        projectile_damage *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -2815,6 +2818,7 @@ func _update_morale(unit_index: int, delta: float) -> void:
 
     var morale := float(unit.get("morale", 100.0))
     var morale_loss_multiplier := ExperienceRules.morale_loss_multiplier(int(unit.get("xp_level", 0)))
+    var fatigue_morale_penalty := FatigueRules.morale_penalty(float(unit.get("fatigue", 0.0)))
     var seen_events: Array = unit.get("morale_seen_events", [])
     var seen_leader_events: Array = unit.get("morale_seen_leader_events", [])
     var unit_position: Vector2 = unit["pos"]
@@ -2847,6 +2851,8 @@ func _update_morale(unit_index: int, delta: float) -> void:
         enemy_nearby = _nearest_enemy(unit_index, 160.0) >= 0
     if not enemy_nearby:
         morale += 10.0 * maxf(0.0, delta)
+    if fatigue_morale_penalty > 0.0:
+        morale -= fatigue_morale_penalty * maxf(0.0, delta) / 10.0
 
     unit["morale_seen_events"] = seen_events
     unit["morale_seen_leader_events"] = seen_leader_events
