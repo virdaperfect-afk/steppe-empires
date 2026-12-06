@@ -191,6 +191,34 @@ jobs:
             exit 1
           fi
 
+      - name: Run prisoner system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/prisoners_test.gd 2>&1 | tee logs/prisoners-test.log
+          if grep -E "PRISONERS TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/prisoners-test.log; then
+            echo "Prisoner system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "PRISONERS TESTS PASSED" logs/prisoners-test.log; then
+            echo "Prisoner system tests did not reach their success assertion."
+            exit 1
+          fi
+
+      - name: Run ambush system tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/ambush_test.gd 2>&1 | tee logs/ambush-test.log
+          if grep -E "AMBUSH TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/ambush-test.log; then
+            echo "Ambush system tests reported errors."
+            exit 1
+          fi
+          if ! grep -q "AMBUSH TESTS PASSED" logs/ambush-test.log; then
+            echo "Ambush system tests did not reach their success assertion."
+            exit 1
+          fi
+
       - name: Run 300-unit performance benchmark
         shell: bash
         run: |
