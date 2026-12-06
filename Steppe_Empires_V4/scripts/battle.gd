@@ -1,6 +1,7 @@
 extends Node2D
 
 const CityRules = preload("res://scripts/city_governance.gd")
+const WorldRules = preload("res://scripts/world_systems.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -36,6 +37,14 @@ var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_fear := 0.0
 var player_respect := 0.0
+var world_features: Dictionary = {}
+var tribes: Array[Dictionary] = []
+var season_state := {"index": 0, "year": 1, "elapsed": 0.0, "name": "Зима"}
+var court_state := {"military": 50, "merchants": 50, "clergy": 50, "nomad_nobility": 50, "bureaucrats": 50}
+var religion_state := {"islam": 60.0, "sufism": 60.0, "steppe": 50.0, "respect_bonus": 0.0}
+var tribe_peace_seconds := 0.0
+var world_hud_timer := 0.0
+var blessing_timer := 0.0
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -80,6 +89,16 @@ var unconditional_surrender_button: Button
 var governor_option: OptionButton
 var governor_button: Button
 var plunder_button: Button
+var tribe_option: OptionButton
+var tribe_info_label: Label
+var world_info_label: Label
+var tribe_gift_button: Button
+var tribe_alliance_button: Button
+var tribe_vassal_button: Button
+var tribe_annex_button: Button
+var tribe_quest_button: Button
+var court_feast_button: Button
+var religion_bless_button: Button
 
 
 func _ready() -> void:
@@ -93,6 +112,16 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/buildings.json")
         return
     building_defs = parsed_buildings
+    var parsed_features: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/features.json"))
+    if not parsed_features is Dictionary:
+        push_error("Не удалось загрузить data/features.json")
+        return
+    world_features = parsed_features
+    var parsed_tribes: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/tribes.json"))
+    if not parsed_tribes is Dictionary or not parsed_tribes.has("tribes"):
+        push_error("Не удалось загрузить data/tribes.json")
+        return
+    tribes = WorldRules.initialize_tribes(parsed_tribes["tribes"])
     _generate_terrain_details()
     _build_navigation_grid()
     resource_nodes = [
@@ -338,6 +367,37 @@ func _make_hud() -> void:
     minimap.offset_bottom = -15.0
     minimap.mouse_filter = Control.MOUSE_FILTER_STOP
     hud.add_child(minimap)
+
+    var world_panel := PanelContainer.new()
+    world_panel.name = "WorldDiplomacyPanel"
+    world_panel.position = Vector2(570, 10)
+    world_panel.custom_minimum_size = Vector2(720, 132)
+    hud.add_child(world_panel)
+    var world_column := VBoxContainer.new()
+    world_column.add_theme_constant_override("separation", 4)
+    world_panel.add_child(world_column)
+    world_info_label = Label.new()
+    world_info_label.add_theme_font_size_override("font_size", 13)
+    world_column.add_child(world_info_label)
+    var tribe_row := HBoxContainer.new()
+    tribe_row.add_theme_constant_override("separation", 4)
+    world_column.add_child(tribe_row)
+    tribe_option = OptionButton.new()
+    tribe_option.custom_minimum_size = Vector2(150, 48)
+    for tribe_index in range(tribes.size()):
+        tribe_option.add_item(str(tribes[tribe_index].get("name", "Племя")), tribe_index)
+    tribe_option.item_selected.connect(_on_tribe_selected)
+    tribe_row.add_child(tribe_option)
+    tribe_gift_button = _add_world_button(tribe_row, "Дар 100", _on_tribe_gift)
+    tribe_alliance_button = _add_world_button(tribe_row, "Союз", _on_tribe_alliance)
+    tribe_vassal_button = _add_world_button(tribe_row, "Вассал", _on_tribe_vassal)
+    tribe_annex_button = _add_world_button(tribe_row, "Присоединить", _on_tribe_annex)
+    tribe_quest_button = _add_world_button(tribe_row, "Квест", _on_tribe_quest)
+    court_feast_button = _add_world_button(tribe_row, "Пир", _on_court_feast)
+    religion_bless_button = _add_world_button(tribe_row, "Благословение", _on_religion_blessing)
+    tribe_info_label = Label.new()
+    tribe_info_label.add_theme_font_size_override("font_size", 12)
+    world_column.add_child(tribe_info_label)
 
 
 func _set_formation(formation: String) -> void:
