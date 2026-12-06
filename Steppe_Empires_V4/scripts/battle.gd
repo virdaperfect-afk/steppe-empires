@@ -4,6 +4,15 @@ const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
+const CombatRules = preload("res://scripts/combat_rules.gd")
+const PrisonersRules = preload("res://scripts/prisoners.gd")
+const FameRules = preload("res://scripts/fame.gd")
+const SpiesRules = preload("res://scripts/spies.gd")
+const NightRules = preload("res://scripts/night_cycle.gd")
+const DiseaseRules = preload("res://scripts/disease.gd")
+const AmbushRules = preload("res://scripts/ambush.gd")
+const FertilityRules = preload("res://scripts/fertility.gd")
+const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -37,6 +46,17 @@ var city_suppression_timer := 0.0
 var city_surrender_available := false
 var city_cruelty_timer := 0.0
 var player_authority := 0.0
+var player_prisoners := 0
+var player_fame := 0.0
+var player_epithet := ""
+var cavalry_wins := 0
+var player_has_spy := false
+var night_elapsed := 0.0
+var region_fertility := 80.0
+var irrigation_timer := 0.0
+var slaves_on_mine := 0
+var player_slaves := 0
+var battle_captures := 0
 var player_fear := 0.0
 var player_respect := 0.0
 var world_features: Dictionary = {}
@@ -309,6 +329,24 @@ func _make_hud() -> void:
     menu_button.custom_minimum_size = Vector2(85, 48)
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
+
+    var util_row := HBoxContainer.new()
+    util_row.position = Vector2(10, 278)
+    util_row.add_theme_constant_override("separation", 6)
+    hud.add_child(util_row)
+    var repair_button := Button.new()
+    repair_button.text = "Ремонт"
+    repair_button.custom_minimum_size = Vector2(110, 48)
+    if has_method("_begin_repair_nearest"):
+        repair_button.pressed.connect(_begin_repair_nearest)
+    util_row.add_child(repair_button)
+    for prisoner_action in [["Казнь", "execute"], ["Отпустить", "release"], ["Рабы", "enslave"], ["Вербовать", "recruit"]]:
+        var pb := Button.new()
+        pb.text = str(prisoner_action[0])
+        pb.custom_minimum_size = Vector2(110, 48)
+        if has_method("_resolve_prisoners"):
+            pb.pressed.connect(_resolve_prisoners.bind(str(prisoner_action[1])))
+        util_row.add_child(pb)
 
     city_label = Label.new()
     city_label.position = Vector2(10, 330)
@@ -927,7 +965,11 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "reserve": false,
         "combat_target_index": -1,
         "target_scan_timer": 0.0,
-        "target_scan_ready": false
+        "target_scan_ready": false,
+        "ambush_timer": 0.0,
+        "sick": false,
+        "sick_timer": 0.0,
+        "night_march": false
     })
     if not enemy:
         population += 1
@@ -1271,23 +1313,8 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
     if count <= 1:
         return Vector2.ZERO
     var selected_formation := current_formation if formation.is_empty() else formation
-    if selected_formation == "line":
-        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
-    if selected_formation == "wedge":
-        var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
-        var first_in_rank := rank * (rank + 1) / 2
-        var position_in_rank := slot - first_in_rank
-        var rank_width := rank + 1
-        var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
-        return Vector2(-float(rank) * spacing, lateral)
-    var columns := ceili(sqrt(float(count)))
-    var rows := ceili(float(count) / float(columns))
-    var column := slot % columns
-    var row := floori(float(slot) / float(columns))
-    var row_width := mini(columns, count - row * columns)
-    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
-    var y := (float(row) - float(rows - 1) * 0.5) * spacing
-    return Vector2(x, y)
+    # Delegate geometry to the shared Role C rules so tests and runtime stay aligned.
+    return CombatRules.formation_slot_offset(selected_formation, slot, count, spacing)
 
 
 func _friendly_unit_near(position: Vector2, radius: float) -> bool:
@@ -1499,6 +1526,55 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+
+func _update_ambush_and_disease(delta: float) -> void:
+    var ambush_on := AmbushRules.feature_enabled(world_features)
+    var disease_on := DiseaseRules.feature_enabled(world_features)
+    if not ambush_on and not disease_on:
+        return
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        if disease_on and bool(unit.get("sick", false)):
+            unit = DiseaseRules.tick_sickness(unit, delta)
+        if ambush_on:
+            var moving := str(unit.get("order", "idle")) not in ["idle", ""]
+            var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+            var terrain_ok := AmbushRules.is_ambush_terrain("mountain") if _is_mountain(pos) else false
+            # Steppe bushes approximation: near forest-like riverbank band treated as forest for ambush.
+            if not terrain_ok and pos.x >= 1800.0 and pos.x <= 2100.0:
+                terrain_ok = AmbushRules.is_ambush_terrain("forest")
+            unit["ambush_timer"] = AmbushRules.update_hidden_timer(float(unit.get("ambush_timer", 0.0)), moving, terrain_ok, delta)
+        units[i] = unit
+    if disease_on:
+        _disease_cluster_check(delta)
+
+
+var _disease_check_timer := 0.0
+func _disease_cluster_check(delta: float) -> void:
+    _disease_check_timer += delta
+    if _disease_check_timer < DiseaseRules.CHECK_INTERVAL:
+        return
+    _disease_check_timer = 0.0
+    var food_low := int(resources.get("food", 0)) < 80
+    if not food_low:
+        return
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0 or bool(unit.get("sick", false)):
+            continue
+        var pos: Vector2 = unit.get("pos", Vector2.ZERO)
+        var nearby := 0
+        for other in units:
+            if float(other.get("hp", 0.0)) <= 0.0:
+                continue
+            if Vector2(other.get("pos", Vector2.ZERO)).distance_to(pos) <= DiseaseRules.CLUSTER_RADIUS:
+                nearby += 1
+        if DiseaseRules.cluster_risk(nearby, DiseaseRules.CLUSTER_SECONDS, true):
+            if DiseaseRules.infection_roll(randf()):
+                units[i] = DiseaseRules.apply_sickness(unit)
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
@@ -1616,6 +1692,12 @@ func _effective_unit_speed(unit: Dictionary) -> float:
         if float(religion_state.get("steppe", 0.0)) >= 60.0:
             multiplier *= 1.05
         multiplier *= WorldRules.court_cavalry_multiplier(court_state)
+        if FameRules.feature_enabled(world_features):
+            multiplier *= FameRules.cavalry_speed_bonus(player_epithet)
+    if DiseaseRules.feature_enabled(world_features):
+        multiplier *= DiseaseRules.speed_multiplier(unit)
+    if NightRules.feature_enabled(world_features):
+        multiplier *= NightRules.night_march_speed(_is_night_time(), bool(unit.get("night_march", false)), cavalry)
     return float(unit.get("speed", 0.0)) * multiplier
 
 
@@ -1624,7 +1706,9 @@ func _process(delta: float) -> void:
         return
 
     game_time += delta
+    night_elapsed += delta
     _update_phase3(delta)
+    _update_ambush_and_disease(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1787,6 +1871,8 @@ func _process(delta: float) -> void:
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
+                        if NightRules.feature_enabled(world_features):
+                            projectile_damage *= NightRules.archer_accuracy(_is_night_time())
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -1795,13 +1881,21 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.4
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        var hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
+                            var on_mtn := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
+                            hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mtn, true)
+                            target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
+                            unit["ambush_timer"] = 0.0
+                        if FameRules.feature_enabled(world_features):
+                            hit *= FameRules.damage_opening_bonus(player_epithet, 0.0)
+                        target["hp"] = float(target["hp"]) - hit
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
                 var movement_step: float = minf(distance - float(unit["range"]), _effective_unit_speed(unit) * delta)
                 if _is_cavalry(str(unit["kind"])):
-                    unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
+                    unit["charge_meter"] = CombatRules.accumulate_charge(float(unit.get("charge_meter", 0.0)), movement_step, true)
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
@@ -1830,6 +1924,9 @@ func _process(delta: float) -> void:
         units[i] = unit
 
     _update_construction(delta)
+    _update_slave_economy(delta)
+    _update_fertility(delta)
+    _update_building_repairs(delta)
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
@@ -2304,6 +2401,7 @@ func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
 func _remove_dead_units() -> void:
     var remap := {}
     var survivors: Array[Dictionary] = []
+    var enemy_combat_deaths := 0
     for old_index in range(units.size()):
         var dead_unit: Dictionary = units[old_index]
         if float(dead_unit["hp"]) > 0.0:
@@ -2321,6 +2419,11 @@ func _remove_dead_units() -> void:
                 leader_death_events.append(death_event)
             else:
                 recent_casualties.append(death_event)
+            # Enemy combat units killed by the player can yield prisoners.
+            if bool(dead_unit.get("enemy", false)) and str(dead_unit.get("kind", "")) != "peasant" and str(dead_unit.get("kind", "")) != "caravan":
+                enemy_combat_deaths += 1
+    if enemy_combat_deaths > 0:
+        _register_battle_captures(enemy_combat_deaths)
 
     for survivor_index in range(survivors.size()):
         var cached_target_index := int(survivors[survivor_index].get("combat_target_index", -1))
@@ -2407,7 +2510,7 @@ func _focus_fire_bonus(target: Dictionary) -> float:
 
 
 func _is_cavalry(kind: String) -> bool:
-    return kind == "jigit" or kind == "batyr"
+    return CombatRules.is_cavalry(kind)
 
 
 func _morale_damage_factor(unit: Dictionary) -> float:
@@ -2526,16 +2629,17 @@ func _effective_armor(unit: Dictionary) -> float:
 
 func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary, flank_bonus: bool = false) -> float:
     var defender_armor := _effective_armor(defender)
-    var damage: float = maxf(1.0, float(attacker["attack"]) - defender_armor)
-    if str(attacker["kind"]) == "batyr" and flank_bonus:
-        damage *= 1.30
-    if _is_cavalry(str(attacker["kind"])) and float(attacker.get("charge_meter", 0.0)) >= 90.0 and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
-        attacker["charge_meter"] = 0.0
+    var is_cav := CombatRules.is_cavalry(str(attacker.get("kind", "")))
+    var charge_meter := float(attacker.get("charge_meter", 0.0))
+    var charge_mult := CombatRules.charge_damage_multiplier(charge_meter, is_cav)
+    # Keep a slightly stronger in-scene charge (1.75) when the cooldown gate is open,
+    # but fall back to the shared rule multiplier otherwise.
+    if is_cav and charge_meter >= CombatRules.CHARGE_BONUS_THRESHOLD and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
+        attacker["charge_meter"] = CombatRules.consume_charge_on_hit(charge_meter, true)
         attacker["charge_cooldown"] = 4.0
-        damage = maxf(1.0, float(attacker["attack"]) * 1.75 - defender_armor)
-        if str(attacker["kind"]) == "batyr" and flank_bonus:
-            damage *= 1.30
-    return damage
+        charge_mult = 1.75
+    var flank_mult := CombatRules.batyr_flank_multiplier(str(attacker.get("kind", "")), flank_bonus)
+    return CombatRules.melee_damage(float(attacker.get("attack", 1.0)), defender_armor, charge_mult, flank_mult)
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
@@ -2933,6 +3037,211 @@ func _choose_enemy_recruit() -> String:
 
 func _is_inside_enemy_city(position: Vector2) -> bool:
     return Rect2(Vector2(3200.0, 650.0), Vector2(750.0, 750.0)).has_point(position)
+
+
+
+
+
+
+
+func _update_slave_economy(delta: float) -> void:
+    if not SlavesRules.feature_enabled(world_features):
+        return
+    if slaves_on_mine <= 0 and player_slaves > 0:
+        slaves_on_mine = mini(player_slaves, player_slaves)
+    var gps := SlavesRules.mine_gold_per_second(slaves_on_mine)
+    if gps > 0.0:
+        resources["gold"] = int(resources.get("gold", 0)) + int(floor(gps * delta))
+        # remainder ignored for simplicity in this slice
+
+
+func _update_fertility(delta: float) -> void:
+    if not FertilityRules.feature_enabled(world_features):
+        return
+    if irrigation_timer > 0.0:
+        var step: Dictionary = FertilityRules.tick_irrigation(irrigation_timer, region_fertility, delta)
+        irrigation_timer = float(step["timer"])
+        region_fertility = float(step["fertility"])
+        if bool(step.get("completed", false)):
+            _set_status("Ирригация завершена. Плодородие: %d" % int(region_fertility))
+
+func _is_night_time() -> bool:
+    return NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed)
+
+
+func _hire_spy() -> void:
+    if not SpiesRules.feature_enabled(world_features):
+        _set_status("Шпионаж ещё не доступен.")
+        return
+    var result: Dictionary = SpiesRules.hire(int(resources.get("gold", 0)))
+    if not bool(result.get("accepted", false)):
+        _set_status("Нужно 80 золота и свободный слот шпиона.")
+        return
+    if player_has_spy:
+        _set_status("Шпион уже нанят.")
+        return
+    resources["gold"] = int(result["gold"])
+    player_has_spy = true
+    _set_status("Шпион нанят (−80 золота).")
+    _refresh_hud()
+
+func _fame_enabled() -> bool:
+    return FameRules.feature_enabled(world_features)
+
+
+func _on_field_victory_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_field_victory(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+
+
+func _on_city_capture_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_city_capture(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+
+
+func _begin_repair_nearest() -> void:
+    if game_over or selected.is_empty():
+        _set_status("Выбери крестьянина для ремонта.")
+        return
+    var target_index := -1
+    var best_dist := INF
+    var ref_pos := Vector2(units[selected[0]]["pos"]) if selected[0] < units.size() else START_POSITION
+    for i in range(buildings.size()):
+        var b: Dictionary = buildings[i]
+        if bool(b.get("enemy", true)):
+            continue
+        if not bool(b.get("completed", false)):
+            continue
+        if float(b.get("hp", 0.0)) <= 0.0 or float(b.get("hp", 0.0)) >= float(b.get("max_hp", 1.0)) - 0.5:
+            continue
+        var d := Vector2(b["pos"]).distance_to(ref_pos)
+        if d < best_dist:
+            best_dist = d
+            target_index = i
+    if target_index < 0:
+        _set_status("Нет повреждённых зданий для ремонта.")
+        return
+    var building: Dictionary = buildings[target_index]
+    var cost := maxi(1, int(float(building_defs.get(str(building.get("kind", "")), {}).get("cost", [0, 40, 0])[1]) * 0.2))
+    if int(resources.get("wood", 0)) < cost:
+        _set_status("Нужно %d дерева для ремонта." % cost)
+        return
+    resources["wood"] = int(resources.get("wood", 0)) - cost
+    var assigned := 0
+    for index in selected:
+        if index < 0 or index >= units.size():
+            continue
+        if bool(units[index]["enemy"]) or str(units[index]["kind"]) != "peasant":
+            continue
+        units[index]["order"] = "repair"
+        units[index]["target"] = building["pos"]
+        units[index]["repair_id"] = int(building["id"])
+        assigned += 1
+    if assigned == 0:
+        resources["wood"] = int(resources.get("wood", 0)) + cost
+        _set_status("Чинить могут только крестьяне.")
+        return
+    _set_status("Крестьяне чинят: %s (−%d дерева)" % [str(building.get("name", "здание")), cost])
+    _refresh_hud()
+    queue_redraw()
+
+
+func _update_building_repairs(delta: float) -> void:
+    for i in range(buildings.size()):
+        var building: Dictionary = buildings[i]
+        if bool(building.get("enemy", true)) or not bool(building.get("completed", false)):
+            continue
+        if float(building.get("hp", 0.0)) <= 0.0 or float(building.get("hp", 0.0)) >= float(building.get("max_hp", 1.0)) - 0.5:
+            continue
+        var worker_index := -1
+        for j in range(units.size()):
+            var u: Dictionary = units[j]
+            if bool(u.get("enemy", false)) or str(u.get("kind", "")) != "peasant":
+                continue
+            if str(u.get("order", "")) != "repair":
+                continue
+            if int(u.get("repair_id", -1)) != int(building.get("id", -1)):
+                continue
+            if float(u.get("hp", 0.0)) <= 0.0:
+                continue
+            worker_index = j
+            break
+        if worker_index < 0:
+            continue
+        var worker: Dictionary = units[worker_index]
+        if Vector2(worker["pos"]).distance_to(Vector2(building["pos"])) > 48.0:
+            worker["pos"] = _move_with_terrain(Vector2(worker["pos"]), Vector2(building["pos"]), float(worker["speed"]), delta, str(worker["kind"]), false)
+            units[worker_index] = worker
+            continue
+        building["hp"] = minf(float(building["max_hp"]), float(building["hp"]) + 25.0 * delta)
+        buildings[i] = building
+        if float(building["hp"]) >= float(building["max_hp"]) - 0.01:
+            worker["order"] = "idle"
+            worker.erase("repair_id")
+            units[worker_index] = worker
+            _set_status("Отремонтировано: " + str(building.get("name", "здание")))
+
+func _prisoners_enabled() -> bool:
+    return PrisonersRules.feature_enabled(world_features)
+
+
+func _register_battle_captures(defeated_survivors: int) -> void:
+    if not _prisoners_enabled() or defeated_survivors <= 0:
+        return
+    var gained := PrisonersRules.capture_from_casualties(defeated_survivors, battle_captures)
+    if gained <= 0:
+        return
+    battle_captures += gained
+    player_prisoners += gained
+    _set_status("В плен взято: %d (всего пленных: %d)" % [gained, player_prisoners])
+    _refresh_hud()
+
+
+func _resolve_prisoners(action: String) -> void:
+    if not _prisoners_enabled() or player_prisoners <= 0:
+        _set_status("Нет пленных.")
+        return
+    match action:
+        "execute":
+            var r: Dictionary = PrisonersRules.execute(player_prisoners, player_fear, player_respect)
+            if bool(r.get("accepted", false)):
+                player_prisoners = 0
+                player_fear = float(r["fear"])
+                player_respect = float(r["respect"])
+                _set_status("Пленные казнены. Страх вырос, уважение упало.")
+        "release":
+            var r2: Dictionary = PrisonersRules.release(player_prisoners, player_respect)
+            if bool(r2.get("accepted", false)):
+                player_prisoners = 0
+                player_respect = float(r2["respect"])
+                _set_status("Пленные отпущены. Уважение выросло.")
+        "enslave":
+            var r3: Dictionary = PrisonersRules.enslave(player_prisoners, player_slaves)
+            if bool(r3.get("accepted", false)):
+                player_prisoners = 0
+                player_slaves = int(r3["slaves"])
+                _set_status("Пленные обращены в рабов: %d" % player_slaves)
+        "recruit":
+            var r4: Dictionary = PrisonersRules.recruit(player_prisoners, int(resources.get("gold", 0)))
+            if bool(r4.get("accepted", false)):
+                var n := int(r4["recruited"])
+                resources["gold"] = int(r4["gold"])
+                player_prisoners = 0
+                for i in range(n):
+                    _spawn("spear", START_POSITION + Vector2(20.0 * float(i), 20.0), false)
+                    var idx := units.size() - 1
+                    units[idx]["morale"] = float(r4.get("morale", 50.0))
+                _set_status("Завербовано бывших пленных: %d" % n)
+            else:
+                _set_status("Не хватает золота на вербовку (20 за голову).")
+        _:
+            return
+    _refresh_hud()
+    queue_redraw()
 
 
 func _check_end() -> void:
