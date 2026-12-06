@@ -854,7 +854,11 @@ func _run_tests() -> void:
     var food_before_gather: int = int(battle.get("resources")["food"])
     battle.call("_action", "gather")
     battle.call("_issue_order_at", Vector2(900, 3450))
+    units = battle.get("units")
+    print("GATHER DEBUG before: selected=", battle.get("selected"), " peasant=", units[peasant_index], " pending=", battle.get("pending_order"))
     battle.call("_process", 1.6)
+    units = battle.get("units")
+    print("GATHER DEBUG after: food=", battle.get("resources")["food"], " peasant=", units[peasant_index], " node=", battle.get("resource_nodes")[0])
     if int(battle.get("resources")["food"]) != food_before_gather + 10:
         _fail("Peasant did not gather food from the resource node.")
         return
