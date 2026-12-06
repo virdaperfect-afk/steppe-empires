@@ -257,3 +257,37 @@ static func _draw_wall(canvas: CanvasItem, p: Vector2, building: Dictionary, tea
 	if hp < max_hp:
 		canvas.draw_line(p + normal * 30.0 - axis * 32.0, p + normal * 30.0 + axis * 32.0, Color("#342820"), 5)
 		canvas.draw_line(p + normal * 30.0 - axis * 32.0, p + normal * 30.0 + axis * (32.0 * hp / max_hp), Color("#76bb61"), 5)
+
+static func draw_terrain_texture(canvas: CanvasItem, world_size: Vector2) -> void:
+	# Deterministic, lightweight painted texture marks; no external texture dependency.
+	for y in range(48, int(world_size.y), 112):
+		for x in range(42, int(world_size.x), 112):
+			var seed := posmod(x * 17 + y * 31, 101)
+			var point := Vector2(float(x) + float(seed % 37), float(y) + float(seed % 29))
+			var in_river := point.x > 1750.0 and point.x < 2110.0
+			var in_rock := point.x > 2420.0 and point.x < 2920.0 and point.y > 900.0 and point.y < 1620.0
+			var in_city := point.x > 3150.0 and point.x < 3900.0 and point.y > 600.0 and point.y < 1320.0
+			if in_river:
+				canvas.draw_line(point + Vector2(-13, 0), point + Vector2(12, -3), Color(0.82, 0.91, 0.88, 0.24), 2)
+				continue
+			if in_rock:
+				canvas.draw_colored_polygon(PackedVector2Array([
+					point + Vector2(-10, 7), point + Vector2(-2, -8),
+					point + Vector2(10, 5)
+				]), Color(0.38, 0.35, 0.31, 0.34))
+				canvas.draw_line(point + Vector2(-2, -5), point + Vector2(5, 3), Color(0.82, 0.76, 0.65, 0.3), 1.5)
+				continue
+			if in_city:
+				if seed % 3 == 0:
+					canvas.draw_line(point, point + Vector2(20, 3), Color(0.48, 0.36, 0.25, 0.2), 3)
+				else:
+					canvas.draw_circle(point, 2.0, Color(0.39, 0.3, 0.22, 0.22))
+				continue
+			if seed % 4 == 0:
+				canvas.draw_line(point + Vector2(-5, 3), point + Vector2(0, -6), Color(0.26, 0.39, 0.2, 0.38), 2)
+				canvas.draw_line(point + Vector2(0, -6), point + Vector2(6, 3), Color(0.3, 0.43, 0.22, 0.38), 2)
+			elif seed % 4 == 1:
+				canvas.draw_circle(point, 2.0, Color(0.54, 0.39, 0.24, 0.24))
+			else:
+				canvas.draw_line(point + Vector2(-8, 0), point + Vector2(7, -2), Color(0.88, 0.79, 0.59, 0.25), 1.5)
+
