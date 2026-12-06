@@ -1871,6 +1871,15 @@ func _process(delta: float) -> void:
             order = "retreat"
             target_index = -1
 
+        if target_index >= 0:
+            var current_target_id := int(units[target_index].get("id", -1))
+            if int(unit.get("combat_target_id", -1)) != current_target_id:
+                unit["combat_target_id"] = current_target_id
+                unit["combat_started_at"] = game_time
+        else:
+            unit.erase("combat_target_id")
+            unit.erase("combat_started_at")
+
         if bool(unit.get("retreated", false)) and order == "idle" and unit["pos"].distance_to(unit["target"]) < 20.0:
             if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
@@ -1958,6 +1967,11 @@ func _process(delta: float) -> void:
                         var projectile_damage := float(unit["attack"]) * _morale_damage_factor(unit)
                         if not bool(unit["enemy"]) and bool(player_upgrades.get("steel_tips", false)):
                             projectile_damage *= 1.15
+                        if NightRules.feature_enabled(world_features):
+                            projectile_damage *= NightRules.archer_accuracy(_is_night_time())
+                        if FameRules.feature_enabled(world_features):
+                            var ranged_combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
+                            projectile_damage *= FameRules.damage_opening_bonus(player_epithet, ranged_combat_seconds)
                         projectiles.append({
                             "pos": unit["pos"] + (target["pos"] - unit["pos"]).normalized() * 15.0,
                             "target_id": int(target.get("id", -1)),
@@ -1966,7 +1980,19 @@ func _process(delta: float) -> void:
                         })
                         unit["cooldown"] = 1.4
                     else:
-                        target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        var combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
+                        var melee_hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index))
+                        if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
+                            var on_mountain := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
+                            melee_hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mountain, true)
+                            target["morale"] = maxf(0.0, float(target.get("morale", 100.0)) - AmbushRules.target_morale_penalty(true))
+                            unit["ambush_timer"] = AmbushRules.consume_ambush(true)
+                        if FameRules.feature_enabled(world_features):
+                            melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
+                        target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
+                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))):
+                            cavalry_wins += 1
+                            player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
@@ -2519,9 +2545,15 @@ func _remove_dead_units() -> void:
     units = survivors
     selected = new_selection
     population = 0
+    var enemy_combat_alive := false
     for unit in units:
         if not unit["enemy"] and not bool(unit.get("neutral", false)):
             population += 1
+        if bool(unit.get("enemy", false)) and str(unit.get("kind", "")) not in ["peasant", "caravan"] and float(unit.get("hp", 0.0)) > 0.0:
+            enemy_combat_alive = true
+    if not enemy_combat_alive and not field_victory_awarded:
+        field_victory_awarded = true
+        _on_field_victory_fame()
 
 
 func _nearest_resource_node(position: Vector2, radius: float) -> int:
