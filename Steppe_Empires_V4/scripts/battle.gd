@@ -373,6 +373,16 @@ func _make_hud() -> void:
         event_button.pressed.connect(_event_choice.bind(i))
         event_row.add_child(event_button)
         event_choice_buttons.append(event_button)
+    var spy_button := Button.new()
+    spy_button.text = "Шпион"
+    spy_button.custom_minimum_size = Vector2(70, 44)
+    spy_button.pressed.connect(_hire_spy)
+    event_row.add_child(spy_button)
+    var irrigation_button := Button.new()
+    irrigation_button.text = "Ирригация"
+    irrigation_button.custom_minimum_size = Vector2(100, 44)
+    irrigation_button.pressed.connect(_begin_irrigation)
+    event_row.add_child(irrigation_button)
 
     city_label = Label.new()
     city_label.position = Vector2(10, 382)
@@ -3361,6 +3371,29 @@ func _update_fertility(delta: float) -> void:
 
 func _is_night_time() -> bool:
     return NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed)
+
+
+func _begin_irrigation() -> void:
+    if not FertilityRules.feature_enabled(world_features):
+        _set_status("Ирригация отключена.")
+        return
+    if irrigation_timer > 0.0:
+        _set_status("Ирригация уже идёт (%.0f с)." % irrigation_timer)
+        return
+    var wood := int(resources.get("wood", 0))
+    var stone := int(resources.get("stone", 0))
+    if not FertilityRules.can_irrigate(wood, stone, false):
+        _set_status("Нужно 400 дерева и 200 камня для ирригации.")
+        return
+    var started: Dictionary = FertilityRules.start_irrigation(wood, stone)
+    if not bool(started.get("accepted", false)):
+        _set_status("Не удалось начать ирригацию.")
+        return
+    resources["wood"] = int(started["wood"])
+    resources["stone"] = int(started["stone"])
+    irrigation_timer = float(started["timer"])
+    _set_status("Ирригация начата (40 с).")
+    _refresh_hud()
 
 
 func _hire_spy() -> void:
