@@ -1,4 +1,5 @@
 name: Android APK build (Godot 4.3)
+# Revalidate the latest Phase 1 worker-economy and construction fixes.
 
 on:
   workflow_dispatch:
