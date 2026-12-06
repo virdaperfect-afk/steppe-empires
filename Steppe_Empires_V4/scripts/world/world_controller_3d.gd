@@ -28,6 +28,12 @@ var last_pinch_distance := 0.0
 var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
+var economy_label: Label
+var resources := {"food": 60, "wood": 40, "gold": 30}
+var resource_nodes: Array[Dictionary] = []
+var buildings: Array[Node3D] = []
+var economy_tick := 0.0
+var build_mode := false
 var headless_test_mode := false
 
 
@@ -38,7 +44,9 @@ func _ready() -> void:
     _build_camera()
     _build_hud()
     _spawn_test_armies()
+    _spawn_resource_nodes()
     _refresh_selection_label()
+    _refresh_economy_label()
 
 
 func _build_world() -> void:
@@ -214,6 +222,27 @@ func _build_hud() -> void:
     hud_label.add_theme_color_override("font_color", Color("#f0e2c2"))
     panel.add_child(hud_label)
 
+    economy_label = Label.new()
+    economy_label.position = Vector2(16.0, 94.0)
+    economy_label.custom_minimum_size = Vector2(340.0, 30.0)
+    economy_label.add_theme_font_size_override("font_size", 15)
+    economy_label.add_theme_color_override("font_color", Color("#f0e2c2"))
+    canvas.add_child(economy_label)
+
+    var gather_button := Button.new()
+    gather_button.text = "СОБИРАТЬ"
+    gather_button.position = Vector2(16.0, 136.0)
+    gather_button.custom_minimum_size = Vector2(142.0, 48.0)
+    gather_button.pressed.connect(_command_gather)
+    canvas.add_child(gather_button)
+
+    var build_button := Button.new()
+    build_button.text = "ПОСТРОИТЬ АИЛ"
+    build_button.position = Vector2(166.0, 136.0)
+    build_button.custom_minimum_size = Vector2(170.0, 48.0)
+    build_button.pressed.connect(_begin_build_mode)
+    canvas.add_child(build_button)
+
     var back_button := Button.new()
     back_button.text = "✦  МЕНЮ"
     back_button.position = Vector2(0.0, 16.0)
@@ -241,6 +270,30 @@ func _spawn_test_armies() -> void:
         _spawn_unit("spear", friendly_position, false)
         var enemy_position := Vector3(18.0 + float(i % 3) * 4.0, 0.0, -8.0 + float(i / 3) * 5.0)
         _spawn_unit("spear", enemy_position, true)
+    _spawn_unit("worker", Vector3(-28.0, 0.0, 15.0), false)
+
+
+func _spawn_resource_nodes() -> void:
+    resource_nodes = [
+        {"kind": "wood", "position": Vector3(-42.0, 0.0, 24.0), "amount": 180},
+        {"kind": "food", "position": Vector3(0.0, 0.0, 31.0), "amount": 180},
+        {"kind": "gold", "position": Vector3(38.0, 0.0, 24.0), "amount": 180}
+    ]
+    if headless_test_mode:
+        return
+    for node_data in resource_nodes:
+        var marker := MeshInstance3D.new()
+        var mesh := SphereMesh.new()
+        mesh.radius = 1.15
+        mesh.height = 2.3
+        marker.mesh = mesh
+        marker.position = node_data["position"] + Vector3.UP
+        var material := StandardMaterial3D.new()
+        var kind := String(node_data["kind"])
+        material.albedo_color = Color("#628b45") if kind == "wood" else (Color("#c79a42") if kind == "food" else Color("#e0c34c"))
+        marker.material_override = material
+        marker.name = "Resource_" + kind
+        add_child(marker)
 
 
 func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
@@ -248,6 +301,8 @@ func _spawn_unit(kind: String, position: Vector3, is_enemy: bool) -> Node3D:
     unit.name = ("Enemy_" if is_enemy else "Player_") + kind + "_" + str(units.size() + 1)
     unit.set_meta("kind", kind)
     unit.set_meta("enemy", is_enemy)
+    unit.set_meta("work_target", -1)
+    unit.set_meta("work_timer", 0.0)
     unit.set_meta("moving", false)
     unit.set_meta("move_target", position)
     unit.set_meta("max_health", 100.0)
@@ -323,6 +378,7 @@ func _process(delta: float) -> void:
             unit.set_meta("path_index", path_index)
             if path_index >= path.size():
                 unit.set_meta("moving", false)
+    _process_economy(delta)
     _process_combat(delta)
     _process_projectiles(delta)
     _update_unit_visuals(delta)
@@ -350,6 +406,13 @@ func _unhandled_input(event: InputEvent) -> void:
             camera.size = maxf(28.0, camera.size - 4.0)
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
             camera.size = minf(82.0, camera.size + 4.0)
+        elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and build_mode:
+            _place_settlement(_world_from_screen(event.position))
+    elif event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode == KEY_G:
+            _command_gather()
+        elif event.keycode == KEY_B:
+            _begin_build_mode()
     elif event is InputEventScreenTouch:
         if event.pressed:
             pointer_down = true
@@ -445,6 +508,9 @@ func _update_pinch_zoom() -> void:
 
 
 func _handle_tap(screen_position: Vector2) -> void:
+    if build_mode:
+        _place_settlement(_world_from_screen(screen_position))
+        return
     var nearest := _unit_at_screen(screen_position)
     if is_instance_valid(nearest):
         _set_selection([nearest])
@@ -475,6 +541,115 @@ func _issue_move(destination: Vector3) -> void:
     _refresh_selection_label("Приказ на перемещение отдан.")
 
 
+
+
+func _command_gather() -> void:
+    var workers := 0
+    for unit in selected_units:
+        if not is_instance_valid(unit) or String(unit.get_meta("kind", "")) != "worker":
+            continue
+        var target_index := _nearest_resource_index(unit.position)
+        if target_index < 0:
+            continue
+        var target_position: Vector3 = resource_nodes[target_index]["position"]
+        var path := _find_path(unit.position, target_position)
+        unit.set_meta("move_path", path)
+        unit.set_meta("path_index", 0)
+        unit.set_meta("moving", not path.is_empty())
+        unit.set_meta("work_target", target_index)
+        workers += 1
+    _refresh_selection_label("Рабочие отправлены добывать ресурсы: %d" % workers)
+
+
+func _nearest_resource_index(from_position: Vector3) -> int:
+    var best_index := -1
+    var best_distance := INF
+    for i in range(resource_nodes.size()):
+        var node_data: Dictionary = resource_nodes[i]
+        if int(node_data.get("amount", 0)) <= 0:
+            continue
+        var distance: float = from_position.distance_to(node_data["position"])
+        if distance < best_distance:
+            best_distance = distance
+            best_index = i
+    return best_index
+
+
+func _process_economy(delta: float) -> void:
+    economy_tick += delta
+    for unit in units:
+        if not is_instance_valid(unit) or String(unit.get_meta("kind", "")) != "worker":
+            continue
+        var target_index := int(unit.get_meta("work_target", -1))
+        if target_index < 0 or target_index >= resource_nodes.size():
+            continue
+        var node_data: Dictionary = resource_nodes[target_index]
+        if int(node_data.get("amount", 0)) <= 0:
+            unit.set_meta("work_target", -1)
+            unit.set_meta("moving", false)
+            continue
+        var target_position: Vector3 = node_data["position"]
+        var distance := Vector2(unit.position.x - target_position.x, unit.position.z - target_position.z).length()
+        if distance > 2.4 or bool(unit.get_meta("moving", false)):
+            continue
+        var work_timer := float(unit.get_meta("work_timer", 0.0)) + delta
+        if work_timer >= 2.0:
+            work_timer = 0.0
+            var kind := String(node_data["kind"])
+            resources[kind] = int(resources.get(kind, 0)) + 5
+            node_data["amount"] = maxi(0, int(node_data["amount"]) - 5)
+            resource_nodes[target_index] = node_data
+            _refresh_economy_label()
+            if int(node_data["amount"]) <= 0:
+                unit.set_meta("work_target", -1)
+                unit.set_meta("moving", false)
+        unit.set_meta("work_timer", work_timer)
+
+
+func _begin_build_mode() -> void:
+    build_mode = true
+    _refresh_selection_label("Выбери место для аила. Стоимость: 20 дерева, 10 еды.")
+
+
+func _place_settlement(position: Vector3) -> bool:
+    if not build_mode:
+        return false
+    build_mode = false
+    if int(resources["wood"]) < 20 or int(resources["food"]) < 10:
+        _refresh_selection_label("Не хватает ресурсов для строительства.")
+        return false
+    var build_position := _clamp_world(position)
+    if _is_world_position_blocked(build_position):
+        _refresh_selection_label("Здесь нельзя строить: место занято.")
+        return false
+    resources["wood"] = int(resources["wood"]) - 20
+    resources["food"] = int(resources["food"]) - 10
+    var building := Node3D.new()
+    building.name = "AulSettlement_" + str(buildings.size() + 1)
+    building.set_meta("kind", "aul")
+    building.set_meta("construction_progress", 0.0)
+    building.set_meta("complete", false)
+    building.position = build_position
+    if not headless_test_mode:
+        var mesh_node := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(5.0, 2.5, 5.0)
+        mesh_node.mesh = mesh
+        mesh_node.position.y = 1.25
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color("#9a7045")
+        mesh_node.material_override = material
+        building.add_child(mesh_node)
+    add_child(building)
+    buildings.append(building)
+    _refresh_economy_label()
+    _refresh_selection_label("Аил заложен. Назначь рабочих для завершения строительства.")
+    return true
+
+
+func _refresh_economy_label() -> void:
+    if is_instance_valid(economy_label):
+        economy_label.text = "Еда %d   Дерево %d   Золото %d" % [resources["food"], resources["wood"], resources["gold"]]
 
 
 func _build_unit_combat_visuals(unit: Node3D) -> void:
@@ -744,7 +919,7 @@ func _refresh_selection_label(message: String = "") -> void:
     if not is_instance_valid(hud_label):
         return
     if message.is_empty():
-        hud_label.text = "3D-полигон | Выбрано: %d | Перетащить — камера, колесо/масштаб — приближение" % selected_units.size()
+        hud_label.text = "СТЕПНЫЕ ИМПЕРИИ | Выбрано: %d | G — добыча, B — строительство" % selected_units.size()
     else:
         hud_label.text = message
 
