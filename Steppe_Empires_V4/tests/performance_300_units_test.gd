@@ -20,12 +20,36 @@ func _run_benchmark() -> void:
         battle.call("_spawn", "spear", Vector2(150.0 + float(column) * 70.0, 1800.0 + float(row) * 70.0), false)
         battle.call("_spawn", "spear", Vector2(2450.0 + float(column) * 70.0, 300.0 + float(row) * 70.0), true)
 
-    if (battle.get("units") as Array).size() != 300:
+    var benchmark_units: Array = battle.get("units")
+    var friendly_movers := 0
+    var enemy_movers := 0
+    for unit_index in range(benchmark_units.size()):
+        var benchmark_unit: Dictionary = benchmark_units[unit_index]
+        benchmark_unit["order"] = "idle"
+        benchmark_unit["retreated"] = true
+        benchmark_unit["target"] = benchmark_unit["pos"]
+        if not bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and friendly_movers < 10:
+            benchmark_unit["order"] = "attack_move"
+            benchmark_unit["retreated"] = false
+            benchmark_unit["target"] = Vector2(3500.0, 900.0)
+            benchmark_unit["target_scan_ready"] = false
+            friendly_movers += 1
+        elif bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and enemy_movers < 10:
+            benchmark_unit["order"] = "attack_move"
+            benchmark_unit["retreated"] = false
+            benchmark_unit["target"] = Vector2(650.0, 3000.0)
+            benchmark_unit["target_scan_ready"] = false
+            enemy_movers += 1
+        benchmark_units[unit_index] = benchmark_unit
+    battle.set("units", benchmark_units)
+
+    if benchmark_units.size() != 300:
         _fail("Performance fixture did not create exactly 300 units.")
         return
 
     var started := Time.get_ticks_msec()
     for frame_index in range(60):
+        battle.set("ai_timer", 0.0)
         battle.call("_process", 1.0 / 30.0)
     var elapsed := Time.get_ticks_msec() - started
     print("BENCHMARK: 300 units, 60 simulation frames: %d ms" % elapsed)
