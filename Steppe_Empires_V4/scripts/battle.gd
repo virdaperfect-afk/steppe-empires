@@ -1459,6 +1459,43 @@ func _action(action: String) -> void:
     queue_redraw()
 
 
+func _nearest_enemy_unit(world_position: Vector2, radius: float = 56.0) -> int:
+    var best := -1
+    var best_distance := radius
+    for i in range(units.size()):
+        var enemy_unit: Dictionary = units[i]
+        if not bool(enemy_unit.get("enemy", false)) or bool(enemy_unit.get("neutral", false)):
+            continue
+        if float(enemy_unit.get("hp", 0.0)) <= 0.0:
+            continue
+        if FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(enemy_unit.get("id", -1))):
+            if not _is_position_visible_to_player(Vector2(enemy_unit.get("pos", Vector2.ZERO))):
+                continue
+        var distance := Vector2(enemy_unit.get("pos", Vector2.ZERO)).distance_to(world_position)
+        if distance < best_distance:
+            best_distance = distance
+            best = i
+    return best
+
+
+func _selection_is_mostly_peasants() -> bool:
+    if selected.is_empty():
+        return false
+    var peasants := 0
+    for index in selected:
+        if index >= 0 and index < units.size() and str(units[index].get("kind", "")) == "peasant":
+            peasants += 1
+    return peasants * 2 >= selected.size()
+
+
+func _order_mode_label() -> String:
+    match pending_order:
+        "attack_move": return "АТАКА-МАРШ"
+        "gather": return "СБОР"
+        "build": return "СТРОЙКА"
+        _: return "ДВИЖЕНИЕ"
+
+
 func _issue_order_at(world_position: Vector2) -> void:
     if selected.is_empty():
         return
