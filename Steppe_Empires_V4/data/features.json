@@ -20,5 +20,8 @@
   "night": true,
   "ambush": true,
   "prisoners": true,
-  "slaves": true
+  "slaves": true,
+  "fog_of_war": true,
+  "horses": true,
+  "campaign": true
 }
