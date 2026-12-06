@@ -2,6 +2,7 @@ extends Node2D
 
 const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
+const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -39,6 +40,8 @@ var player_fear := 0.0
 var player_respect := 0.0
 var world_features: Dictionary = {}
 var tribes: Array[Dictionary] = []
+var nations: Array[Dictionary] = []
+var hostage_nation_id := ""
 var season_state := {"index": 0, "year": 1, "elapsed": 0.0, "name": "Зима"}
 var court_state := {"military": 50, "merchants": 50, "clergy": 50, "nomad_nobility": 50, "bureaucrats": 50}
 var religion_state := {"islam": 60.0, "sufism": 60.0, "steppe": 50.0, "respect_bonus": 0.0}
@@ -99,6 +102,13 @@ var tribe_annex_button: Button
 var tribe_quest_button: Button
 var court_feast_button: Button
 var religion_bless_button: Button
+var nation_option: OptionButton
+var diplomacy_info_label: Label
+var nation_war_button: Button
+var nation_alliance_button: Button
+var nation_tribute_button: Button
+var nation_secret_button: Button
+var nation_hostage_button: Button
 
 
 func _ready() -> void:
@@ -122,6 +132,11 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/tribes.json")
         return
     tribes = WorldRules.initialize_tribes(parsed_tribes["tribes"])
+    var parsed_nations: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/nations.json"))
+    if not parsed_nations is Dictionary or not parsed_nations.has("nations"):
+        push_error("Не удалось загрузить data/nations.json")
+        return
+    nations = DiplomacyRules.initialize_nations(parsed_nations["nations"])
     _generate_terrain_details()
     _build_navigation_grid()
     resource_nodes = [
@@ -398,6 +413,34 @@ func _make_hud() -> void:
     tribe_info_label = Label.new()
     tribe_info_label.add_theme_font_size_override("font_size", 12)
     world_column.add_child(tribe_info_label)
+
+    var diplomacy_panel := PanelContainer.new()
+    diplomacy_panel.name = "HanDiplomacyPanel"
+    diplomacy_panel.position = Vector2(570, 150)
+    diplomacy_panel.custom_minimum_size = Vector2(720, 105)
+    hud.add_child(diplomacy_panel)
+    var diplomacy_column := VBoxContainer.new()
+    diplomacy_column.add_theme_constant_override("separation", 3)
+    diplomacy_panel.add_child(diplomacy_column)
+    diplomacy_info_label = Label.new()
+    diplomacy_info_label.add_theme_font_size_override("font_size", 12)
+    diplomacy_column.add_child(diplomacy_info_label)
+    var diplomacy_row := HBoxContainer.new()
+    diplomacy_row.add_theme_constant_override("separation", 4)
+    diplomacy_column.add_child(diplomacy_row)
+    nation_option = OptionButton.new()
+    nation_option.custom_minimum_size = Vector2(145, 48)
+    for nation_index in range(nations.size()):
+        if str(nations[nation_index].get("id", "")) == "kyrgyz":
+            continue
+        nation_option.add_item(str(nations[nation_index].get("name", "Ханство")), nation_index)
+    nation_option.item_selected.connect(_on_nation_selected)
+    diplomacy_row.add_child(nation_option)
+    nation_war_button = _add_world_button(diplomacy_row, "Война / мир", _on_nation_war_or_peace)
+    nation_alliance_button = _add_world_button(diplomacy_row, "Союз", _on_nation_alliance)
+    nation_tribute_button = _add_world_button(diplomacy_row, "Дань", _on_nation_tribute)
+    nation_secret_button = _add_world_button(diplomacy_row, "Тайный союз", _on_nation_secret_alliance)
+    nation_hostage_button = _add_world_button(diplomacy_row, "Заложник", _on_nation_hostage)
 
 
 func _set_formation(formation: String) -> void:
