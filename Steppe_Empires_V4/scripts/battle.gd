@@ -1871,16 +1871,6 @@ func _ai_tick() -> void:
             unit["order"] = "attack_move"
             units[unit_index] = unit
             continue
-        if str(unit.get("kind", "")) == "archer" and not bool(unit.get("retreated", false)):
-            # Ranged defenders hold the wall line instead of marching into melee.
-            unit["reserve"] = false
-            unit["order"] = "idle"
-            unit["target"] = unit["pos"]
-            unit["combat_target_index"] = -1
-            unit["target_scan_ready"] = false
-            unit["target_scan_timer"] = 0.0
-            units[unit_index] = unit
-            continue
         if bool(unit.get("reserve", false)):
             var reserve_flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
             if reserve_flank_threat >= 0:
@@ -1894,6 +1884,16 @@ func _ai_tick() -> void:
             unit["reserve"] = false
             unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
             unit["order"] = "attack_move"
+            units[unit_index] = unit
+            continue
+        if str(unit.get("kind", "")) == "archer" and not bool(unit.get("retreated", false)):
+            # Ranged defenders hold the wall line instead of marching into melee.
+            unit["reserve"] = false
+            unit["order"] = "idle"
+            unit["target"] = unit["pos"]
+            unit["combat_target_index"] = -1
+            unit["target_scan_ready"] = false
+            unit["target_scan_timer"] = 0.0
             units[unit_index] = unit
             continue
         if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
