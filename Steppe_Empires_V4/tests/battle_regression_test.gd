@@ -1239,7 +1239,51 @@ func _run_tests() -> void:
         return
     ai_battle.queue_free()
 
-    print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
+    var siege_battle: Node = packed.instantiate()
+    root.add_child(siege_battle)
+    await process_frame
+    var siege_resources: Dictionary = siege_battle.get("resources")
+    siege_battle.call("_hire", "ram")
+    if siege_battle.get("recruitment_queue").is_empty() or str(siege_battle.get("recruitment_queue")[0]["kind"]) != "ram":
+        _fail("The barracks did not accept recruitment of a battering ram.")
+        return
+    if int(siege_resources["food"]) != 280 or int(siege_resources["wood"]) != 120 or int(siege_resources["gold"]) != 160:
+        _fail("Battering ram recruitment did not deduct its configured food, wood and gold costs.")
+        return
+    siege_battle.call("_process_recruitment", 30.0)
+    var siege_units: Array = siege_battle.get("units")
+    var ram_index := -1
+    for siege_unit_index in range(siege_units.size()):
+        if not bool(siege_units[siege_unit_index]["enemy"]) and str(siege_units[siege_unit_index]["kind"]) == "ram":
+            ram_index = siege_unit_index
+            break
+    if ram_index < 0:
+        _fail("Completed battering ram training did not spawn a controllable siege unit.")
+        return
+    var siege_buildings: Array = siege_battle.get("buildings")
+    var target_wall_index := -1
+    for siege_building_index in range(siege_buildings.size()):
+        if bool(siege_buildings[siege_building_index]["enemy"]) and str(siege_buildings[siege_building_index]["kind"]) == "wall" and float(siege_buildings[siege_building_index]["hp"]) > 0.0:
+            target_wall_index = siege_building_index
+            break
+    if target_wall_index < 0:
+        _fail("Siege test could not find a standing Bukhara wall segment.")
+        return
+    var target_wall: Dictionary = siege_buildings[target_wall_index]
+    var wall_hp_before := float(target_wall["hp"])
+    siege_units[ram_index]["pos"] = Vector2(target_wall["pos"]) + Vector2(0.0, 40.0)
+    siege_units[ram_index]["order"] = "attack_building"
+    siege_units[ram_index]["target_building_id"] = int(target_wall["id"])
+    siege_units[ram_index]["cooldown"] = 0.0
+    siege_battle.set("units", siege_units)
+    siege_battle.call("_process", 1.1)
+    siege_buildings = siege_battle.get("buildings")
+    if float(siege_buildings[target_wall_index]["hp"]) > wall_hp_before - 100.0:
+        _fail("Battering ram failed to deal its heavy bonus damage to the wall.")
+        return
+    siege_battle.queue_free()
+
+    print("PASS: battle scene, battering ram recruitment and wall damage, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
 
