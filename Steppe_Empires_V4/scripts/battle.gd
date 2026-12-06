@@ -155,7 +155,12 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "order": "idle",
         "target": Vector2.ZERO,
         "gather_node": -1,
-        "gather_timer": 0.0
+        "gather_timer": 0.0,
+        "facing": Vector2.RIGHT,
+        "anim_state": "idle",
+        "anim_time": randf_range(0.0, TAU),
+        "attack_time": 0.0,
+        "hit_time": 0.0
     })
     if not enemy:
         population += 1
@@ -376,6 +381,15 @@ func _process(delta: float) -> void:
             continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
+        unit["anim_time"] = float(unit["anim_time"]) + delta
+        unit["attack_time"] = maxf(0.0, float(unit["attack_time"]) - delta)
+        unit["hit_time"] = maxf(0.0, float(unit["hit_time"]) - delta)
+        if float(unit["hit_time"]) > 0.0:
+            unit["anim_state"] = "hit"
+        elif float(unit["attack_time"]) > 0.0:
+            unit["anim_state"] = "attack"
+        else:
+            unit["anim_state"] = "idle"
         var order: String = unit["order"]
         var target_index := -1
 
@@ -393,8 +407,13 @@ func _process(delta: float) -> void:
                 var node: Dictionary = resource_nodes[node_index]
                 var node_distance: float = unit["pos"].distance_to(node["pos"])
                 if node_distance > float(node["radius"]):
+                    var gather_direction: Vector2 = (node["pos"] - unit["pos"]).normalized()
+                    unit["facing"] = gather_direction
+                    unit["anim_state"] = "walk"
                     unit["pos"] = unit["pos"].move_toward(node["pos"], float(unit["speed"]) * delta)
                 else:
+                    if float(unit["attack_time"]) <= 0.0 and float(unit["hit_time"]) <= 0.0:
+                        unit["anim_state"] = "work"
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
@@ -412,11 +431,23 @@ func _process(delta: float) -> void:
             if distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     target["hp"] = float(target["hp"]) - maxf(1.0, float(unit["attack"]) - float(target["armor"]))
+                    unit["anim_state"] = "attack"
+                    unit["attack_time"] = 0.34
+                    target["anim_state"] = "hit"
+                    target["hit_time"] = 0.24
+                    target["facing"] = (unit["pos"] - target["pos"]).normalized()
                     unit["cooldown"] = 1.35 if unit["kind"] == "archer" else 1.0
                     units[target_index] = target
             else:
+                var enemy_direction: Vector2 = (target["pos"] - unit["pos"]).normalized()
+                unit["facing"] = enemy_direction
+                unit["anim_state"] = "run" if float(unit["speed"]) >= 120.0 else "walk"
                 unit["pos"] = unit["pos"].move_toward(target["pos"], float(unit["speed"]) * delta)
         elif order in ["move", "attack_move"]:
+            var move_direction: Vector2 = (unit["target"] - unit["pos"]).normalized()
+            if move_direction.length_squared() > 0.0:
+                unit["facing"] = move_direction
+                unit["anim_state"] = "run" if float(unit["speed"]) >= 120.0 else "walk"
             unit["pos"] = unit["pos"].move_toward(unit["target"], float(unit["speed"]) * delta)
             if unit["pos"].distance_to(unit["target"]) < 9.0:
                 unit["order"] = "idle"
@@ -541,6 +572,70 @@ func _clamp_camera() -> void:
     camera_pos.y = clampf(camera_pos.y, min_y, max_y)
 
 
+func _draw_unit(unit: Dictionary, is_selected: bool) -> void:
+    var position: Vector2 = unit["pos"]
+    var facing: Vector2 = unit.get("facing", Vector2.RIGHT)
+    if facing.length_squared() < 0.01:
+        facing = Vector2.RIGHT
+    facing = facing.normalized()
+    var side := Vector2(-facing.y, facing.x)
+    var state := str(unit.get("anim_state", "idle"))
+    var phase := float(unit.get("anim_time", 0.0)) * (11.0 if state == "run" else 7.0)
+    var stride := sin(phase) * (5.0 if state in ["walk", "run"] else 0.8)
+    var recoil := 3.0 if state == "hit" else 0.0
+    var attack_reach := 13.0 if state == "attack" else 0.0
+    var team_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
+    var cloth_color := Color("#d0a65e") if unit["kind"] == "peasant" else team_color
+    var skin := Color("#c99b73")
+    var body := position + Vector2(0, -4) - facing * recoil
+    var head := body + Vector2(0, -12)
+    var left_foot := position + side * 4.0 + Vector2(0, 8) + facing * stride
+    var right_foot := position - side * 4.0 + Vector2(0, 8) - facing * stride
+
+    draw_ellipse_shadow(position + Vector2(0, 11), 10.0, 4.0)
+    draw_line(body + side * 2.0, left_foot, Color("#342b25"), 3.0, true)
+    draw_line(body - side * 2.0, right_foot, Color("#342b25"), 3.0, true)
+    draw_line(left_foot, left_foot + Vector2(0, 2), Color("#1f1b18"), 3.0, true)
+    draw_line(right_foot, right_foot + Vector2(0, 2), Color("#1f1b18"), 3.0, true)
+    draw_colored_polygon(PackedVector2Array([
+        body - side * 6.0 + Vector2(0, -5),
+        body + side * 6.0 + Vector2(0, -5),
+        body + side * 5.0 + Vector2(0, 7),
+        body - side * 5.0 + Vector2(0, 7)
+    ]), cloth_color)
+    draw_line(body + side * 4.0, head + side * 5.0, skin, 3.0, true)
+    draw_line(body - side * 4.0, head - side * 5.0, skin, 3.0, true)
+    draw_circle(head, 4.2, skin)
+    draw_arc(head + Vector2(0, -1), 4.4, PI, TAU, 12, Color("#4c392b"), 2.0, true)
+
+    if unit["kind"] in ["spear", "jigit", "batyr"]:
+        var weapon_start := body + side * 5.0
+        var weapon_end := weapon_start + facing * (24.0 + attack_reach) + Vector2(0, -7)
+        draw_line(weapon_start, weapon_end, Color("#76502e"), 2.5, true)
+        draw_line(weapon_end - facing * 4.0, weapon_end + facing * 4.0, Color("#d9d3c4"), 2.0, true)
+    elif unit["kind"] == "archer":
+        var bow_center := body + facing * 8.0
+        draw_arc(bow_center, 9.0, -1.2, 1.2, 12, Color("#8b5c35"), 2.0, true)
+        draw_line(bow_center + facing * 9.0, bow_center - facing * 9.0, Color("#dfd3b8"), 1.0, true)
+    else:
+        draw_line(body + side * 5.0, body + facing * 13.0 + side * 7.0, Color("#76502e"), 2.0, true)
+
+    if float(unit["hp"]) < float(unit["max_hp"]):
+        draw_rect(Rect2(position + Vector2(-13, -25), Vector2(26, 3)), Color("#3a2520"))
+        draw_rect(Rect2(position + Vector2(-13, -25), Vector2(26.0 * maxf(0.0, float(unit["hp"]) / float(unit["max_hp"])), 3)), Color("#64c45e"))
+    if is_selected:
+        draw_arc(position, 19.0, 0.0, TAU, 24, Color("#f4d35e"), 2.0)
+
+
+func draw_ellipse_shadow(center: Vector2, radius_x: float, radius_y: float) -> void:
+    draw_colored_polygon(PackedVector2Array([
+        center + Vector2(-radius_x, 0),
+        center + Vector2(0, -radius_y),
+        center + Vector2(radius_x, 0),
+        center + Vector2(0, radius_y)
+    ]), Color(0.12, 0.10, 0.08, 0.28))
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -575,18 +670,8 @@ func _draw() -> void:
         draw_rect(Rect2(node["pos"] + Vector2(-22, 30), Vector2(44.0 * clampf(float(node["amount"]) / 900.0, 0.0, 1.0), 4)), Color("#80bd63"))
 
     for i in range(units.size()):
-        var unit: Dictionary = units[i]
-        var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        draw_circle(unit["pos"], 13.0, unit_color)
-        draw_circle(unit["pos"], 5.0, Color("#ead8b5"))
-        if float(unit["hp"]) < float(unit["max_hp"]):
-            draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
-            draw_rect(
-                Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28.0 * maxf(0.0, float(unit["hp"]) / float(unit["max_hp"])), 4)),
-                Color("#64c45e")
-            )
-        if selected.has(i):
-            draw_arc(unit["pos"], 20.0, 0.0, TAU, 24, Color.YELLOW, 2.0)
+        _draw_unit(units[i], selected.has(i))
+
 
     if mouse_dragging and mouse_drag_screen_start.distance_to(get_global_mouse_position()) > 14.0:
         var current_world := _screen_to_world(get_global_mouse_position())
