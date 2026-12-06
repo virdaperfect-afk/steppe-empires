@@ -5,6 +5,7 @@ const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
+const PrisonersRules = preload("res://scripts/prisoners.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -38,6 +39,9 @@ var city_suppression_timer := 0.0
 var city_surrender_available := false
 var city_cruelty_timer := 0.0
 var player_authority := 0.0
+var player_prisoners := 0
+var player_slaves := 0
+var battle_captures := 0
 var player_fear := 0.0
 var player_respect := 0.0
 var world_features: Dictionary = {}
@@ -2290,6 +2294,7 @@ func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
 func _remove_dead_units() -> void:
     var remap := {}
     var survivors: Array[Dictionary] = []
+    var enemy_combat_deaths := 0
     for old_index in range(units.size()):
         var dead_unit: Dictionary = units[old_index]
         if float(dead_unit["hp"]) > 0.0:
@@ -2307,6 +2312,11 @@ func _remove_dead_units() -> void:
                 leader_death_events.append(death_event)
             else:
                 recent_casualties.append(death_event)
+            # Enemy combat units killed by the player can yield prisoners.
+            if bool(dead_unit.get("enemy", false)) and str(dead_unit.get("kind", "")) != "peasant" and str(dead_unit.get("kind", "")) != "caravan":
+                enemy_combat_deaths += 1
+    if enemy_combat_deaths > 0:
+        _register_battle_captures(enemy_combat_deaths)
 
     for survivor_index in range(survivors.size()):
         var cached_target_index := int(survivors[survivor_index].get("combat_target_index", -1))
@@ -2920,6 +2930,67 @@ func _choose_enemy_recruit() -> String:
 
 func _is_inside_enemy_city(position: Vector2) -> bool:
     return Rect2(Vector2(3200.0, 650.0), Vector2(750.0, 750.0)).has_point(position)
+
+
+
+
+func _prisoners_enabled() -> bool:
+    return PrisonersRules.feature_enabled(world_features)
+
+
+func _register_battle_captures(defeated_survivors: int) -> void:
+    if not _prisoners_enabled() or defeated_survivors <= 0:
+        return
+    var gained := PrisonersRules.capture_from_casualties(defeated_survivors, battle_captures)
+    if gained <= 0:
+        return
+    battle_captures += gained
+    player_prisoners += gained
+    _set_status("В плен взято: %d (всего пленных: %d)" % [gained, player_prisoners])
+    _refresh_hud()
+
+
+func _resolve_prisoners(action: String) -> void:
+    if not _prisoners_enabled() or player_prisoners <= 0:
+        _set_status("Нет пленных.")
+        return
+    match action:
+        "execute":
+            var r: Dictionary = PrisonersRules.execute(player_prisoners, player_fear, player_respect)
+            if bool(r.get("accepted", false)):
+                player_prisoners = 0
+                player_fear = float(r["fear"])
+                player_respect = float(r["respect"])
+                _set_status("Пленные казнены. Страх вырос, уважение упало.")
+        "release":
+            var r2: Dictionary = PrisonersRules.release(player_prisoners, player_respect)
+            if bool(r2.get("accepted", false)):
+                player_prisoners = 0
+                player_respect = float(r2["respect"])
+                _set_status("Пленные отпущены. Уважение выросло.")
+        "enslave":
+            var r3: Dictionary = PrisonersRules.enslave(player_prisoners, player_slaves)
+            if bool(r3.get("accepted", false)):
+                player_prisoners = 0
+                player_slaves = int(r3["slaves"])
+                _set_status("Пленные обращены в рабов: %d" % player_slaves)
+        "recruit":
+            var r4: Dictionary = PrisonersRules.recruit(player_prisoners, int(resources.get("gold", 0)))
+            if bool(r4.get("accepted", false)):
+                var n := int(r4["recruited"])
+                resources["gold"] = int(r4["gold"])
+                player_prisoners = 0
+                for i in range(n):
+                    _spawn("spear", START_POSITION + Vector2(20.0 * float(i), 20.0), false)
+                    var idx := units.size() - 1
+                    units[idx]["morale"] = float(r4.get("morale", 50.0))
+                _set_status("Завербовано бывших пленных: %d" % n)
+            else:
+                _set_status("Не хватает золота на вербовку (20 за голову).")
+        _:
+            return
+    _refresh_hud()
+    queue_redraw()
 
 
 func _check_end() -> void:
