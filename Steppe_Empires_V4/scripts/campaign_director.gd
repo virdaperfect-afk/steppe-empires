@@ -3,7 +3,7 @@ class_name SteppeCampaignDirector
 ## Campaign objective and world-event rules (Role E).
 ## Deterministic campaign rules consumed by campaign_runtime.gd in the live Battle scene.
 
-const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions", "capture_city", "complete_caravans", "tribe_alliances"]
+const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions", "capture_city", "complete_caravans", "tribe_alliances", "tribes_resolved", "flank_kills"]
 const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
 
 const TERRAIN_FERTILITY := {
@@ -84,36 +84,75 @@ static func follows_migration(obedience: float, threshold: float = 50.0) -> bool
 static func scenario_definition(scenario_id: String) -> Dictionary:
 	## Historical-inspired campaign briefs; rewards are granted by the caller after victory.
 	var scenarios := {
-		"bukhara_siege": {
-			"title": "Осада Бухары",
-			"era": "Центральная Азия, XIII век",
-			"description": "Подготовьте снабжение, прорвите оборону и возьмите укреплённый город.",
+		"ail": {
+			"title": "Аил",
+			"era": "Средняя Азия, конец XIV века",
+			"description": "Освойте бой кыргызской конницы и нанесите первый фланговый удар батыров.",
+			"objectives": [
+				create_objective("defeat_units", 3, "Разбить первый вражеский отряд"),
+				create_objective("flank_kills", 1, "Уничтожить врага фланговой атакой батыров")
+			],
+			"rewards": {"gold": 80, "food": 100}
+		},
+		"two_tribes": {
+			"title": "Два племени",
+			"era": "Средняя Азия, конец XIV века",
+			"description": "Добейтесь подчинения двух соседних племён: союзом, вассалитетом или военной победой.",
+			"objectives": [
+				create_objective("tribes_resolved", 2, "Разрешить судьбу двух племён")
+			],
+			"rewards": {"gold": 120, "authority": 5}
+		},
+		"gorge": {
+			"title": "Ущелье",
+			"era": "Горные проходы Тянь-Шаня",
+			"description": "Перехватите вражескую колонну и используйте батыров для ударов с фланга.",
+			"objectives": [
+				create_objective("defeat_units", 6, "Разбить вражескую колонну"),
+				create_objective("flank_kills", 3, "Провести три результативные фланговые атаки")
+			],
+			"rewards": {"gold": 150, "authority": 8}
+		},
+		"council": {
+			"title": "Совет",
+			"era": "Степные ставки",
+			"description": "Удержите перемирие и добейтесь союза двух племён дипломатией.",
+			"objectives": [
+				create_objective("survive", 90, "Выдержать первые 90 секунд совета"),
+				create_objective("tribe_alliances", 2, "Заключить союзы с двумя племенами")
+			],
+			"rewards": {"gold": 180, "authority": 12}
+		},
+		"steppe": {
+			"title": "Степь",
+			"era": "Северные кочевья",
+			"description": "Решите судьбу степного племени: склоните его к союзу или одержите победу над ставкой.",
+			"objectives": [
+				create_objective("tribes_resolved", 1, "Подчинить одно степное племя")
+			],
+			"rewards": {"gold": 160, "food": 120}
+		},
+		"bukhara_city": {
+			"title": "Бухарский город",
+			"era": "Центральная Азия, XV век",
+			"description": "Сломите оборону Бухары и возьмите дворец штурмом или примите почётную сдачу.",
 			"objectives": [
 				create_objective("stockpile", 600, "Подготовить припасы"),
 				create_objective("defeat_units", 12, "Разбить защитников"),
 				create_objective("own_buildings", 4, "Развернуть укреплённый лагерь"),
-				create_objective("capture_city", 1, "Захватить Бухару")
+				create_objective("capture_city", 1, "Взять дворец или принять почётную сдачу")
 			],
 			"rewards": {"gold": 250, "authority": 10}
 		},
-		"silk_road_caravan": {
-			"title": "Караван Шёлкового пути",
-			"era": "Центральная Азия, XIII век",
-			"description": "Постройте Торговый двор, отправьте караван к мирному племени и верните его с выручкой.",
+		"finale": {
+			"title": "Финал",
+			"era": "Степная конфедерация",
+			"description": "Удержите ханскую ставку под натиском противника и сохраните союз двух племён.",
 			"objectives": [
-				create_objective("complete_caravans", 1, "Вернуть торговый караван домой")
+				create_objective("survive", 240, "Удерживать ставку четыре минуты"),
+				create_objective("tribe_alliances", 2, "Сохранить союз двух племён")
 			],
-			"rewards": {"gold": 180, "food": 150}
-		},
-		"steppe_alliance": {
-			"title": "Союз степных племён",
-			"era": "Центральная Азия, XIII век",
-			"description": "Заключите союзы с двумя независимыми племенами и подготовьте общий запас.",
-			"objectives": [
-				create_objective("tribe_alliances", 2, "Заключить союзы с двумя племенами"),
-				create_objective("stockpile", 450, "Собрать общий запас")
-			],
-			"rewards": {"gold": 120, "authority": 20}
+			"rewards": {"gold": 400, "authority": 25}
 		}
 	}
 	if not scenarios.has(scenario_id):
@@ -121,9 +160,13 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 	return scenarios[scenario_id].duplicate(true)
 
 const SCENARIO_PREREQUISITES := {
-	"bukhara_siege": [],
-	"silk_road_caravan": ["bukhara_siege"],
-	"steppe_alliance": ["silk_road_caravan"]
+	"ail": [],
+	"two_tribes": ["ail"],
+	"gorge": ["two_tribes"],
+	"council": ["gorge"],
+	"steppe": ["council"],
+	"bukhara_city": ["steppe"],
+	"finale": ["bukhara_city"]
 }
 
 static func create_campaign_progression(completed_scenarios: Array[String] = []) -> Dictionary:
@@ -239,6 +282,10 @@ static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> D
 			progress = mini(target, int(snapshot.get("completed_caravans", 0)))
 		"tribe_alliances":
 			progress = mini(target, int(snapshot.get("tribe_alliances", 0)))
+		"tribes_resolved":
+			progress = mini(target, int(snapshot.get("tribes_resolved", 0)))
+		"flank_kills":
+			progress = mini(target, int(snapshot.get("player_flanking_kills", 0)))
 	updated["progress"] = maxi(0, progress)
 	updated["completed"] = int(updated["progress"]) >= target
 	return updated
