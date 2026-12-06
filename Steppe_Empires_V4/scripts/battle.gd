@@ -1023,6 +1023,9 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "target": Vector2.ZERO,
         "gather_node": -1,
         "gather_timer": 0.0,
+        "gather_node": -1,
+        "last_move_pos": position,
+        "stuck_timer": 0.0,
         "charge_meter": 0.0,
         "charge_cooldown": 0.0,
         "reserve": false,
@@ -2972,6 +2975,24 @@ func _nearest_resource_node(position: Vector2, radius: float) -> int:
             best_distance = distance
             best = i
     return best
+
+
+func _find_gather_node(from_pos: Vector2, preferred_type: String = "") -> int:
+    var best := -1
+    var best_distance := INF
+    for i in range(resource_nodes.size()):
+        var node: Dictionary = resource_nodes[i]
+        if float(node.get("amount", 0.0)) <= 0.0:
+            continue
+        if preferred_type != "" and str(node.get("type", "")) != preferred_type:
+            continue
+        var distance := from_pos.distance_to(Vector2(node.get("pos", Vector2.ZERO)))
+        if distance < best_distance:
+            best_distance = distance
+            best = i
+    if best >= 0 or preferred_type == "":
+        return best
+    return _find_gather_node(from_pos, "")
 
 
 func _resource_name(resource_type: String) -> String:
