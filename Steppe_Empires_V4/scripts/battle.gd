@@ -1,10 +1,15 @@
 extends Node2D
 
-const WORLD_SIZE := Vector2(2400.0, 1500.0)
+const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
-const START_POSITION := Vector2(620.0, 760.0)
+const START_POSITION := Vector2(650.0, 3000.0)
 
 var defs: Dictionary = {}
+var building_defs: Dictionary = {}
+var buildings: Array[Dictionary] = []
+var next_building_id := 1
+var palace_id := -1
+var building_placement_kind := ""
 var units: Array[Dictionary] = []
 var selected: Array[int] = []
 var resource_nodes: Array[Dictionary] = []
@@ -20,7 +25,7 @@ var population_limit := 40
 var enemy_income_timer := 0.0
 var ai_timer := 0.0
 
-var camera_pos := Vector2(900.0, 750.0)
+var camera_pos := Vector2(650.0, 3000.0)
 var camera_zoom := 1.0
 var mouse_dragging := false
 var mouse_drag_start := Vector2.ZERO
@@ -46,22 +51,30 @@ func _ready() -> void:
         push_error("Не удалось загрузить data/units.json")
         return
     defs = parsed
+    var parsed_buildings: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/buildings.json"))
+    if not parsed_buildings is Dictionary:
+        push_error("Не удалось загрузить data/buildings.json")
+        return
+    building_defs = parsed_buildings
     _generate_terrain_details()
     resource_nodes = [
-        {"type": "food", "pos": Vector2(620, 1080), "amount": 900.0, "radius": 34.0},
-        {"type": "wood", "pos": Vector2(250, 1120), "amount": 900.0, "radius": 38.0},
-        {"type": "gold", "pos": Vector2(820, 420), "amount": 700.0, "radius": 34.0}
+        {"type": "food", "pos": Vector2(900, 3450), "amount": 1800.0, "radius": 42.0},
+        {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
+        {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
+        {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
+        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0}
     ]
+    _create_initial_buildings()
     _make_hud()
 
-    _spawn("jigit", Vector2(620, 760), false)
-    _spawn("batyr", Vector2(680, 820), false)
+    _spawn("jigit", Vector2(650, 3000), false)
+    _spawn("batyr", Vector2(710, 3060), false)
     for i in range(5):
-        _spawn("peasant", Vector2(450 + i * 25, 900), false)
+        _spawn("peasant", Vector2(470 + i * 28, 3160), false)
     for i in range(7):
-        _spawn("spear", Vector2(1760 + i * 22, 700 + (i % 3) * 35), true)
+        _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
     for i in range(3):
-        _spawn("archer", Vector2(1800 + i * 25, 850), true)
+        _spawn("archer", Vector2(3500 + i * 25, 1100), true)
 
     _refresh_hud()
     _clamp_camera()
@@ -126,8 +139,26 @@ func _make_hud() -> void:
         button.pressed.connect(_hire.bind(item[1]))
         recruit_row.add_child(button)
 
+    var build_row := HBoxContainer.new()
+    build_row.position = Vector2(10, 120)
+    build_row.add_theme_constant_override("separation", 5)
+    hud.add_child(build_row)
+    var build_actions := [
+        ["Дом · 80 дерева", "house"],
+        ["Казарма · 150", "barracks"],
+        ["Конюшня · 120+80", "stable"],
+        ["Кузница · 100+60", "smithy"]
+    ]
+    for item in build_actions:
+        var build_button := Button.new()
+        build_button.text = item[0]
+        build_button.custom_minimum_size = Vector2(118, 42)
+        build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        build_button.pressed.connect(_begin_build.bind(item[1]))
+        build_row.add_child(build_button)
+
     var action_row := HBoxContainer.new()
-    action_row.position = Vector2(10, 132)
+    action_row.position = Vector2(10, 170)
     action_row.add_theme_constant_override("separation", 6)
     hud.add_child(action_row)
 
@@ -197,7 +228,13 @@ func _hire(kind: String) -> void:
     var data: Dictionary = defs[kind]
     var cost: Array = data.get("cost", [0, 0, 0])
     if population >= population_limit:
-        _set_status("Достигнут предел населения. Увеличь его в следующих постройках.")
+        _set_status("Достигнут предел населения. Построй дом.")
+        return
+    if kind in ["spear", "archer"] and not _has_building("barracks"):
+        _set_status("Для копейщиков и лучников сначала построй казарму.")
+        return
+    if kind in ["jigit", "batyr"] and not _has_building("stable"):
+        _set_status("Для конницы сначала построй конюшню.")
         return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
@@ -206,11 +243,136 @@ func _hire(kind: String) -> void:
     resources["food"] -= cost[0]
     resources["wood"] -= cost[1]
     resources["gold"] -= cost[2]
-    var spawn_position := Vector2(410 + randf_range(-35, 35), 760 + randf_range(-35, 35))
+    var spawn_position := Vector2(560 + randf_range(-45, 45), 3000 + randf_range(-45, 45))
     _spawn(kind, spawn_position, false)
     _set_status("Нанят: " + str(data.get("name", kind)))
     _refresh_hud()
     queue_redraw()
+
+
+func _begin_build(kind: String) -> void:
+    if game_over or selected.is_empty():
+        _set_status("Выбери крестьянина, затем здание.")
+        return
+    var has_builder := false
+    for index in selected:
+        if index >= 0 and index < units.size() and not bool(units[index]["enemy"]) and str(units[index]["kind"]) == "peasant":
+            has_builder = true
+            break
+    if not has_builder:
+        _set_status("Строить могут только крестьяне.")
+        return
+    building_placement_kind = kind
+    pending_order = "build"
+    _set_status("Выбрано здание: %s. Нажми на свободное место рядом с аилом." % str(building_defs.get(kind, {}).get("name", kind)))
+    queue_redraw()
+
+
+func _create_initial_buildings() -> void:
+    buildings.clear()
+    _add_building("aul", Vector2(560, 2920), false, true)
+    _add_building("barracks", Vector2(820, 2920), false, true)
+    _add_building("stable", Vector2(820, 3150), false, true)
+    _add_building("palace", Vector2(3500, 900), true, true)
+    for offset in [Vector2(-130, -130), Vector2(130, -130), Vector2(-130, 130), Vector2(130, 130)]:
+        _add_building("wall", Vector2(3500, 900) + offset, true, true)
+
+
+func _add_building(kind: String, position: Vector2, enemy: bool, completed: bool = false) -> int:
+    var data: Dictionary = building_defs.get(kind, {})
+    if data.is_empty():
+        return -1
+    var building_id := next_building_id
+    next_building_id += 1
+    var hp := float(data.get("hp", 300))
+    buildings.append({
+        "id": building_id, "kind": kind, "name": str(data.get("name", kind)),
+        "pos": _world_clamp(position), "hp": hp, "max_hp": hp,
+        "enemy": enemy, "completed": completed,
+        "progress": 1.0 if completed else 0.0, "builder_id": -1
+    })
+    if kind == "palace":
+        palace_id = building_id
+    return building_id
+
+
+func _has_building(kind: String) -> bool:
+    for building in buildings:
+        if str(building["kind"]) == kind and bool(building["completed"]) and not bool(building["enemy"]) and float(building["hp"]) > 0.0:
+            return true
+    return false
+
+
+func _place_building(position: Vector2) -> void:
+    if building_placement_kind == "" or selected.is_empty():
+        return
+    var kind := building_placement_kind
+    var data: Dictionary = building_defs.get(kind, {})
+    var cost: Array = data.get("cost", [0, 0, 0])
+    if resources["food"] < int(cost[0]) or resources["wood"] < int(cost[1]) or resources["gold"] < int(cost[2]):
+        _set_status("Недостаточно ресурсов для строительства.")
+        return
+    if position.x > 1650.0 or position.distance_to(Vector2(560, 2920)) > 1050.0:
+        _set_status("Строить можно только на своей территории рядом с аилом.")
+        return
+    for building in buildings:
+        if Vector2(building["pos"]).distance_to(position) < 115.0:
+            _set_status("Это место занято другим зданием.")
+            return
+    var builder_index := -1
+    var nearest := INF
+    for index in selected:
+        if index < 0 or index >= units.size() or bool(units[index]["enemy"]) or str(units[index]["kind"]) != "peasant":
+            continue
+        var distance := Vector2(units[index]["pos"]).distance_to(position)
+        if distance < nearest:
+            nearest = distance
+            builder_index = index
+    if builder_index < 0:
+        _set_status("Выбранный крестьянин не найден.")
+        return
+    resources["food"] -= int(cost[0])
+    resources["wood"] -= int(cost[1])
+    resources["gold"] -= int(cost[2])
+    var id := _add_building(kind, position, false, false)
+    units[builder_index]["order"] = "build"
+    units[builder_index]["target"] = position
+    units[builder_index]["build_id"] = id
+    building_placement_kind = ""
+    pending_order = "move"
+    _set_status("Крестьянин строит: " + str(data.get("name", kind)))
+    _refresh_hud()
+    queue_redraw()
+
+
+func _update_construction(delta: float) -> void:
+    for i in range(buildings.size()):
+        var building: Dictionary = buildings[i]
+        if bool(building["completed"]) or bool(building["enemy"]):
+            continue
+        var builder_index := -1
+        for j in range(units.size()):
+            if int(units[j].get("build_id", -1)) == int(building["id"]) and float(units[j]["hp"]) > 0.0:
+                builder_index = j
+                break
+        if builder_index < 0:
+            continue
+        var builder: Dictionary = units[builder_index]
+        if Vector2(builder["pos"]).distance_to(Vector2(building["pos"])) > 42.0:
+            builder["pos"] = Vector2(builder["pos"]).move_toward(Vector2(building["pos"]), float(builder["speed"]) * delta)
+            units[builder_index] = builder
+        else:
+            building["progress"] = minf(1.0, float(building["progress"]) + delta / 18.0)
+            building["hp"] = maxf(1.0, float(building["max_hp"]) * float(building["progress"]))
+            if float(building["progress"]) >= 1.0:
+                building["completed"] = true
+                builder["order"] = "idle"
+                builder.erase("build_id")
+                units[builder_index] = builder
+                if str(building["kind"]) == "house":
+                    population_limit += 10
+                _set_status("Построено: " + str(building["name"]))
+        buildings[i] = building
 
 
 func _action(action: String) -> void:
@@ -243,6 +405,9 @@ func _issue_order_at(world_position: Vector2) -> void:
     if selected.is_empty():
         return
     var destination := _world_clamp(world_position)
+    if pending_order == "build":
+        _place_building(destination)
+        return
     if pending_order == "gather":
         var node_index := _nearest_resource_node(destination, 100.0)
         if node_index < 0:
@@ -453,7 +618,19 @@ func _process(delta: float) -> void:
             if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
 
-        if order == "gather":
+        if order == "build":
+            var build_id := int(unit.get("build_id", -1))
+            var build_index := -1
+            for b in range(buildings.size()):
+                if int(buildings[b]["id"]) == build_id:
+                    build_index = b
+                    break
+            if build_index < 0 or bool(buildings[build_index]["completed"]):
+                unit["order"] = "idle"
+                unit.erase("build_id")
+            else:
+                unit["pos"] = unit["pos"].move_toward(buildings[build_index]["pos"], float(unit["speed"]) * delta)
+        elif order == "gather":
             var node_index := int(unit["gather_node"])
             if node_index < 0 or node_index >= resource_nodes.size() or float(resource_nodes[node_index]["amount"]) <= 0.0:
                 unit["order"] = "idle"
@@ -510,6 +687,7 @@ func _process(delta: float) -> void:
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
+    _update_construction(delta)
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
@@ -900,8 +1078,13 @@ func _check_end() -> void:
         game_over = true
         _set_status("Поражение! Твои войска разбиты.")
     elif not enemy_alive:
-        game_over = true
-        _set_status("Победа! Бухарский гарнизон разбит.")
+        var palace_destroyed := true
+        for building in buildings:
+            if str(building["kind"]) == "palace" and float(building["hp"]) > 0.0:
+                palace_destroyed = false
+        if palace_destroyed:
+            game_over = true
+            _set_status("Победа! Дворец Бухары разрушен, гарнизон побеждён.")
 
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
@@ -937,18 +1120,57 @@ func _draw() -> void:
     draw_rect(Rect2(Vector2(1300, 250), Vector2(650, 900)), Color("#b9a16c"))
     draw_rect(Rect2(Vector2(960, 680), Vector2(300, 90)), Color("#d2c28b"))
 
-    for x in range(0, int(WORLD_SIZE.x), 64):
-        draw_line(Vector2(x, 0), Vector2(x, WORLD_SIZE.y), Color(0, 0, 0, 0.07), 1.0)
-    for y in range(0, int(WORLD_SIZE.y), 64):
-        draw_line(Vector2(0, y), Vector2(WORLD_SIZE.x, y), Color(0, 0, 0, 0.07), 1.0)
+    # Terrain bands and the river corridor with a single ford.
+    draw_rect(Rect2(Vector2(0, 1800), Vector2(1850, 2296)), Color("#91a45d"))
+    draw_rect(Rect2(Vector2(250, 2550), Vector2(1250, 1050)), Color("#82964f"))
+    draw_rect(Rect2(Vector2(2550, 0), Vector2(1546, 4096)), Color("#d5bd8c"))
+    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, 4096)), Color("#7199a8"))
+    draw_rect(Rect2(Vector2(1690, 1940), Vector2(480, 250)), Color("#d9c58f"))
+    draw_line(Vector2(1750, 0), Vector2(1750, 4096), Color("#527f91"), 10.0)
+    draw_line(Vector2(2110, 0), Vector2(2110, 4096), Color("#527f91"), 10.0)
+    draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"))
+    for detail in terrain_details:
+        var p: Vector2 = detail["pos"]
+        var kind := int(detail["kind"])
+        var scale := float(detail["scale"])
+        if kind == 0:
+            draw_colored_polygon(PackedVector2Array([p + Vector2(0, 9) * scale, p + Vector2(8, -8) * scale, p + Vector2(16, 9) * scale]), Color("#526c3d"))
+            draw_circle(p + Vector2(8, -7) * scale, 7.0 * scale, Color("#6f8848"))
+        elif kind == 1:
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-8, 8), p + Vector2(0, -13), p + Vector2(9, 8)]), Color("#8a806d"))
+        else:
+            draw_circle(p, 3.0 * scale, Color("#aa8c59"))
+    for x in range(0, int(WORLD_SIZE.x), 128):
+        draw_line(Vector2(x, 0), Vector2(x, WORLD_SIZE.y), Color(0, 0, 0, 0.035), 1.0)
+    for y in range(0, int(WORLD_SIZE.y), 128):
+        draw_line(Vector2(0, y), Vector2(WORLD_SIZE.x, y), Color(0, 0, 0, 0.035), 1.0)
 
-    draw_rect(Rect2(Vector2(320, 650), Vector2(210, 220)), Color("#5f7448"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(340, 635), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-    draw_rect(Rect2(Vector2(1690, 560), Vector2(300, 300)), Color("#66574b"), true)
-    draw_rect(Rect2(Vector2(1750, 620), Vector2(180, 180)), Color("#8e6044"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(1740, 540), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
-    draw_rect(Rect2(Vector2(1785, 675), Vector2(110, 90)), Color("#d6b36a"), true)
-    draw_string(ThemeDB.fallback_font, Vector2(1790, 720), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
+    draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
+    draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    for building in buildings:
+        var p: Vector2 = building["pos"]
+        var kind := str(building["kind"])
+        var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        var half := Vector2(48, 38)
+        if kind == "aul": half = Vector2(82, 68)
+        elif kind == "palace": half = Vector2(94, 82)
+        elif kind == "wall": half = Vector2(58, 18)
+        elif kind == "house": half = Vector2(42, 34)
+        elif kind == "barracks" or kind == "stable": half = Vector2(58, 42)
+        draw_rect(Rect2(p - half, half * 2.0), tint, true)
+        draw_rect(Rect2(p - half, half * 2.0), Color("#d2b579"), false, 3.0)
+        if kind == "palace":
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-62, -10), p, p + Vector2(62, -10), p + Vector2(0, -75)]), Color("#bd8b4e"))
+            draw_string(ThemeDB.fallback_font, p + Vector2(-42, 5), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, 100, 15, Color("#fff0cf"))
+        elif kind == "aul":
+            draw_string(ThemeDB.fallback_font, p + Vector2(-36, 5), "АИЛ", HORIZONTAL_ALIGNMENT_LEFT, 80, 18, Color.WHITE)
+        elif kind == "wall":
+            draw_line(p + Vector2(-50, 0), p + Vector2(50, 0), Color("#9d8b6d"), 8.0)
+        if not bool(building["completed"]):
+            draw_arc(p, 58.0, 0.0, TAU * float(building["progress"]), 24, Color("#f3d37a"), 4.0)
+        if float(building["hp"]) < float(building["max_hp"]):
+            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64, 5)), Color("#342820"))
+            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
 
     for projectile in projectiles:
         var arrow_position: Vector2 = projectile["pos"]
@@ -965,9 +1187,22 @@ func _draw() -> void:
 
     for i in range(units.size()):
         var unit: Dictionary = units[i]
+        var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        draw_circle(unit["pos"], 13.0, unit_color)
-        draw_circle(unit["pos"], 5.0, Color("#ead8b5"))
+        if str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
+            draw_ellipse(p + Vector2(0, 5), Vector2(17, 9), Color("#4b3526"))
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
+            draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
+        elif str(unit["kind"]) == "archer":
+            draw_circle(p, 12.0, unit_color)
+            draw_arc(p + Vector2(7, 0), 11.0, -1.2, 1.2, 16, Color("#e8d6ac"), 2.0)
+            draw_line(p + Vector2(5, -9), p + Vector2(5, 9), Color("#e8d6ac"), 1.5)
+        elif str(unit["kind"]) == "spear":
+            draw_colored_polygon(PackedVector2Array([p + Vector2(0, -14), p + Vector2(12, 9), p + Vector2(-12, 9)]), unit_color)
+            draw_line(p + Vector2(0, -18), p + Vector2(0, 15), Color("#e6d8b5"), 2.0)
+        else:
+            draw_circle(p, 11.0, unit_color)
+            draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 10)), Color("#ead8b5"), true)
         if float(unit["hp"]) < float(unit["max_hp"]):
             draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
             draw_rect(
@@ -989,6 +1224,10 @@ func _draw() -> void:
         draw_rect(selection_rect, Color(0.9, 0.9, 0.3, 0.12), true)
         draw_rect(selection_rect, Color(1.0, 0.9, 0.25, 0.9), false, 2.0)
 
+    if building_placement_kind != "":
+        var preview := _screen_to_world(get_global_mouse_position())
+        draw_circle(preview, 52.0, Color(0.9, 0.8, 0.4, 0.25))
+        draw_arc(preview, 52.0, 0.0, TAU, 32, Color("#f2d18a"), 2.0)
     if game_over:
         draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
         draw_rect(Rect2(Vector2(0, 0), get_viewport_rect().size), Color(0, 0, 0, 0.28), true)
