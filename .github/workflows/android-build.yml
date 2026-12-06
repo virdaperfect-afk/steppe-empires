@@ -1,5 +1,5 @@
 name: Android APK build (Godot 4.3)
-# Revalidate the latest Phase 1 worker-economy and construction fixes.
+# Export the latest Phase 2 city-governance and local food-reserve build.
 
 on:
   workflow_dispatch:
