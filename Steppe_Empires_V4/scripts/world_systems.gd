@@ -24,6 +24,7 @@ static func gift(tribe: Dictionary, gold: int) -> Dictionary:
     if gold < 100:
         return {"tribe": updated, "gold": gold, "accepted": false}
     updated["relation"] = clampi(int(updated.get("relation", 0)) + 15, -100, 100)
+    updated["at_war"] = int(updated["relation"]) < -20 and not bool(updated.get("alliance", false))
     return {"tribe": updated, "gold": gold - 100, "accepted": true}
 
 static func can_alliance(tribe: Dictionary) -> bool:
@@ -33,6 +34,7 @@ static func form_alliance(tribe: Dictionary) -> Dictionary:
     var updated := tribe.duplicate(true)
     if can_alliance(updated):
         updated["alliance"] = true
+        updated["at_war"] = false
     return updated
 
 static func can_vassalize(tribe: Dictionary) -> bool:
