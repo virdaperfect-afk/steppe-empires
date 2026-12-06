@@ -1317,6 +1317,13 @@ func _update_city_governance(delta: float) -> void:
             garrison += maxf(0.5, float(unit.get("max_hp", 50.0)) / 10.0)
     if str(city_state.get("governor_type", "")) == "warrior":
         garrison *= 1.15
+    var city_wall_hp := 0.0
+    var city_wall_max_hp := 0.0
+    for building in buildings:
+        if str(building.get("kind", "")) == "wall" and Vector2(building.get("pos", Vector2.ZERO)).distance_to(center) <= 620.0:
+            city_wall_hp += float(building.get("hp", 0.0))
+            city_wall_max_hp += float(building.get("max_hp", 400.0))
+    snapshot["wall_integrity"] = city_wall_hp / city_wall_max_hp if city_wall_max_hp > 0.0 else 0.0
     snapshot["garrison_strength"] = garrison
     snapshot["recommended_garrison"] = 150.0
     snapshot["culture_penalty"] = 0.006 if player_respect > 40.0 else 0.012
