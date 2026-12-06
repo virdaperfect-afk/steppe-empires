@@ -15,6 +15,8 @@ var selected: Array[int] = []
 var control_groups: Dictionary = {}
 var resource_nodes: Array[Dictionary] = []
 var terrain_details: Array[Dictionary] = []
+var navigation_grid: AStarGrid2D
+var navigation_path_cache: Dictionary = {}
 var projectiles: Array[Dictionary] = []
 var next_unit_id := 1
 
@@ -58,6 +60,7 @@ func _ready() -> void:
         return
     building_defs = parsed_buildings
     _generate_terrain_details()
+    _build_navigation_grid()
     resource_nodes = [
         {"type": "food", "pos": Vector2(900, 3450), "amount": 1800.0, "radius": 42.0},
         {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
@@ -410,7 +413,7 @@ func _update_construction(delta: float) -> void:
             continue
         var builder: Dictionary = units[builder_index]
         if Vector2(builder["pos"]).distance_to(Vector2(building["pos"])) > 42.0:
-            builder["pos"] = Vector2(builder["pos"]).move_toward(Vector2(building["pos"]), float(builder["speed"]) * delta)
+            builder["pos"] = _move_with_terrain(Vector2(builder["pos"]), Vector2(building["pos"]), float(builder["speed"]), delta)
             units[builder_index] = builder
         else:
             building["progress"] = minf(1.0, float(building["progress"]) + delta / 18.0)
@@ -733,7 +736,7 @@ func _process(delta: float) -> void:
                 var building_distance := Vector2(unit["pos"]).distance_to(Vector2(target_building["pos"]))
                 var attack_range := maxf(34.0, float(unit["range"]))
                 if building_distance > attack_range:
-                    unit["pos"] = Vector2(unit["pos"]).move_toward(Vector2(target_building["pos"]), float(unit["speed"]) * delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta)
                 elif float(unit["cooldown"]) <= 0.0:
                     target_building["hp"] = maxf(0.0, float(target_building["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[target_building_index] = target_building
@@ -812,7 +815,7 @@ func _process(delta: float) -> void:
                 var aul: Dictionary = buildings[aul_index]
                 var aul_distance := Vector2(unit["pos"]).distance_to(Vector2(aul["pos"]))
                 if aul_distance > 54.0:
-                    unit["pos"] = Vector2(unit["pos"]).move_toward(Vector2(aul["pos"]), float(unit["speed"]) * delta)
+                    unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(aul["pos"]), float(unit["speed"]), delta)
                 elif float(unit["cooldown"]) <= 0.0:
                     aul["hp"] = maxf(0.0, float(aul["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
                     buildings[aul_index] = aul
@@ -1284,8 +1287,86 @@ func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vect
     return target_position
 
 
+func _build_navigation_grid() -> void:
+    navigation_grid = AStarGrid2D.new()
+    navigation_grid.region = Rect2i(0, 0, 64, 64)
+    navigation_grid.cell_size = Vector2(64.0, 64.0)
+    navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+    navigation_grid.update()
+
+    var river := Rect2(Vector2(1750.0, 0.0), Vector2(360.0, WORLD_SIZE.y))
+    var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
+    var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
+    var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
+    for x in range(64):
+        for y in range(64):
+            var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
+            var blocked_river := river.has_point(center) and not ford.has_point(center)
+            var blocked_mountain := mountain_range.has_point(center) and not mountain_pass.has_point(center)
+            if blocked_river or blocked_mountain:
+                navigation_grid.set_point_solid(Vector2i(x, y), true)
+
+
+func _world_to_grid(position: Vector2) -> Vector2i:
+    return Vector2i(
+        clampi(floori(position.x / 64.0), 0, 63),
+        clampi(floori(position.y / 64.0), 0, 63)
+    )
+
+
+func _nearest_walkable_cell(origin: Vector2i) -> Vector2i:
+    if navigation_grid == null or not navigation_grid.is_point_solid(origin):
+        return origin
+    for radius in range(1, 9):
+        for x in range(-radius, radius + 1):
+            for y in range(-radius, radius + 1):
+                if abs(x) != radius and abs(y) != radius:
+                    continue
+                var candidate := origin + Vector2i(x, y)
+                if candidate.x < 0 or candidate.x >= 64 or candidate.y < 0 or candidate.y >= 64:
+                    continue
+                if not navigation_grid.is_point_solid(candidate):
+                    return candidate
+    return origin
+
+
+func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vector2]:
+    if navigation_grid == null:
+        return [target_position]
+    var start_cell := _nearest_walkable_cell(_world_to_grid(from_position))
+    var target_cell := _nearest_walkable_cell(_world_to_grid(target_position))
+    if start_cell == target_cell:
+        return [target_position]
+
+    var cache_key := "%d:%d>%d:%d" % [start_cell.x, start_cell.y, target_cell.x, target_cell.y]
+    if navigation_path_cache.has(cache_key):
+        return (navigation_path_cache[cache_key] as Array[Vector2]).duplicate()
+
+    var cell_path: Array[Vector2i] = navigation_grid.get_id_path(start_cell, target_cell)
+    var world_path: Array[Vector2] = []
+    for cell in cell_path:
+        world_path.append(Vector2(float(cell.x) * 64.0 + 32.0, float(cell.y) * 64.0 + 32.0))
+    if world_path.is_empty():
+        return []
+    if navigation_path_cache.size() >= 2048:
+        navigation_path_cache.clear()
+    navigation_path_cache[cache_key] = world_path.duplicate()
+    return world_path
+
+
 func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float) -> Vector2:
-    var waypoint := _terrain_waypoint(position, target_position)
+    if _world_to_grid(position) == _world_to_grid(target_position):
+        return _world_clamp(position.move_toward(target_position, speed * delta))
+    var path := _find_path(position, target_position)
+    if path.is_empty():
+        return position
+    var waypoint := target_position
+    for candidate in path:
+        if position.distance_to(candidate) > 18.0:
+            waypoint = candidate
+            break
+    if waypoint.distance_to(target_position) < 48.0:
+        waypoint = target_position
     return _world_clamp(position.move_toward(waypoint, speed * delta))
 
 
@@ -1323,6 +1404,17 @@ func _draw() -> void:
     draw_line(Vector2(1750, 0), Vector2(1750, 4096), Color("#527f91"), 10.0)
     draw_line(Vector2(2110, 0), Vector2(2110, 4096), Color("#527f91"), 10.0)
     draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"))
+    # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
+    draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
+    draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
+    for ridge_index in range(6):
+        var ridge_x := 2460.0 + float(ridge_index) * 82.0
+        var ridge_y := 980.0 + float((ridge_index % 3)) * 150.0
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(ridge_x, ridge_y + 120.0),
+            Vector2(ridge_x + 42.0, ridge_y),
+            Vector2(ridge_x + 88.0, ridge_y + 120.0)
+        ]), Color("#aaa397"))
     for detail in terrain_details:
         var p: Vector2 = detail["pos"]
         var kind := int(detail["kind"])
