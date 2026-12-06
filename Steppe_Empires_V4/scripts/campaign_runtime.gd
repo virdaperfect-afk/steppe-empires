@@ -49,6 +49,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if finished or state.is_empty() or bool(state.get("victory", false)):
 		return
+	if str(state.get("scenario_id", "")) == "finale" and finale_wave_index < 4:
+		finale_wave_timer += delta
+		if finale_wave_timer >= 45.0:
+			finale_wave_timer -= 45.0
+			finale_wave_index += 1
+			_spawn_finale_wave()
 	timer += delta
 	if timer < 0.25:
 		return
@@ -58,13 +64,6 @@ func _process(delta: float) -> void:
 	_refresh_hud()
 	if bool(state.get("victory", false)):
 		_finish_campaign()
-		return
-	if str(state.get("scenario_id", "")) == "finale" and finale_wave_index < 4:
-		finale_wave_timer += delta
-		if finale_wave_timer >= 45.0:
-			finale_wave_timer -= 45.0
-			finale_wave_index += 1
-			_spawn_finale_wave()
 
 func _snapshot() -> Dictionary:
 	var current: Dictionary = {}
