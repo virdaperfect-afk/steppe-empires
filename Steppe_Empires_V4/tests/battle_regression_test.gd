@@ -793,6 +793,43 @@ func _run_tests() -> void:
         _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
         return
 
+    var victory_battle: Node = packed.instantiate()
+    root.add_child(victory_battle)
+    await process_frame
+    var victory_buildings: Array = victory_battle.get("buildings")
+    for building_index in range(victory_buildings.size()):
+        if str(victory_buildings[building_index]["kind"]) == "palace":
+            victory_buildings[building_index]["hp"] = 0.0
+    victory_battle.set("buildings", victory_buildings)
+    var victory_units: Array = victory_battle.get("units")
+    var city_worker_index := -1
+    var city_guard_index := -1
+    for unit_index in range(victory_units.size()):
+        if bool(victory_units[unit_index]["enemy"]):
+            if str(victory_units[unit_index]["kind"]) == "peasant":
+                city_worker_index = unit_index
+            else:
+                if city_guard_index < 0:
+                    city_guard_index = unit_index
+                victory_units[unit_index]["pos"] = Vector2(3000.0, 1600.0)
+    if city_guard_index < 0 or city_worker_index < 0:
+        _fail("Victory-condition fixture could not find Bukhara guards and workers.")
+        return
+    victory_units[city_worker_index]["pos"] = Vector2(3500.0, 950.0)
+    victory_battle.set("units", victory_units)
+    victory_battle.call("_check_end")
+    if not bool(victory_battle.get("game_over")):
+        _fail("Enemy workers outside the garrison did not allow victory after the palace fell.")
+        return
+    victory_battle.set("game_over", false)
+    victory_units[city_guard_index]["pos"] = Vector2(3500.0, 950.0)
+    victory_battle.set("units", victory_units)
+    victory_battle.call("_check_end")
+    if bool(victory_battle.get("game_over")):
+        _fail("A surviving enemy combat unit inside the city did not block victory.")
+        return
+    victory_battle.queue_free()
+
     var morale_battle: Node = packed.instantiate()
     root.add_child(morale_battle)
     await process_frame
