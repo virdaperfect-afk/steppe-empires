@@ -15,7 +15,7 @@
   "fame": true,
   "spies": true,
   "fertility": false,
-  "coalitions": false,
+  "coalitions": true,
   "disease": true,
   "night": true,
   "ambush": true,
