@@ -817,7 +817,8 @@ func _run_tests() -> void:
         {"kind": "spear", "remaining": 100.0},
         {"kind": "spear", "remaining": 100.0}
     ])
-    battle.call("_ai_tick")
+    # Exercise the stable-building decision directly; other AI tests cover the full tick.
+    battle.call("_try_enemy_build_stable", fixture_enemy_combat)
     var stable_building_found := false
     var stable_builder_found := false
     for fixture_building in battle.get("buildings"):
