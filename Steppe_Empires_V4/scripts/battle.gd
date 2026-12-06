@@ -340,6 +340,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "speed": float(data.get("speed", 80)),
         "armor": float(data.get("armor", 0)),
         "morale": 100.0,
+        "morale_update_timer": 0.0,
         "commander": is_commander,
         "morale_seen_events": [],
         "morale_seen_leader_events": [],
@@ -935,8 +936,13 @@ func _process(delta: float) -> void:
             continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
-        _update_morale(i, delta)
-        unit = units[i]
+        var morale_timer := float(unit.get("morale_update_timer", 0.0)) + delta
+        if morale_timer >= 0.4:
+            _update_morale(i, morale_timer)
+            unit = units[i]
+            unit["morale_update_timer"] = 0.0
+        else:
+            unit["morale_update_timer"] = morale_timer
         if bool(unit.get("morale_fleeing", false)):
             unit["morale_flee_timer"] = maxf(0.0, float(unit.get("morale_flee_timer", 0.0)) - delta)
             if float(unit["morale_flee_timer"]) <= 0.0:
