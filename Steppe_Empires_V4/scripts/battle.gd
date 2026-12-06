@@ -6,6 +6,7 @@ const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
 const PrisonersRules = preload("res://scripts/prisoners.gd")
+const FameRules = preload("res://scripts/fame.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -40,6 +41,9 @@ var city_surrender_available := false
 var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_prisoners := 0
+var player_fame := 0.0
+var player_epithet := ""
+var cavalry_wins := 0
 var player_slaves := 0
 var battle_captures := 0
 var player_fear := 0.0
@@ -2933,6 +2937,24 @@ func _is_inside_enemy_city(position: Vector2) -> bool:
 
 
 
+
+
+func _fame_enabled() -> bool:
+    return FameRules.feature_enabled(world_features)
+
+
+func _on_field_victory_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_field_victory(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+
+
+func _on_city_capture_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_city_capture(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
 
 func _prisoners_enabled() -> bool:
     return PrisonersRules.feature_enabled(world_features)

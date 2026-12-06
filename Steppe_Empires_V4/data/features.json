@@ -12,7 +12,7 @@
   "religion": true,
   "caravans": true,
   "seasons": true,
-  "fame": false,
+  "fame": true,
   "spies": false,
   "fertility": false,
   "coalitions": false,
