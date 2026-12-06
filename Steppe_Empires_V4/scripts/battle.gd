@@ -19,6 +19,11 @@ var navigation_grid: AStarGrid2D
 var navigation_path_cache: Dictionary = {}
 var projectiles: Array[Dictionary] = []
 var next_unit_id := 1
+var next_morale_event_id := 1
+var game_time := 0.0
+var commander_unit_id := -1
+var recent_casualties: Array[Dictionary] = []
+var leader_death_events: Array[Dictionary] = []
 
 var resources := {"food": 400, "wood": 300, "gold": 200}
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
@@ -240,6 +245,9 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
     var data: Dictionary = defs[kind]
     var unit_id := next_unit_id
     next_unit_id += 1
+    var is_commander := not enemy and kind == "jigit" and commander_unit_id < 0
+    if is_commander:
+        commander_unit_id = unit_id
     units.append({
         "id": unit_id,
         "kind": kind,
@@ -251,6 +259,11 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "speed": float(data.get("speed", 80)),
         "armor": float(data.get("armor", 0)),
         "morale": 100.0,
+        "commander": is_commander,
+        "morale_seen_events": [],
+        "morale_seen_leader_events": [],
+        "morale_fleeing": false,
+        "morale_flee_timer": 0.0,
         "range": float(data.get("range", 30)),
         "enemy": enemy,
         "cooldown": randf_range(0.0, 0.5),
@@ -447,7 +460,7 @@ func _action(action: String) -> void:
         return
     if action == "stop":
         for index in selected:
-            if index >= 0 and index < units.size():
+            if index >= 0 and index < units.size() and not bool(units[index].get("morale_fleeing", false)):
                 units[index]["order"] = "idle"
                 units[index]["target"] = units[index]["pos"]
         pending_order = "move"
@@ -514,7 +527,7 @@ func _issue_order_at(world_position: Vector2) -> void:
     var count := selected.size()
     for slot in range(count):
         var index := selected[slot]
-        if index < 0 or index >= units.size():
+        if index < 0 or index >= units.size() or bool(units[index].get("morale_fleeing", false)):
             continue
         var offset := _formation_offset(slot, count)
         units[index]["target"] = _world_clamp(destination + offset)
@@ -696,6 +709,8 @@ func _process(delta: float) -> void:
     if game_over:
         return
 
+    game_time += delta
+    _prune_morale_events()
     ai_timer += delta
 
     if ai_timer >= 0.5:
@@ -710,6 +725,14 @@ func _process(delta: float) -> void:
         unit["cooldown"] = float(unit["cooldown"]) - delta
         _update_morale(i, delta)
         unit = units[i]
+        if bool(unit.get("morale_fleeing", false)):
+            unit["morale_flee_timer"] = maxf(0.0, float(unit.get("morale_flee_timer", 0.0)) - delta)
+            if float(unit["morale_flee_timer"]) <= 0.0:
+                unit["morale_fleeing"] = false
+                unit["order"] = "idle"
+                unit["target"] = unit["pos"]
+            else:
+                unit["order"] = "retreat"
         unit["charge_cooldown"] = maxf(0.0, float(unit.get("charge_cooldown", 0.0)) - delta)
         var order: String = unit["order"]
         var target_index := -1
@@ -948,9 +971,22 @@ func _remove_dead_units() -> void:
     var remap := {}
     var survivors: Array[Dictionary] = []
     for old_index in range(units.size()):
-        if float(units[old_index]["hp"]) > 0.0:
+        var dead_unit: Dictionary = units[old_index]
+        if float(dead_unit["hp"]) > 0.0:
             remap[old_index] = survivors.size()
-            survivors.append(units[old_index])
+            survivors.append(dead_unit)
+        else:
+            var death_event := {
+                "id": next_morale_event_id,
+                "pos": Vector2(dead_unit["pos"]),
+                "enemy": bool(dead_unit["enemy"]),
+                "time": game_time
+            }
+            next_morale_event_id += 1
+            if bool(dead_unit.get("commander", false)):
+                leader_death_events.append(death_event)
+            else:
+                recent_casualties.append(death_event)
 
     var new_selection: Array[int] = []
     for old_index in selected:
@@ -1042,29 +1078,57 @@ func _update_morale(unit_index: int, delta: float) -> void:
     var unit: Dictionary = units[unit_index]
     if float(unit.get("hp", 0.0)) <= 0.0:
         return
-    var allies := 0
-    var enemies := 0
-    for other_index in range(units.size()):
-        if other_index == unit_index or float(units[other_index].get("hp", 0.0)) <= 0.0:
-            continue
-        var distance := Vector2(unit["pos"]).distance_to(Vector2(units[other_index]["pos"]))
-        if distance > 190.0:
-            continue
-        if bool(units[other_index]["enemy"]) == bool(unit["enemy"]):
-            allies += 1
-        else:
-            enemies += 1
+
     var morale := float(unit.get("morale", 100.0))
-    if allies > enemies:
-        morale += 3.0 * delta
-    elif enemies > allies:
-        morale -= 5.0 * delta
-    else:
-        morale += 0.5 * delta
-    if bool(unit.get("retreated", false)):
-        morale += 8.0 * delta
+    var seen_events: Array = unit.get("morale_seen_events", [])
+    var seen_leader_events: Array = unit.get("morale_seen_leader_events", [])
+    var unit_position: Vector2 = unit["pos"]
+    var unit_side := bool(unit["enemy"])
+
+    for event in recent_casualties:
+        var event_id := int(event["id"])
+        if bool(event["enemy"]) != unit_side or seen_events.has(event_id):
+            continue
+        if unit_position.distance_to(Vector2(event["pos"])) <= 120.0:
+            morale -= 8.0
+            seen_events.append(event_id)
+
+    for event in leader_death_events:
+        var event_id := int(event["id"])
+        if bool(event["enemy"]) != unit_side or seen_leader_events.has(event_id):
+            continue
+        if unit_position.distance_to(Vector2(event["pos"])) <= 400.0:
+            morale -= 25.0
+            seen_leader_events.append(event_id)
+
+    if _nearest_enemy(unit_index, 160.0) < 0:
+        morale += 10.0 * maxf(0.0, delta)
+
+    unit["morale_seen_events"] = seen_events
+    unit["morale_seen_leader_events"] = seen_leader_events
     unit["morale"] = clampf(morale, 0.0, 100.0)
+
+    if float(unit["morale"]) < 25.0 and not bool(unit.get("morale_fleeing", false)):
+        var nearest_enemy := _nearest_enemy(unit_index, 500.0)
+        var flee_direction := Vector2.ZERO
+        if nearest_enemy >= 0:
+            flee_direction = (unit_position - Vector2(units[nearest_enemy]["pos"])).normalized()
+        if flee_direction.length_squared() < 0.001:
+            flee_direction = Vector2.LEFT if unit_side else Vector2.RIGHT
+        unit["morale_fleeing"] = true
+        unit["morale_flee_timer"] = 6.0
+        unit["order"] = "retreat"
+        unit["target"] = _world_clamp(unit_position + flee_direction * 420.0)
     units[unit_index] = unit
+
+
+func _prune_morale_events() -> void:
+    for i in range(recent_casualties.size() - 1, -1, -1):
+        if game_time - float(recent_casualties[i]["time"]) > 8.0:
+            recent_casualties.remove_at(i)
+    for i in range(leader_death_events.size() - 1, -1, -1):
+        if game_time - float(leader_death_events[i]["time"]) > 8.0:
+            leader_death_events.remove_at(i)
 
 
 func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary) -> float:
