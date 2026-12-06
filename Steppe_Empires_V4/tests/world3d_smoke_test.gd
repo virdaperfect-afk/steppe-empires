@@ -17,7 +17,21 @@ func _run_tests() -> void:
 
     var units: Array = world.get("units")
     if units.size() != 13:
-        _fail("3D test world should spawn six friendly and six enemy units.")
+        _fail("3D test world should spawn six friendly and six enemy units plus one worker.")
+        return
+    var roster_counts := {"spear": 0, "archer": 0, "cavalry": 0}
+    var friendly_count := 0
+    var enemy_count := 0
+    for unit in units:
+        var kind := String(unit.get_meta("kind", ""))
+        if roster_counts.has(kind):
+            roster_counts[kind] += 1
+        if bool(unit.get_meta("enemy", false)):
+            enemy_count += 1
+        elif kind != "worker":
+            friendly_count += 1
+    if friendly_count != 6 or enemy_count != 6 or roster_counts["spear"] != 4 or roster_counts["archer"] != 4 or roster_counts["cavalry"] != 4:
+        _fail("Both armies should contain two spearmen, two archers, and two cavalry units.")
         return
     if not is_instance_valid(world.get("camera")):
         _fail("3D RTS camera was not initialized.")
