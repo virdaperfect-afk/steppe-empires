@@ -1173,34 +1173,54 @@ func _update_projectiles(delta: float) -> void:
 
 
 func _resolve_unit_collisions(minimum_distance: float = 26.0) -> void:
-    # Repeated relaxation reduces residual overlaps in dense formations.
-    # A stable pair-specific direction breaks symmetry when units share a position.
-    for pass_index in range(16):
+    # Spatial hashing limits checks to nearby cells instead of comparing every army pair.
+    var cell_size := maxf(8.0, minimum_distance)
+    for pass_index in range(6):
+        var buckets: Dictionary = {}
+        for unit_index in range(units.size()):
+            if float(units[unit_index]["hp"]) <= 0.0:
+                continue
+            var unit_position: Vector2 = units[unit_index]["pos"]
+            var cell := Vector2i(floori(unit_position.x / cell_size), floori(unit_position.y / cell_size))
+            if not buckets.has(cell):
+                buckets[cell] = []
+            var bucket: Array = buckets[cell]
+            bucket.append(unit_index)
+            buckets[cell] = bucket
+
         var had_overlap := false
         for first in range(units.size()):
             if float(units[first]["hp"]) <= 0.0:
                 continue
-            for second in range(first + 1, units.size()):
-                if float(units[second]["hp"]) <= 0.0:
-                    continue
-                var first_position: Vector2 = units[first]["pos"]
-                var second_position: Vector2 = units[second]["pos"]
-                var difference := second_position - first_position
-                var distance := difference.length()
-                if distance >= minimum_distance:
-                    continue
-                had_overlap = true
-                var direction: Vector2
-                if distance < 0.001:
-                    var pair_angle: float = float(first * 37 + second * 19) * 0.37
-                    direction = Vector2.RIGHT.rotated(pair_angle)
-                else:
-                    direction = difference / distance
-                var correction := (minimum_distance - distance) * 0.5
-                first_position = _world_clamp(first_position - direction * correction)
-                second_position = _world_clamp(second_position + direction * correction)
-                units[first]["pos"] = first_position
-                units[second]["pos"] = second_position
+            var first_position: Vector2 = units[first]["pos"]
+            var first_cell := Vector2i(floori(first_position.x / cell_size), floori(first_position.y / cell_size))
+            for cell_x in range(first_cell.x - 1, first_cell.x + 2):
+                for cell_y in range(first_cell.y - 1, first_cell.y + 2):
+                    var nearby_cell := Vector2i(cell_x, cell_y)
+                    if not buckets.has(nearby_cell):
+                        continue
+                    var nearby_units: Array = buckets[nearby_cell]
+                    for second_value in nearby_units:
+                        var second := int(second_value)
+                        if second <= first or float(units[second]["hp"]) <= 0.0:
+                            continue
+                        var second_position: Vector2 = units[second]["pos"]
+                        var difference := second_position - first_position
+                        var distance := difference.length()
+                        if distance >= minimum_distance:
+                            continue
+                        had_overlap = true
+                        var direction: Vector2
+                        if distance < 0.001:
+                            var pair_angle: float = float(first * 37 + second * 19) * 0.37
+                            direction = Vector2.RIGHT.rotated(pair_angle)
+                        else:
+                            direction = difference / distance
+                        var correction := (minimum_distance - distance) * 0.5
+                        first_position = _world_clamp(first_position - direction * correction)
+                        second_position = _world_clamp(second_position + direction * correction)
+                        units[first]["pos"] = first_position
+                        units[second]["pos"] = second_position
         if not had_overlap:
             break
 
