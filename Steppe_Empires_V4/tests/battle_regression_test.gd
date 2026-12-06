@@ -642,21 +642,32 @@ func _run_tests() -> void:
 
     var units_before_recruitment: Array = (battle.get("units") as Array).duplicate(true)
     var recruitment_fixture: Array = units_before_recruitment.duplicate(true)
-    for i in range(2, 7):
-        recruitment_fixture[i]["kind"] = "spear"
+    var enemy_spear_slots := 0
+    var enemy_archer_slots := 0
+    for i in range(recruitment_fixture.size()):
+        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+            continue
+        if enemy_spear_slots < 8:
+            recruitment_fixture[i]["kind"] = "spear"
+            enemy_spear_slots += 1
+        else:
+            recruitment_fixture[i]["kind"] = "archer"
+            enemy_archer_slots += 1
     battle.set("units", recruitment_fixture)
-    var adaptive_archer: String = str(battle.call("_choose_enemy_recruit"))
-    if adaptive_archer != "archer":
-        _fail("Enemy AI did not choose archers to counter a spear-heavy player army.")
+    var quota_archer: String = str(battle.call("_choose_enemy_recruit"))
+    if enemy_spear_slots != 8 or enemy_archer_slots != 1 or quota_archer != "archer":
+        _fail("Bukhara did not fill its eight-spearman quota before training its four archers.")
         return
 
     recruitment_fixture = units_before_recruitment.duplicate(true)
-    for i in range(2, 7):
-        recruitment_fixture[i]["kind"] = "archer"
+    var current_enemy_spears := 0
+    for i in range(recruitment_fixture.size()):
+        if bool(recruitment_fixture[i]["enemy"]) and str(recruitment_fixture[i]["kind"]) != "peasant":
+            recruitment_fixture[i]["kind"] = "spear"
+            current_enemy_spears += 1
     battle.set("units", recruitment_fixture)
-    var adaptive_cavalry: String = str(battle.call("_choose_enemy_recruit"))
-    if adaptive_cavalry != "jigit":
-        _fail("Enemy AI did not choose cavalry to counter a ranged-heavy player army.")
+    if str(battle.call("_choose_enemy_recruit")) != "spear" or current_enemy_spears >= 8:
+        _fail("Bukhara did not prioritize rebuilding its eight-spearman frontline.")
         return
 
     var cavalry_flank_a: Vector2 = battle.call("_enemy_formation_target", "jigit", 2)
