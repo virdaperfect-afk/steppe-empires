@@ -405,6 +405,23 @@ func _issue_order_at(world_position: Vector2) -> void:
     if selected.is_empty():
         return
     var destination := _world_clamp(world_position)
+    var clicked_building := _building_at(destination, 90.0)
+    if clicked_building >= 0 and bool(buildings[clicked_building]["enemy"]) and float(buildings[clicked_building]["hp"]) > 0.0:
+        var target_id := int(buildings[clicked_building]["id"])
+        var attackers := 0
+        for index in selected:
+            if index < 0 or index >= units.size() or bool(units[index]["enemy"]) or str(units[index]["kind"]) == "peasant":
+                continue
+            units[index]["order"] = "attack_building"
+            units[index]["target_building_id"] = target_id
+            attackers += 1
+        if attackers > 0:
+            _set_status("Приказ: атаковать " + str(buildings[clicked_building]["name"]))
+        else:
+            _set_status("Здание атакуют только боевые отряды.")
+        _refresh_hud()
+        queue_redraw()
+        return
     if pending_order == "build":
         _place_building(destination)
         return
@@ -618,7 +635,27 @@ func _process(delta: float) -> void:
             if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
 
-        if order == "build":
+        if order == "attack_building":
+            var target_building_id := int(unit.get("target_building_id", -1))
+            var target_building_index := -1
+            for b in range(buildings.size()):
+                if int(buildings[b]["id"]) == target_building_id and float(buildings[b]["hp"]) > 0.0:
+                    target_building_index = b
+                    break
+            if target_building_index < 0:
+                unit["order"] = "idle"
+                unit.erase("target_building_id")
+            else:
+                var target_building: Dictionary = buildings[target_building_index]
+                var building_distance := Vector2(unit["pos"]).distance_to(Vector2(target_building["pos"]))
+                var attack_range := maxf(34.0, float(unit["range"]))
+                if building_distance > attack_range:
+                    unit["pos"] = Vector2(unit["pos"]).move_toward(Vector2(target_building["pos"]), float(unit["speed"]) * delta)
+                elif float(unit["cooldown"]) <= 0.0:
+                    target_building["hp"] = maxf(0.0, float(target_building["hp"]) - maxf(1.0, float(unit["attack"]) - 1.0))
+                    buildings[target_building_index] = target_building
+                    unit["cooldown"] = 1.0
+        elif order == "build":
             var build_id := int(unit.get("build_id", -1))
             var build_index := -1
             for b in range(buildings.size()):
@@ -704,7 +741,7 @@ func _should_retreat(unit: Dictionary) -> bool:
 
 
 func _retreat_position(is_enemy: bool) -> Vector2:
-    return _world_clamp(Vector2(1770.0, 760.0) if is_enemy else Vector2(410.0, 760.0))
+    return _world_clamp(Vector2(3500.0, 1000.0) if is_enemy else Vector2(600.0, 3000.0))
 
 
 func _retreat_healing_rate() -> float:
@@ -953,7 +990,7 @@ func _ai_tick() -> void:
             enemy_resources["food"] -= cost[0]
             enemy_resources["wood"] -= cost[1]
             enemy_resources["gold"] -= cost[2]
-            _spawn(recruit_kind, Vector2(1770 + randf_range(-50, 50), 760 + randf_range(-70, 70)), true)
+            _spawn(recruit_kind, Vector2(3500 + randf_range(-50, 50), 1000 + randf_range(-70, 70)), true)
             if recruit_kind != "spear" and _enemy_frontline_count() >= _enemy_reserve_deploy_threshold():
                 units[units.size() - 1]["reserve"] = true
 
@@ -1074,9 +1111,13 @@ func _check_end() -> void:
         else:
             player_alive = true
 
-    if not player_alive:
+    var player_aul_alive := true
+    for building in buildings:
+        if str(building["kind"]) == "aul" and not bool(building["enemy"]) and float(building["hp"]) <= 0.0:
+            player_aul_alive = false
+    if not player_alive or not player_aul_alive:
         game_over = true
-        _set_status("Поражение! Твои войска разбиты.")
+        _set_status("Поражение! Аил разрушен или твои войска разбиты.")
     elif not enemy_alive:
         var palace_destroyed := true
         for building in buildings:
@@ -1190,7 +1231,7 @@ func _draw() -> void:
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
         if str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
-            draw_ellipse(p + Vector2(0, 5), Vector2(17, 9), Color("#4b3526"))
+            draw_circle(p + Vector2(0, 5), 13.0, Color("#4b3526"))
             draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
             draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
         elif str(unit["kind"]) == "archer":
