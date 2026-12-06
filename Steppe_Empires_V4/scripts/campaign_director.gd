@@ -183,7 +183,11 @@ static func advance_campaign_state(state: Dictionary, snapshot: Dictionary) -> D
 		return updated
 	var safe_snapshot := snapshot.duplicate(true)
 	safe_snapshot["elapsed_seconds"] = maxi(int(updated.get("elapsed_seconds", 0)), int(snapshot.get("elapsed_seconds", 0)))
-	var evaluation := evaluate_campaign(updated.get("objectives", []), safe_snapshot)
+	var objective_list: Array[Dictionary] = []
+	for objective in updated.get("objectives", []):
+		if objective is Dictionary:
+			objective_list.append(objective)
+	var evaluation := evaluate_campaign(objective_list, safe_snapshot)
 	updated["objectives"] = evaluation.get("objectives", []).duplicate(true)
 	updated["elapsed_seconds"] = int(safe_snapshot["elapsed_seconds"])
 	updated["victory"] = bool(evaluation.get("victory", false))
