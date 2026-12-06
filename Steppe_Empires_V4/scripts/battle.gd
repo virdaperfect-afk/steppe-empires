@@ -1669,6 +1669,47 @@ func _update_ambush_and_disease(delta: float) -> void:
         units[i] = unit
 
 
+func _update_internal_events(delta: float) -> void:
+    var phase3_enabled := bool(world_features.get("court", false)) or bool(world_features.get("tribes", false))
+    event_timer += delta
+    if not pending_event.is_empty():
+        return
+    if not InternalEvents.should_roll(event_timer, phase3_enabled):
+        return
+    event_timer = 0.0
+    pending_event = InternalEvents.pick(randi())
+    _set_status("Событие: %s" % str(pending_event.get("title", pending_event.get("id", ""))))
+    _refresh_hud()
+
+
+func _resolve_pending_event(choice: String) -> void:
+    if pending_event.is_empty():
+        return
+    var state := {
+        "food": int(resources.get("food", 0)),
+        "wood": int(resources.get("wood", 0)),
+        "gold": int(resources.get("gold", 0)),
+        "sufism": float(religion_state.get("sufism", 0.0)),
+        "military_influence": float(court_state.get("military", 50.0)),
+        "relation_delta": 0,
+        "war": false,
+        "quest": false,
+        "riders_lent": 0
+    }
+    var result: Dictionary = InternalEvents.resolve(str(pending_event.get("id", "")), choice, state)
+    if not bool(result.get("accepted", false)):
+        _set_status(str(result.get("message", "Нельзя.")))
+        return
+    resources["food"] = int(result.get("food", resources.get("food", 0)))
+    resources["wood"] = int(result.get("wood", resources.get("wood", 0)))
+    resources["gold"] = int(result.get("gold", resources.get("gold", 0)))
+    religion_state["sufism"] = float(result.get("sufism", religion_state.get("sufism", 0.0)))
+    court_state["military"] = float(result.get("military_influence", court_state.get("military", 50.0)))
+    _set_status(str(result.get("message", "Событие обработано.")))
+    pending_event = {}
+    _refresh_hud()
+
+
 func _update_phase3(delta: float) -> void:
     if bool(world_features.get("seasons", false)):
         var previous_season := str(season_state.get("name", "Зима"))
