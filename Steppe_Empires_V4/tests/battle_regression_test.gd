@@ -972,6 +972,12 @@ func _run_tests() -> void:
     if bool(victory_battle.get("game_over")) or not bool(victory_battle.get("city_state").get("captured", false)):
         _fail("Destroyed palace with no remaining city defenders must transfer the city into governance instead of ending the campaign.")
         return
+    var conquest_gold := int(victory_battle.get("resources")["gold"])
+    victory_battle.call("_plunder_city")
+    var plundered_city: Dictionary = victory_battle.get("city_state")
+    if int(victory_battle.get("resources")["gold"]) != conquest_gold + 300 or int(plundered_city.get("loyalty", 0)) != 10 or int(victory_battle.get("player_authority")) != -25 or int(victory_battle.get("player_fear")) != 10:
+        _fail("Plundering a conquered city must grant 300 gold, reduce loyalty to 10, cost 25 authority and add 10 fear.")
+        return
     var reset_city_state: Dictionary = victory_battle.get("city_state")
     reset_city_state["captured"] = false
     reset_city_state["owner_enemy"] = true
@@ -1004,8 +1010,8 @@ func _run_tests() -> void:
         return
     governance_battle.call("_accept_honourable_surrender")
     var captured_city: Dictionary = governance_battle.get("city_state")
-    if not bool(captured_city.get("captured", false)) or bool(captured_city.get("owner_enemy", true)) or int(captured_city.get("loyalty", 0)) != 65:
-        _fail("Honourable surrender must transfer Bukhara with 65 loyalty.")
+    if not bool(captured_city.get("captured", false)) or bool(captured_city.get("owner_enemy", true)) or int(captured_city.get("loyalty", 0)) != 65 or bool(captured_city.get("plunder_allowed", true)):
+        _fail("Honourable surrender must transfer Bukhara with 65 loyalty and prohibit plunder.")
         return
     var neutral_escorts := 0
     for unit in governance_battle.get("units"):
