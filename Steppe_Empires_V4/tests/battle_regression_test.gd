@@ -827,7 +827,15 @@ func _run_tests() -> void:
         if bool(fixture_unit["enemy"]) and str(fixture_unit["kind"]) == "peasant" and str(fixture_unit["order"]) == "build" and fixture_unit.has("build_id"):
             stable_builder_found = true
     if not stable_building_found or not stable_builder_found:
-        _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
+        var debug_buildings: Array[String] = []
+        for debug_building in battle.get("buildings"):
+            if bool(debug_building["enemy"]):
+                debug_buildings.append("%s hp=%s completed=%s pos=%s" % [str(debug_building["kind"]), str(debug_building["hp"]), str(debug_building["completed"]), str(debug_building["pos"])])
+        var debug_workers: Array[String] = []
+        for debug_worker in battle.get("units"):
+            if bool(debug_worker["enemy"]) and str(debug_worker["kind"]) == "peasant":
+                debug_workers.append("order=%s node=%s build_id=%s hp=%s" % [str(debug_worker.get("order", "")), str(debug_worker.get("gather_node", -1)), str(debug_worker.get("build_id", -1)), str(debug_worker["hp"])])
+        _fail("Bukhara stable AI diagnostic. buildings=" + str(debug_buildings) + "; workers=" + str(debug_workers) + "; treasury=" + str(battle.get("enemy_resources")))
         return
     if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
         _fail("Bukhara stable construction did not deduct its wood and gold costs: " + str(battle.get("enemy_resources")))
