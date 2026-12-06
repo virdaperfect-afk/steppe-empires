@@ -8,6 +8,7 @@ const NAV_CELL_SIZE := 2.0
 const UNIT_MOVE_SPEED := 7.0
 const UNIT_SEPARATION := 1.15
 const COMBAT_DETECTION_RANGE := 22.0
+const ENEMY_DETECTION_RANGE := 60.0
 const MELEE_RANGE := 1.8
 const PROJECTILE_SPEED := 22.0
 const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
@@ -788,7 +789,9 @@ func _process_combat(delta: float) -> void:
         var is_archer := String(unit.get_meta("kind", "spear")) == "archer"
         var attack_range := float(unit.get_meta("attack_range", MELEE_RANGE))
         if distance > attack_range:
-            if not is_archer and not bool(unit.get_meta("moving", false)):
+            # Both melee troops and archers must close the distance before
+            # engaging; archers stop at their longer firing range.
+            if not bool(unit.get_meta("moving", false)):
                 var approach := _find_path(unit.position, target.position)
                 unit.set_meta("move_path", approach)
                 unit.set_meta("path_index", 0)
@@ -811,7 +814,8 @@ func _process_combat(delta: float) -> void:
 
 func _find_combat_target(unit: Node3D) -> Node3D:
     var best_target: Node3D
-    var best_distance := COMBAT_DETECTION_RANGE
+    var detection_range := ENEMY_DETECTION_RANGE if bool(unit.get_meta("enemy", false)) else COMBAT_DETECTION_RANGE
+    var best_distance := detection_range
     for candidate in units:
         if not is_instance_valid(candidate) or candidate == unit:
             continue
