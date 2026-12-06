@@ -151,8 +151,10 @@ static func religion_tick(religion: Dictionary, respect: float, delta: float) ->
     var updated := religion.duplicate(true)
     var updated_respect := respect
     if float(updated.get("sufism", 0.0)) >= 60.0:
-        updated["respect_bonus"] = minf(10.0, float(updated.get("respect_bonus", 0.0)) + 0.05 * delta)
-        updated_respect = minf(100.0, updated_respect + 0.05 * delta)
+        var current_bonus := float(updated.get("respect_bonus", 0.0))
+        var bonus_gain := minf(maxf(0.0, 10.0 - current_bonus), 0.05 * delta)
+        updated["respect_bonus"] = current_bonus + bonus_gain
+        updated_respect = clampf(updated_respect + bonus_gain, -100.0, 100.0)
     if float(updated.get("islam", 0.0)) >= 60.0:
         updated["settled_loyalty_bonus"] = 0.01
     if float(updated.get("steppe", 0.0)) >= 60.0:
@@ -166,3 +168,16 @@ static func blessing(resources: Dictionary, morale: float) -> Dictionary:
         return {"resources": updated, "morale": morale, "accepted": false}
     updated["gold"] = int(updated["gold"]) - 50
     return {"resources": updated, "morale": minf(100.0, morale + 10.0), "accepted": true}
+
+
+static func court_recruitment_multiplier(court: Dictionary) -> float:
+    return 0.9 if int(court.get("military", 50)) < 15 else 1.0
+
+static func court_gold_multiplier(court: Dictionary) -> float:
+    return 0.9 if int(court.get("merchants", 50)) < 15 else 1.0
+
+static func court_cavalry_multiplier(court: Dictionary) -> float:
+    return 0.95 if int(court.get("nomad_nobility", 50)) < 15 else 1.0
+
+static func court_building_cost_multiplier(court: Dictionary) -> float:
+    return 1.1 if int(court.get("bureaucrats", 50)) < 15 else 1.0
