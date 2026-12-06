@@ -656,9 +656,9 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and mouse_dragging:
             var finish := _screen_to_world(event.position)
             if mouse_drag_screen_start.distance_to(event.position) > 14.0:
-                _select_rectangle(mouse_drag_start, finish)
+                _select_rectangle(mouse_drag_start, finish, event.shift_pressed)
             else:
-                _handle_tap(finish)
+                _handle_tap(finish, event.shift_pressed)
             mouse_dragging = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
             if event.double_click:
