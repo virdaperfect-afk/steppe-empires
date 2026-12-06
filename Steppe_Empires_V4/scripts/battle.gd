@@ -111,8 +111,12 @@ func _ready() -> void:
         _spawn("peasant", Vector2(470 + i * 28, 3160), false)
     for i in range(8):
         _spawn("spear", Vector2(3450 + i * 22, 950 + (i % 3) * 35), true)
-    for i in range(4):
-        _spawn("archer", Vector2(3500 + i * 25, 1100), true)
+    var archer_garrison_positions := [
+        Vector2(3420, 1090), Vector2(3580, 1090),
+        Vector2(3420, 830), Vector2(3580, 830)
+    ]
+    for archer_position in archer_garrison_positions:
+        _spawn("archer", archer_position, true)
 
     # Bukhara now funds its army through real workers instead of passive income.
     var enemy_worker_assignments := [
