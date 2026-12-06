@@ -13,8 +13,7 @@ func _run_tests() -> void:
         return
     var battle: Node = packed.instantiate()
     root.add_child(battle)
-    await process_frame
-    await process_frame
+    await create_timer(0.6).timeout
     var tribes: Array = battle.get("tribes")
     if tribes.size() != 6:
         _fail("The battle must initialize all six independent tribes.")
@@ -36,8 +35,7 @@ func _run_tests() -> void:
     var tribe_picker: OptionButton = battle.get("tribe_option")
     tribe_picker.select(2)
     battle.call("_on_tribe_gift")
-    await process_frame
-    await process_frame
+    await create_timer(0.5).timeout
     units = battle.get("units")
     var neutralized := 0
     for unit in units:
