@@ -579,15 +579,6 @@ func _make_hud() -> void:
 
 
 func _set_formation(formation: String) -> void:
-    if formation not in ["line", "wedge", "square"]:
-        return
-    current_formation = formation
-    var names := {"line": "линия", "wedge": "клин", "square": "каре"}
-    _set_status("Выбран строй: " + str(names[formation]) + ". Следующий приказ движения применит его.")
-    queue_redraw()
-
-
-func _set_formation(formation: String) -> void:
     if formation not in StrategyRules.FORMATIONS:
         return
     current_formation = formation
