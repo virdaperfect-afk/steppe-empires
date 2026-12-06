@@ -487,7 +487,7 @@ func _run_tests() -> void:
     var normal_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, false))
     var flanked_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, true))
     if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
-        _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
+        _fail("Batyr flanking damage mismatch: normal=%s, flanked=%s, expected=20/26." % [str(normal_batyr_damage), str(flanked_batyr_damage)])
         return
     if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
         _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
