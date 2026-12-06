@@ -1,0 +1,96 @@
+extends RefCounted
+class_name SteppeCampaignDirector
+## Campaign objective and world-event rules (Role E).
+## Pure deterministic rules; Battle/UI integration is intentionally a separate step.
+
+const OBJECTIVE_TYPES := ["stockpile", "own_buildings", "survive", "defeat_units", "hold_positions"]
+const SEASONS := ["Зима", "Весна", "Лето", "Осень"]
+
+static func create_objective(kind: String, target: int, title: String = "") -> Dictionary:
+	if kind not in OBJECTIVE_TYPES or target <= 0:
+		return {}
+	return {
+		"kind": kind,
+		"target": target,
+		"title": title if not title.is_empty() else kind,
+		"progress": 0,
+		"completed": false
+	}
+
+static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> Dictionary:
+	var updated := objective.duplicate(true)
+	if updated.is_empty() or bool(updated.get("completed", false)):
+		return updated
+	var kind := str(updated.get("kind", ""))
+	var target := maxi(1, int(updated.get("target", 1)))
+	var progress := 0
+	match kind:
+		"stockpile":
+			var resources: Dictionary = snapshot.get("resources", {})
+			progress = mini(target, int(resources.get("food", 0)) + int(resources.get("wood", 0)) + int(resources.get("gold", 0)))
+		"own_buildings":
+			progress = mini(target, int(snapshot.get("friendly_completed_buildings", 0)))
+		"survive":
+			progress = mini(target, int(snapshot.get("elapsed_seconds", 0)))
+		"defeat_units":
+			progress = mini(target, int(snapshot.get("enemy_units_defeated", 0)))
+		"hold_positions":
+			progress = mini(target, int(snapshot.get("held_objectives", 0)))
+	updated["progress"] = maxi(0, progress)
+	updated["completed"] = int(updated["progress"]) >= target
+	return updated
+
+static func evaluate_campaign(objectives: Array[Dictionary], snapshot: Dictionary) -> Dictionary:
+	var updated: Array[Dictionary] = []
+	var completed := 0
+	for objective in objectives:
+		var result := objective_progress(objective, snapshot)
+		updated.append(result)
+		if bool(result.get("completed", false)):
+			completed += 1
+	return {
+		"objectives": updated,
+		"completed_count": completed,
+		"total_count": updated.size(),
+		"victory": not updated.is_empty() and completed == updated.size()
+	}
+
+static func world_event_for_season(season: String, year: int, cycle: int) -> Dictionary:
+	## Stable event rotation: same inputs always produce the same event.
+	var season_index := SEASONS.find(season)
+	if season_index < 0:
+		return {}
+	var events := {
+		"Зима": [
+			{"id": "deep_snow", "title": "Глубокий снег", "food_modifier": 1.25, "cavalry_modifier": 0.9},
+			{"id": "clear_frost", "title": "Ясный мороз", "food_modifier": 1.0, "cavalry_modifier": 1.05}
+		],
+		"Весна": [
+			{"id": "muddy_roads", "title": "Размытые дороги", "food_modifier": 0.95, "cavalry_modifier": 0.85},
+			{"id": "spring_rains", "title": "Весенние дожди", "food_modifier": 1.1, "cavalry_modifier": 0.95}
+		],
+		"Лето": [
+			{"id": "caravan_season", "title": "Сезон караванов", "food_modifier": 1.0, "cavalry_modifier": 1.0},
+			{"id": "dry_heat", "title": "Знойная засуха", "food_modifier": 0.85, "cavalry_modifier": 1.0}
+		],
+		"Осень": [
+			{"id": "great_harvest", "title": "Большой урожай", "food_modifier": 1.3, "cavalry_modifier": 1.0},
+			{"id": "early_winds", "title": "Ранние ветра", "food_modifier": 1.05, "cavalry_modifier": 0.95}
+		]
+	}
+	var options: Array = events[season]
+	var index := posmod(year + cycle + season_index, options.size())
+	var result: Dictionary = options[index].duplicate(true)
+	result["season"] = season
+	result["year"] = maxi(1, year)
+	return result
+
+static func apply_event_to_food(base_amount: int, event: Dictionary) -> int:
+	if base_amount <= 0:
+		return 0
+	return maxi(0, roundi(float(base_amount) * clampf(float(event.get("food_modifier", 1.0)), 0.0, 2.0)))
+
+static func apply_event_to_cavalry_speed(base_speed: float, event: Dictionary) -> float:
+	if base_speed <= 0.0:
+		return 0.0
+	return base_speed * clampf(float(event.get("cavalry_modifier", 1.0)), 0.5, 1.5)
