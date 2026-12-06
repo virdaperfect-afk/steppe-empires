@@ -1023,6 +1023,66 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         population += 1
 
 
+func _can_train_unit(kind: String) -> bool:
+    if not bool(world_features.get("horses", false)):
+        return true
+    if not HorsesRules.can_recruit_cavalry(kind, int(resources.get("horses", 0))):
+        _set_status("Нужна лошадь для конницы.")
+        return false
+    return true
+
+
+func _spend_unit_horses(kind: String) -> bool:
+    if not bool(world_features.get("horses", false)):
+        return true
+    var result: Dictionary = HorsesRules.spend_on_recruit(kind, int(resources.get("horses", 0)))
+    if not bool(result.get("accepted", false)):
+        return false
+    resources["horses"] = int(result["horses"])
+    return true
+
+
+func _update_pastures(delta: float) -> void:
+    if not bool(world_features.get("horses", false)):
+        return
+    # The starting Kyrgyz steppe contains usable pasture.
+    var tick: Dictionary = HorsesRules.pasture_tick(pasture_timer, delta, true)
+    pasture_timer = float(tick["timer"])
+    if int(tick.get("produced", 0)) > 0:
+        resources["horses"] = int(resources.get("horses", 0)) + int(tick["produced"])
+        _refresh_hud()
+
+
+func _refresh_fog_visibility() -> void:
+    _player_vision_observers.clear()
+    _visible_enemy_ids.clear()
+    for unit in units:
+        if not bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0:
+            _player_vision_observers.append(unit)
+    if not FogRules.feature_enabled(world_features):
+        for unit in units:
+            if bool(unit.get("enemy", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                _visible_enemy_ids[int(unit.get("id", -1))] = true
+        for building in buildings:
+            if bool(building.get("enemy", false)):
+                _known_enemy_building_ids[int(building.get("id", -1))] = true
+        return
+    for unit in units:
+        if not bool(unit.get("enemy", false)) or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        if FogRules.any_observer_sees(_player_vision_observers, Vector2(unit.get("pos", Vector2.ZERO))):
+            _visible_enemy_ids[int(unit.get("id", -1))] = true
+    for building in buildings:
+        if bool(building.get("enemy", false)) and _is_position_visible_to_player(Vector2(building.get("pos", Vector2.ZERO))):
+            _known_enemy_building_ids[int(building.get("id", -1))] = true
+
+
+func _is_position_visible_to_player(position: Vector2) -> bool:
+    if not FogRules.feature_enabled(world_features):
+        return true
+    return FogRules.any_observer_sees(_player_vision_observers, position)
+
+
 func _hire(kind: String) -> void:
     if game_over or not defs.has(kind):
         return
