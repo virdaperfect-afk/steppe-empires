@@ -302,6 +302,17 @@ func _has_building(kind: String) -> bool:
     return false
 
 
+func _building_at(position: Vector2, radius: float = 58.0) -> int:
+    var best_index := -1
+    var best_distance := radius
+    for i in range(buildings.size()):
+        var distance := Vector2(buildings[i]["pos"]).distance_to(position)
+        if distance <= best_distance:
+            best_distance = distance
+            best_index = i
+    return best_index
+
+
 func _place_building(position: Vector2) -> void:
     if building_placement_kind == "" or selected.is_empty():
         return
