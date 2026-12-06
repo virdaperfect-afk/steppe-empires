@@ -73,6 +73,39 @@ func _run_tests() -> void:
     enemy_walls[wall_index]["hp"] = enemy_walls[wall_index]["max_hp"]
     battle.set("buildings", enemy_walls)
 
+    var perimeter_wall_count := 0
+    var vertical_wall_count := 0
+    for perimeter_building in enemy_walls:
+        if bool(perimeter_building["enemy"]) and str(perimeter_building["kind"]) == "wall":
+            perimeter_wall_count += 1
+            if is_equal_approx(absf(float(perimeter_building.get("rotation", 0.0))), PI * 0.5):
+                vertical_wall_count += 1
+    if perimeter_wall_count != 12 or vertical_wall_count != 6:
+        _fail("Bukhara must have a twelve-section rectangular wall ring with correctly rotated flank walls.")
+        return
+    var perimeter_navigation: AStarGrid2D = battle.get("navigation_grid")
+    var gate_cell: Vector2i = battle.call("_world_to_grid", Vector2(3500.0, 1150.0))
+    var south_wall_cell: Vector2i = battle.call("_world_to_grid", Vector2(3300.0, 1150.0))
+    if perimeter_navigation.is_point_solid(gate_cell):
+        _fail("The central southern gate passage must remain open to unit navigation.")
+        return
+    if not perimeter_navigation.is_point_solid(south_wall_cell):
+        _fail("The southern wall sections must block movement beside the gate.")
+        return
+    var gate_path: Array = battle.call("_find_path", Vector2(3500.0, 1300.0), Vector2(3500.0, 900.0))
+    var gate_path_uses_passage := false
+    for path_point in gate_path:
+        if absf(Vector2(path_point).x - 3500.0) <= 128.0 and absf(Vector2(path_point).y - 1150.0) <= 128.0:
+            gate_path_uses_passage = true
+            break
+    if not gate_path_uses_passage:
+        _fail("Pathfinding must route an approaching army through Bukhara's open southern gate.")
+        return
+    var fortress_snapshot: Dictionary = battle.call("_city_siege_snapshot")
+    if int(fortress_snapshot.get("wall_segments_total", 0)) != 12:
+        _fail("The city siege snapshot must count all twelve wall sections.")
+        return
+
     var enemy_worker_indices: Array[int] = []
     for i in range(starting_units.size()):
         if bool(starting_units[i]["enemy"]) and str(starting_units[i]["kind"]) == "peasant":
