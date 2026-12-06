@@ -359,7 +359,7 @@ func _refresh_hud() -> void:
     if is_instance_valid(city_label) and not city_state.is_empty():
         var owner_text := "под контролем Бухары" if bool(city_state.get("owner_enemy", true)) else "под вашим контролем"
         var siege := _city_siege_snapshot() if bool(city_state.get("owner_enemy", true)) else city_state
-        var wall_text := "Стены: %d/4 проломов · Цитадель: %d%%" % [int(siege.get("breached_segments", 0)), roundi(100.0 * float(siege.get("citadel_hp", 0.0)) / maxf(1.0, float(siege.get("initial_citadel_hp", 1.0))))]
+        var wall_text := "Стены: %d/%d проломов · Цитадель: %d%%" % [int(siege.get("breached_segments", 0)), int(siege.get("wall_segments_total", 12)), roundi(100.0 * float(siege.get("citadel_hp", 0.0)) / maxf(1.0, float(siege.get("initial_citadel_hp", 1.0))))]
         city_label.text = "БУХАРА · %s · Лояльность %d · %s · Наместник: %s" % [owner_text, int(city_state.get("loyalty", 50)), wall_text, str(city_state.get("governor_type", "нет"))]
     if is_instance_valid(surrender_button):
         surrender_button.disabled = bool(city_state.get("captured", false)) or not bool(city_state.get("owner_enemy", true)) or not city_surrender_available
