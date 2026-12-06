@@ -431,7 +431,7 @@ func _make_hud() -> void:
     nation_option = OptionButton.new()
     nation_option.custom_minimum_size = Vector2(145, 48)
     for nation_index in range(nations.size()):
-        if str(nations[nation_index].get("id", "")) == "kyrgyz":
+        if str(nations[nation_index].get("id", "")) in ["kyrgyz", "bukhara"]:
             continue
         nation_option.add_item(str(nations[nation_index].get("name", "Ханство")), nation_index)
     nation_option.item_selected.connect(_on_nation_selected)
