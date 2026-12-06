@@ -2869,7 +2869,9 @@ func _nearest_enemy(index: int, radius: float) -> int:
         if j == index or bool(units[j].get("neutral", false)) or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
         if not side and FogRules.feature_enabled(world_features) and not _visible_enemy_ids.has(int(units[j].get("id", -1))):
-            continue
+            if not _is_position_visible_to_player(Vector2(units[j].get("pos", Vector2.ZERO))):
+                continue
+            _visible_enemy_ids[int(units[j].get("id", -1))] = true
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
         if is_spearman and _enemy_threatens_archer(j, side):
