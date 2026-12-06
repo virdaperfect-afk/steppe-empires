@@ -695,6 +695,71 @@ func _run_tests() -> void:
         _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
         return
 
+    var ai_battle: Node = packed.instantiate()
+    root.add_child(ai_battle)
+    await process_frame
+    var palace_threat_position := Vector2(3470.0, 930.0)
+    ai_battle.call("_spawn", "jigit", palace_threat_position, false)
+    ai_battle.call("_ai_tick")
+    var ai_units: Array = ai_battle.get("units")
+    var palace_defense_assigned := false
+    for ai_unit in ai_units:
+        if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) != "peasant":
+            if Vector2(ai_unit["target"]).distance_to(palace_threat_position) < 1.0:
+                palace_defense_assigned = true
+                break
+    if not palace_defense_assigned:
+        _fail("Bukhara did not redirect its combat units to defend the palace under attack.")
+        return
+
+    var ai_buildings: Array = ai_battle.get("buildings")
+    var destroyed_barracks_id := -1
+    for building_index in range(ai_buildings.size()):
+        if bool(ai_buildings[building_index]["enemy"]) and str(ai_buildings[building_index]["kind"]) == "barracks":
+            destroyed_barracks_id = int(ai_buildings[building_index]["id"])
+            ai_buildings[building_index]["hp"] = 0.0
+            break
+    if destroyed_barracks_id < 0:
+        _fail("Could not find Bukhara's starting barracks for rebuild test.")
+        return
+    ai_battle.set("buildings", ai_buildings)
+    var enemy_treasury: Dictionary = ai_battle.get("enemy_resources")
+    enemy_treasury["wood"] = 200
+    ai_battle.set("enemy_resources", enemy_treasury)
+    ai_battle.call("_ai_tick")
+    ai_buildings = ai_battle.get("buildings")
+    var rebuilt_barracks_index := -1
+    var rebuilt_barracks_id := -1
+    for building_index in range(ai_buildings.size()):
+        var candidate: Dictionary = ai_buildings[building_index]
+        if bool(candidate["enemy"]) and str(candidate["kind"]) == "barracks" and int(candidate["id"]) != destroyed_barracks_id and float(candidate["hp"]) > 0.0:
+            rebuilt_barracks_index = building_index
+            rebuilt_barracks_id = int(candidate["id"])
+            break
+    if rebuilt_barracks_index < 0:
+        _fail("Bukhara did not start rebuilding its barracks after it was destroyed.")
+        return
+    var rebuilding_worker_index := -1
+    ai_units = ai_battle.get("units")
+    for worker_index in range(ai_units.size()):
+        if bool(ai_units[worker_index]["enemy"]) and str(ai_units[worker_index]["kind"]) == "peasant" and int(ai_units[worker_index].get("build_id", -1)) == rebuilt_barracks_id:
+            rebuilding_worker_index = worker_index
+            break
+    if rebuilding_worker_index < 0:
+        _fail("Bukhara did not assign a worker to the replacement barracks.")
+        return
+    if int(ai_battle.get("enemy_resources")["wood"]) != 50:
+        _fail("Bukhara did not pay the wood cost for rebuilding its barracks.")
+        return
+    ai_units[rebuilding_worker_index]["pos"] = ai_buildings[rebuilt_barracks_index]["pos"]
+    ai_battle.set("units", ai_units)
+    ai_battle.call("_update_construction", 24.0)
+    ai_buildings = ai_battle.get("buildings")
+    if not bool(ai_buildings[rebuilt_barracks_index]["completed"]):
+        _fail("Bukhara's replacement barracks did not complete after its configured build time.")
+        return
+    ai_battle.queue_free()
+
     print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)
 
