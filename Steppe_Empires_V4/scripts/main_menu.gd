@@ -69,8 +69,8 @@ func _build_menu() -> void:
     frame.anchor_bottom = 0.5
     frame.offset_left = -230
     frame.offset_right = 230
-    frame.offset_top = -335
-    frame.offset_bottom = 335
+    frame.offset_top = -370
+    frame.offset_bottom = 370
     frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_panel(frame, PANEL, Color("#9b7945"), 22)
     add_child(frame)
@@ -119,6 +119,12 @@ func _build_menu() -> void:
     var campaign := _make_button("⚔  НАЧАТЬ КАМПАНИЮ", true)
     campaign.pressed.connect(_open_campaign)
     content.add_child(campaign)
+
+    var world_3d := _make_button("3D ПОЛЕ БОЯ", false)
+    world_3d.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    )
+    content.add_child(world_3d)
 
     var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
     free_play.pressed.connect(func() -> void:
