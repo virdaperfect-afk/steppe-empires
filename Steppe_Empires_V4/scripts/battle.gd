@@ -113,6 +113,10 @@ var ai_timer := 0.0
 
 var camera_pos := Vector2(650.0, 3000.0)
 var camera_zoom := 1.0
+const CAMERA_MIN_ZOOM := 0.45
+const CAMERA_MAX_ZOOM := 2.2
+var camera_dragging := false
+var pinch_start_midpoint := Vector2.ZERO
 var mouse_dragging := false
 var mouse_edge_scroll_enabled := false
 var mouse_drag_start := Vector2.ZERO
@@ -494,6 +498,44 @@ func _make_hud() -> void:
     minimap.offset_bottom = -15.0
     minimap.mouse_filter = Control.MOUSE_FILTER_STOP
     hud.add_child(minimap)
+
+    # Touch-friendly zoom and camera reset controls above the minimap.
+    var camera_panel := PanelContainer.new()
+    camera_panel.name = "CameraControls"
+    camera_panel.anchor_left = 1.0
+    camera_panel.anchor_right = 1.0
+    camera_panel.anchor_top = 1.0
+    camera_panel.anchor_bottom = 1.0
+    camera_panel.offset_left = -245.0
+    camera_panel.offset_right = -15.0
+    camera_panel.offset_top = -310.0
+    camera_panel.offset_bottom = -255.0
+    camera_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    hud.add_child(camera_panel)
+    var camera_row := HBoxContainer.new()
+    camera_row.add_theme_constant_override("separation", 6)
+    camera_panel.add_child(camera_row)
+    var zoom_out_button := Button.new()
+    zoom_out_button.text = "−"
+    zoom_out_button.tooltip_text = "Отдалить"
+    zoom_out_button.custom_minimum_size = Vector2(56, 48)
+    zoom_out_button.add_theme_font_size_override("font_size", 24)
+    zoom_out_button.pressed.connect(_zoom_camera_step.bind(1.0 / 1.2))
+    camera_row.add_child(zoom_out_button)
+    var zoom_in_button := Button.new()
+    zoom_in_button.text = "+"
+    zoom_in_button.tooltip_text = "Приблизить"
+    zoom_in_button.custom_minimum_size = Vector2(56, 48)
+    zoom_in_button.add_theme_font_size_override("font_size", 24)
+    zoom_in_button.pressed.connect(_zoom_camera_step.bind(1.2))
+    camera_row.add_child(zoom_in_button)
+    var camera_home_button := Button.new()
+    camera_home_button.text = "⌖"
+    camera_home_button.tooltip_text = "Вернуть камеру в начало"
+    camera_home_button.custom_minimum_size = Vector2(56, 48)
+    camera_home_button.add_theme_font_size_override("font_size", 22)
+    camera_home_button.pressed.connect(_reset_camera)
+    camera_row.add_child(camera_home_button)
 
     var world_panel := PanelContainer.new()
     world_panel.name = "WorldDiplomacyPanel"
@@ -1719,9 +1761,17 @@ func _unhandled_input(event: InputEvent) -> void:
         return
     if event is InputEventMouseMotion:
         mouse_edge_scroll_enabled = true
+        if camera_dragging:
+            camera_pos -= event.relative / camera_zoom
+            _clamp_camera()
+            queue_redraw()
 
     if event is InputEventMouseButton:
-        if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+        if event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed:
+            camera_dragging = true
+        elif event.button_index == MOUSE_BUTTON_MIDDLE and not event.pressed:
+            camera_dragging = false
+        elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             mouse_dragging = true
             mouse_drag_screen_start = event.position
             mouse_drag_start = _screen_to_world(event.position)
@@ -1740,13 +1790,9 @@ func _unhandled_input(event: InputEvent) -> void:
             else:
                 _issue_order_at(_screen_to_world(event.position))
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-            camera_zoom = minf(1.6, camera_zoom + 0.1)
-            _clamp_camera()
-            queue_redraw()
+            _set_camera_zoom(camera_zoom * 1.12, event.position)
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-            camera_zoom = maxf(0.6, camera_zoom - 0.1)
-            _clamp_camera()
-            queue_redraw()
+            _set_camera_zoom(camera_zoom / 1.12, event.position)
 
     elif event is InputEventScreenTouch:
         if event.pressed:
@@ -1757,6 +1803,7 @@ func _unhandled_input(event: InputEvent) -> void:
                 var second_touch: Vector2 = touch_points[touch_ids[1]]
                 pinch_start_distance = maxf(1.0, first_touch.distance_to(second_touch))
                 pinch_start_zoom = camera_zoom
+                pinch_start_midpoint = (first_touch + second_touch) * 0.5
                 touch_active = false
                 touch_selecting = false
                 touch_moved = true
@@ -1793,8 +1840,12 @@ func _unhandled_input(event: InputEvent) -> void:
             var first_touch: Vector2 = touch_points[touch_ids[0]]
             var second_touch: Vector2 = touch_points[touch_ids[1]]
             var current_distance := first_touch.distance_to(second_touch)
+            var current_midpoint := (first_touch + second_touch) * 0.5
             if pinch_start_distance > 0.0:
-                camera_zoom = clampf(pinch_start_zoom * current_distance / pinch_start_distance, 0.6, 1.6)
+                var pinch_zoom := pinch_start_zoom * current_distance / pinch_start_distance
+                var world_anchor := _screen_to_world(pinch_start_midpoint)
+                camera_zoom = clampf(pinch_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM)
+                camera_pos = world_anchor - (current_midpoint - get_viewport_rect().size * 0.5) / camera_zoom
                 _clamp_camera()
                 queue_redraw()
         elif touch_active and event.index == active_touch_index:
@@ -1831,6 +1882,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 _set_status("Нет выбранных отрядов для остановки.")
             else:
                 _action("stop")
+            return
+        if event.keycode == KEY_HOME:
+            _reset_camera()
             return
         if event.keycode == KEY_ESCAPE:
             if pending_order != "move":
@@ -3894,6 +3948,26 @@ func _check_end() -> void:
 
 func _screen_to_world(screen_position: Vector2) -> Vector2:
     return (screen_position - get_viewport_rect().size * 0.5) / camera_zoom + camera_pos
+
+
+func _set_camera_zoom(next_zoom: float, anchor_screen: Vector2) -> void:
+    var world_anchor := _screen_to_world(anchor_screen)
+    camera_zoom = clampf(next_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM)
+    camera_pos = world_anchor - (anchor_screen - get_viewport_rect().size * 0.5) / camera_zoom
+    _clamp_camera()
+    queue_redraw()
+
+
+func _zoom_camera_step(multiplier: float) -> void:
+    var viewport_center := get_viewport_rect().size * 0.5
+    _set_camera_zoom(camera_zoom * multiplier, viewport_center)
+
+
+func _reset_camera() -> void:
+    camera_pos = START_POSITION
+    camera_zoom = 1.0
+    _clamp_camera()
+    queue_redraw()
 
 
 func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vector2:
