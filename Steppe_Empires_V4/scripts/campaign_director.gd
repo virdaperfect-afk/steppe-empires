@@ -150,7 +150,7 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 			"description": "Удержите ханскую ставку под натиском противника и сохраните союз двух племён.",
 			"objectives": [
 				create_objective("survive", 240, "Удерживать ставку четыре минуты"),
-				create_objective("alliances_at_time", 2, "Сохранить два союза до конца обороны")
+				create_objective("alliances_at_time", 2, "Сохранить два союза до конца обороны", 240)
 			],
 			"rewards": {"gold": 400, "authority": 25}
 		}
@@ -246,16 +246,19 @@ static func claim_campaign_rewards(state: Dictionary) -> Dictionary:
 		"rewards": updated.get("rewards", {}).duplicate(true)
 	}
 
-static func create_objective(kind: String, target: int, title: String = "") -> Dictionary:
+static func create_objective(kind: String, target: int, title: String = "", duration_seconds: int = 90) -> Dictionary:
 	if kind not in OBJECTIVE_TYPES or target <= 0:
 		return {}
-	return {
+	var objective := {
 		"kind": kind,
 		"target": target,
 		"title": title if not title.is_empty() else kind,
 		"progress": 0,
 		"completed": false
 	}
+	if kind == "alliances_at_time":
+		objective["duration_seconds"] = maxi(1, duration_seconds)
+	return objective
 
 static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> Dictionary:
 	var updated := objective.duplicate(true)
