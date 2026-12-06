@@ -861,8 +861,9 @@ func _run_tests() -> void:
             adaptive_units[fixture_unit_index]["kind"] = "archer"
             player_archer_slots += 1
     battle.set("units", adaptive_units)
-    if player_archer_slots < 4 or str(battle.call("_choose_enemy_recruit")) != "jigit":
-        _fail("Bukhara did not adapt its recruitment with cavalry against a ranged-heavy player army.")
+    var adaptive_recruit := str(battle.call("_choose_enemy_recruit"))
+    if player_archer_slots < 4 or adaptive_recruit != "jigit":
+        _fail("Bukhara cavalry counter diagnostic: player_archers=" + str(player_archer_slots) + ", chosen=" + adaptive_recruit + ", stable_completed=" + str(battle.call("_has_completed_enemy_building", "stable")))
         return
     battle.set("units", saved_ai_units)
     battle.set("buildings", saved_ai_buildings)
