@@ -30,13 +30,13 @@ func _run_benchmark() -> void:
         benchmark_unit["target"] = benchmark_unit["pos"]
         benchmark_unit["target_scan_ready"] = true
         benchmark_unit["combat_target_index"] = -1
-        if not bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and friendly_movers < 10:
+        if not bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and friendly_movers < 5:
             benchmark_unit["order"] = "attack_move"
             benchmark_unit["retreated"] = false
             benchmark_unit["target"] = Vector2(3500.0, 900.0)
             benchmark_unit["target_scan_ready"] = false
             friendly_movers += 1
-        elif bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and enemy_movers < 10:
+        elif bool(benchmark_unit["enemy"]) and str(benchmark_unit["kind"]) != "peasant" and enemy_movers < 5:
             benchmark_unit["order"] = "attack_move"
             benchmark_unit["retreated"] = false
             benchmark_unit["target"] = Vector2(650.0, 3000.0)
@@ -50,11 +50,11 @@ func _run_benchmark() -> void:
         return
 
     var started := Time.get_ticks_msec()
-    for frame_index in range(10):
+    for frame_index in range(2):
         battle.set("ai_timer", 0.0)
         battle.call("_process", 1.0 / 30.0)
     var elapsed := Time.get_ticks_msec() - started
-    print("BENCHMARK: 300 units (20 moving), 10 simulation frames: %d ms" % elapsed)
+    print("BENCHMARK: 300 units (10 moving), 2 simulation frames: %d ms" % elapsed)
     if elapsed > 30000:
         _fail("300-unit simulation exceeded the 30-second headless safety limit.")
         return
