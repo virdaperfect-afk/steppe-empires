@@ -43,6 +43,10 @@ var touch_selecting := false
 var touch_screen_start := Vector2.ZERO
 var touch_world_start := Vector2.ZERO
 var touch_screen_current := Vector2.ZERO
+var active_touch_index := -1
+var touch_points: Dictionary = {}
+var pinch_start_distance := 0.0
+var pinch_start_zoom := 1.0
 
 var pending_order := "move"
 var current_formation := "line"
@@ -157,7 +161,7 @@ func _make_hud() -> void:
     for item in recruits:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(98, 42)
+        button.custom_minimum_size = Vector2(98, 48)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_hire.bind(item[1]))
         recruit_row.add_child(button)
@@ -175,7 +179,7 @@ func _make_hud() -> void:
     for item in build_actions:
         var build_button := Button.new()
         build_button.text = item[0]
-        build_button.custom_minimum_size = Vector2(118, 42)
+        build_button.custom_minimum_size = Vector2(118, 48)
         build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         build_button.pressed.connect(_begin_build.bind(item[1]))
         build_row.add_child(build_button)
@@ -189,13 +193,14 @@ func _make_hud() -> void:
         ["Движение", "move"],
         ["Атака-марш", "attack_move"],
         ["Собирать", "gather"],
+        ["Армия", "select_all"],
         ["Стоп", "stop"],
         ["Заново", "restart"]
     ]
     for item in actions:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(100, 48)
+        button.custom_minimum_size = Vector2(84, 48)
         button.pressed.connect(_action.bind(item[1]))
         action_row.add_child(button)
 
@@ -211,7 +216,7 @@ func _make_hud() -> void:
     for item in formations:
         var formation_button := Button.new()
         formation_button.text = item[0]
-        formation_button.custom_minimum_size = Vector2(145, 40)
+        formation_button.custom_minimum_size = Vector2(145, 48)
         formation_button.pressed.connect(_set_formation.bind(item[1]))
         formation_row.add_child(formation_button)
 
@@ -455,6 +460,15 @@ func _action(action: String) -> void:
     if action == "restart":
         get_tree().reload_current_scene()
         return
+    if action == "select_all":
+        selected.clear()
+        for i in range(units.size()):
+            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and str(units[i]["kind"]) != "peasant":
+                selected.append(i)
+        _set_status("Выбрана армия: %d боевых отрядов." % selected.size())
+        _refresh_hud()
+        queue_redraw()
+        return
     if selected.is_empty():
         _set_status("Сначала выбери один или несколько своих отрядов.")
         return
@@ -568,7 +582,7 @@ func _friendly_unit_near(position: Vector2, radius: float) -> bool:
     return false
 
 
-func _handle_tap(world_position: Vector2) -> void:
+func _handle_tap(world_position: Vector2, add_to_selection: bool = false) -> void:
     var nearest := -1
     var nearest_distance := 46.0
     for i in range(units.size()):
@@ -580,8 +594,10 @@ func _handle_tap(world_position: Vector2) -> void:
             nearest = i
 
     if nearest >= 0:
-        selected.clear()
-        selected.append(nearest)
+        if not add_to_selection:
+            selected.clear()
+        if not selected.has(nearest):
+            selected.append(nearest)
         _set_status("Выбран: " + str(units[nearest]["unit_name"]) + ". Выбери приказ.")
         _refresh_hud()
         queue_redraw()
@@ -589,13 +605,14 @@ func _handle_tap(world_position: Vector2) -> void:
         _issue_order_at(world_position)
 
 
-func _select_rectangle(start: Vector2, finish: Vector2) -> void:
-    selected.clear()
+func _select_rectangle(start: Vector2, finish: Vector2, add_to_selection: bool = false) -> void:
+    if not add_to_selection:
+        selected.clear()
     var area := Rect2(start, finish - start).abs()
     for i in range(units.size()):
         if units[i]["enemy"] or units[i]["hp"] <= 0:
             continue
-        if area.has_point(units[i]["pos"]):
+        if area.has_point(units[i]["pos"]) and not selected.has(i):
             selected.append(i)
     _set_status("Выбрано отрядов: %d" % selected.size())
     _refresh_hud()
@@ -644,6 +661,8 @@ func _unhandled_input(event: InputEvent) -> void:
                 _handle_tap(finish)
             mouse_dragging = false
         elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+            if event.double_click:
+                pending_order = "attack_move"
             _issue_order_at(_screen_to_world(event.position))
         elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
             camera_zoom = minf(1.6, camera_zoom + 0.1)
@@ -656,24 +675,54 @@ func _unhandled_input(event: InputEvent) -> void:
 
     elif event is InputEventScreenTouch:
         if event.pressed:
-            touch_active = true
-            touch_moved = false
-            touch_screen_start = event.position
-            touch_screen_current = event.position
-            touch_world_start = _screen_to_world(event.position)
-            touch_selecting = _friendly_unit_near(touch_world_start, 46.0)
-        elif touch_active:
-            var finish := _screen_to_world(event.position)
-            if touch_selecting and touch_moved:
-                _select_rectangle(touch_world_start, finish)
-            elif not touch_moved:
-                _handle_tap(finish)
-            touch_active = false
-            touch_selecting = false
+            touch_points[event.index] = event.position
+            if touch_points.size() >= 2:
+                var touch_ids: Array = touch_points.keys()
+                var first_touch: Vector2 = touch_points[touch_ids[0]]
+                var second_touch: Vector2 = touch_points[touch_ids[1]]
+                pinch_start_distance = maxf(1.0, first_touch.distance_to(second_touch))
+                pinch_start_zoom = camera_zoom
+                touch_active = false
+                touch_selecting = false
+                touch_moved = true
+            else:
+                active_touch_index = event.index
+                touch_active = true
+                touch_moved = false
+                touch_screen_start = event.position
+                touch_screen_current = event.position
+                touch_world_start = _screen_to_world(event.position)
+                touch_selecting = _friendly_unit_near(touch_world_start, 46.0)
+        else:
+            var was_pinching := pinch_start_distance > 0.0
+            touch_points.erase(event.index)
+            if was_pinching:
+                if touch_points.size() < 2:
+                    pinch_start_distance = 0.0
+                touch_active = false
+                touch_selecting = false
+            elif touch_active and event.index == active_touch_index:
+                var finish := _screen_to_world(event.position)
+                if touch_selecting and touch_moved:
+                    _select_rectangle(touch_world_start, finish)
+                elif not touch_moved:
+                    _handle_tap(finish)
+                touch_active = false
+                touch_selecting = false
             queue_redraw()
 
     elif event is InputEventScreenDrag:
-        if touch_active:
+        touch_points[event.index] = event.position
+        if touch_points.size() >= 2:
+            var touch_ids: Array = touch_points.keys()
+            var first_touch: Vector2 = touch_points[touch_ids[0]]
+            var second_touch: Vector2 = touch_points[touch_ids[1]]
+            var current_distance := first_touch.distance_to(second_touch)
+            if pinch_start_distance > 0.0:
+                camera_zoom = clampf(pinch_start_zoom * current_distance / pinch_start_distance, 0.6, 1.6)
+                _clamp_camera()
+                queue_redraw()
+        elif touch_active and event.index == active_touch_index:
             touch_screen_current = event.position
             if event.position.distance_to(touch_screen_start) > 10.0:
                 touch_moved = true
@@ -713,7 +762,7 @@ func _process(delta: float) -> void:
     _prune_morale_events()
     ai_timer += delta
 
-    if ai_timer >= 0.5:
+    if ai_timer >= 0.4:
         ai_timer = 0.0
         _ai_tick()
 
@@ -738,9 +787,9 @@ func _process(delta: float) -> void:
         var target_index := -1
 
         if order == "idle" and str(unit["kind"]) != "peasant" and not bool(unit.get("retreated", false)):
-            target_index = _nearest_enemy(i, 150.0)
+            target_index = _nearest_enemy(i, 160.0)
         elif order == "attack_move":
-            target_index = _nearest_enemy(i, 280.0)
+            target_index = _nearest_enemy(i, 220.0)
 
         if target_index >= 0 and bool(unit["enemy"]) and _should_retreat(unit):
             unit["retreated"] = true
