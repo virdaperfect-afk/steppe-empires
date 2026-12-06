@@ -14,11 +14,92 @@ func _run_tests() -> void:
     root.add_child(battle)
     await process_frame
 
-    if battle.get("units").size() != 17:
-        _fail("Expected 17 starting units.")
+    if battle.get("units").size() != 22:
+        _fail("Expected 22 starting units: 7 player units, 12 Bukhara defenders, and 3 Bukhara workers.")
         return
     if int(battle.get("population")) != 7:
         _fail("Starting player population should be 7.")
+        return
+    var starting_units: Array = battle.get("units")
+    var starting_enemy_spears := 0
+    var starting_enemy_archers := 0
+    for starting_unit in starting_units:
+        if not bool(starting_unit["enemy"]):
+            continue
+        if str(starting_unit["kind"]) == "spear":
+            starting_enemy_spears += 1
+        elif str(starting_unit["kind"]) == "archer":
+            starting_enemy_archers += 1
+    if starting_enemy_spears != 8 or starting_enemy_archers != 4:
+        _fail("Bukhara must start with 8 spearmen and 4 archers.")
+        return
+
+    var enemy_worker_indices: Array[int] = []
+    for i in range(starting_units.size()):
+        if bool(starting_units[i]["enemy"]) and str(starting_units[i]["kind"]) == "peasant":
+            enemy_worker_indices.append(i)
+    if enemy_worker_indices.size() != 3:
+        _fail("Bukhara must start with three economic workers.")
+        return
+    var enemy_food_worker := -1
+    for worker_index in enemy_worker_indices:
+        if int(starting_units[worker_index].get("gather_node", -1)) == 3:
+            enemy_food_worker = worker_index
+            break
+    if enemy_food_worker < 0:
+        _fail("Bukhara food worker was not assigned to its food field.")
+        return
+    var enemy_nodes: Array = battle.get("resource_nodes")
+    var enemy_food_before := int(battle.get("enemy_resources")["food"])
+    var enemy_food_node_before := float(enemy_nodes[3]["amount"])
+    starting_units[enemy_food_worker]["pos"] = enemy_nodes[3]["pos"]
+    starting_units[enemy_food_worker]["gather_timer"] = 0.0
+    battle.set("units", starting_units)
+    battle.call("_process", 1.6)
+    if int(battle.get("enemy_resources")["food"]) != enemy_food_before + 10:
+        _fail("Bukhara worker did not deposit gathered food into the enemy treasury.")
+        return
+    enemy_nodes = battle.get("resource_nodes")
+    if not is_equal_approx(float(enemy_nodes[3]["amount"]), enemy_food_node_before - 10.0):
+        _fail("Bukhara worker did not deplete the food field while gathering.")
+        return
+
+
+    battle.call("_select_rectangle", Vector2(400, 2900), Vector2(800, 3220))
+    var initial_group_selection: Array = battle.get("selected")
+    if initial_group_selection.is_empty():
+        _fail("Control group test could not select the starting player units.")
+        return
+    var grouped_units: Array = battle.get("units")
+    var grouped_ids: Array[int] = []
+    for selected_index in initial_group_selection:
+        grouped_ids.append(int(grouped_units[selected_index]["id"]))
+    battle.call("_handle_control_group_key", KEY_1, true)
+    var saved_groups: Dictionary = battle.get("control_groups")
+    if not saved_groups.has(1) or (saved_groups[1] as Array).size() != grouped_ids.size():
+        _fail("Control group 1 did not save selected unit identities: " + str(saved_groups))
+        return
+    var first_group_position: Vector2 = grouped_units[initial_group_selection[0]]["pos"]
+    battle.call("_select_rectangle", first_group_position - Vector2(10, 10), first_group_position + Vector2(10, 10))
+    battle.call("_handle_control_group_key", KEY_1, false)
+    var restored_group: Array = battle.get("selected")
+    if restored_group.size() != grouped_ids.size():
+        _fail("Control group 1 did not restore all saved units. Expected " + str(grouped_ids.size()) + " saved units; saved IDs: " + str(saved_groups[1]) + "; restored: " + str(restored_group))
+        return
+    for i in range(restored_group.size()):
+        if int(battle.get("units")[restored_group[i]]["id"]) != grouped_ids[i]:
+            _fail("Control group selection did not preserve stable unit identities.")
+            return
+
+    battle.call("_select_rectangle", Vector2(640, 2990), Vector2(660, 3010))
+    battle.call("_select_rectangle", Vector2(700, 3050), Vector2(720, 3070), true)
+    var additive_selection: Array = battle.get("selected")
+    if additive_selection.size() != 2:
+        _fail("Shift-style additive selection did not preserve the first selected unit.")
+        return
+    battle.call("_action", "select_all")
+    if (battle.get("selected") as Array).size() != 2:
+        _fail("Select army button did not select all friendly combat units.")
         return
 
     var worker_units: Array = battle.get("units")
@@ -45,7 +126,14 @@ func _run_tests() -> void:
     if battle.get("projectiles").size() != 1:
         _fail("Archer did not launch a projectile when an enemy was in range.")
         return
+    var launched_projectile: Dictionary = battle.get("projectiles")[0]
+    if not is_equal_approx(float(launched_projectile["speed"]), 280.0):
+        _fail("Archer projectile speed does not match the Phase 1 specification.")
+        return
     archer_units = battle.get("units")
+    if not is_equal_approx(float(archer_units[archer_index]["cooldown"]), 1.4):
+        _fail("Archer reload interval does not match the Phase 1 specification.")
+        return
     if float(archer_units[7]["hp"]) != target_hp_before:
         _fail("Archer projectile dealt damage before reaching its target.")
         return
@@ -150,13 +238,13 @@ func _run_tests() -> void:
         return
     var enemy_rally: Vector2 = battle.call("_retreat_position", true)
     var player_rally: Vector2 = battle.call("_retreat_position", false)
-    if enemy_rally.distance_to(Vector2(1770, 760)) > 1.0 or player_rally.distance_to(Vector2(410, 760)) > 1.0:
+    if enemy_rally.distance_to(Vector2(3500, 1000)) > 1.0 or player_rally.distance_to(Vector2(600, 3000)) > 1.0:
         _fail("Tactical withdrawal rally points were assigned to the wrong side.")
         return
 
     var recovering_unit := {
         "hp": 30.0, "max_hp": 100.0, "retreated": true,
-        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(1770, 760)
+        "enemy": true, "kind": "spear", "order": "idle", "target": Vector2(3500, 1000)
     }
     var rejoined_early: bool = bool(battle.call("_recover_retreating_unit", recovering_unit, 5.0, 3))
     if rejoined_early or not is_equal_approx(float(recovering_unit["hp"]), 45.0):
@@ -295,11 +383,44 @@ func _run_tests() -> void:
         _fail("Cavalry received repeated charge damage without rebuilding momentum.")
         return
 
+    var flank_units: Array = battle.get("units")
+    flank_units[1]["pos"] = Vector2(1000, 1000)
+    flank_units[7]["pos"] = Vector2(1050, 1000)
+    flank_units[0]["pos"] = Vector2(1100, 1000)
+    battle.set("units", flank_units)
+    if not bool(battle.call("_is_flanking_position", 1, 7)):
+        _fail("Batyr flanking detection did not recognize an ally on the far side of the target.")
+        return
+    var batyr_attack := {"kind": "batyr", "attack": 22.0, "armor": 3.0, "enemy": false, "pos": Vector2(1000, 1000), "charge_meter": 0.0, "charge_cooldown": 0.0}
+    var flank_target := {"kind": "spear", "armor": 2.0, "enemy": true, "pos": Vector2(1050, 1000)}
+    var normal_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, false))
+    var flanked_batyr_damage := float(battle.call("_cavalry_attack_damage", batyr_attack, flank_target, true))
+    if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
+        _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
+        return
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
+        _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
+        return
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(3500, 1000), false)), 1.0):
+        _fail("Kyrgyz cavalry incorrectly received steppe speed bonus in the desert.")
+        return
+    var mountain_rider := {"kind": "batyr", "armor": 3.0, "enemy": false, "pos": Vector2(2500, 1200)}
+    if not is_equal_approx(float(battle.call("_effective_armor", mountain_rider)), 3.3):
+        _fail("Kyrgyz cavalry did not receive ten-percent armor protection in mountains.")
+        return
+
+    var touch_fixture: Array = battle.get("units")
+    touch_fixture[0]["pos"] = Vector2(650, 3000)
+    touch_fixture[1]["pos"] = Vector2(710, 3060)
+    for worker_index in range(2, 7):
+        touch_fixture[worker_index]["pos"] = Vector2(470 + (worker_index - 2) * 28, 3160)
+    battle.set("units", touch_fixture)
+
     var viewport_size: Vector2 = battle.get_viewport_rect().size
     var camera_position: Vector2 = battle.get("camera_pos")
     var zoom: float = float(battle.get("camera_zoom"))
-    var touch_start := viewport_size * 0.5 + (Vector2(620, 760) - camera_position) * zoom
-    var touch_finish := viewport_size * 0.5 + (Vector2(400, 950) - camera_position) * zoom
+    var touch_start := viewport_size * 0.5 + (Vector2(650, 3000) - camera_position) * zoom
+    var touch_finish := viewport_size * 0.5 + (Vector2(400, 3240) - camera_position) * zoom
     var touch_down := InputEventScreenTouch.new()
     touch_down.pressed = true
     touch_down.position = touch_start
@@ -317,6 +438,36 @@ func _run_tests() -> void:
         _fail("Android touch-drag did not select a group of nearby friendly units.")
         return
 
+    var zoom_before_pinch := float(battle.get("camera_zoom"))
+    var first_pinch_down := InputEventScreenTouch.new()
+    first_pinch_down.index = 0
+    first_pinch_down.pressed = true
+    first_pinch_down.position = Vector2(300, 300)
+    battle.call("_unhandled_input", first_pinch_down)
+    var second_pinch_down := InputEventScreenTouch.new()
+    second_pinch_down.index = 1
+    second_pinch_down.pressed = true
+    second_pinch_down.position = Vector2(500, 300)
+    battle.call("_unhandled_input", second_pinch_down)
+    var pinch_drag := InputEventScreenDrag.new()
+    pinch_drag.index = 1
+    pinch_drag.position = Vector2(600, 300)
+    pinch_drag.relative = Vector2(100, 0)
+    battle.call("_unhandled_input", pinch_drag)
+    if float(battle.get("camera_zoom")) <= zoom_before_pinch:
+        _fail("Android two-finger pinch did not zoom the camera in.")
+        return
+    var first_pinch_up := InputEventScreenTouch.new()
+    first_pinch_up.index = 0
+    first_pinch_up.pressed = false
+    first_pinch_up.position = Vector2(300, 300)
+    battle.call("_unhandled_input", first_pinch_up)
+    var second_pinch_up := InputEventScreenTouch.new()
+    second_pinch_up.index = 1
+    second_pinch_up.pressed = false
+    second_pinch_up.position = Vector2(600, 300)
+    battle.call("_unhandled_input", second_pinch_up)
+
     var formation_units: Array = battle.get("units")
     var formation_offsets: Array[Vector2] = []
     for slot in range(5):
@@ -327,6 +478,84 @@ func _run_tests() -> void:
             if separation < 41.9:
                 _fail("Movement formation assigned overlapping destinations.")
                 return
+    battle.call("_set_formation", "line")
+    var line_offsets: Array[Vector2] = []
+    for slot in range(5):
+        line_offsets.append(battle.call("_formation_offset", slot, 5))
+        if not is_zero_approx(line_offsets[slot].x):
+            _fail("Line formation did not keep units on a single front.")
+            return
+    battle.call("_set_formation", "wedge")
+    var wedge_offsets: Array[Vector2] = []
+    for slot in range(6):
+        wedge_offsets.append(battle.call("_formation_offset", slot, 6))
+    if wedge_offsets[0].x <= wedge_offsets[1].x or wedge_offsets[1].x != wedge_offsets[2].x:
+        _fail("Wedge formation did not create a leading point and paired rear ranks.")
+        return
+    for first in range(wedge_offsets.size()):
+        for second in range(first + 1, wedge_offsets.size()):
+            if wedge_offsets[first].distance_to(wedge_offsets[second]) < 41.9:
+                _fail("Wedge formation assigned overlapping destinations.")
+                return
+    battle.call("_set_formation", "square")
+    var square_offsets: Array[Vector2] = []
+    for slot in range(5):
+        square_offsets.append(battle.call("_formation_offset", slot, 5))
+    for first in range(square_offsets.size()):
+        for second in range(first + 1, square_offsets.size()):
+            if square_offsets[first].distance_to(square_offsets[second]) < 41.9:
+                _fail("Square formation assigned overlapping destinations.")
+                return
+    battle.call("_set_formation", "line")
+    var ford_waypoint: Vector2 = battle.call("_terrain_waypoint", Vector2(1200, 1800), Vector2(3000, 1800))
+    if ford_waypoint.distance_to(Vector2(1930, 2065)) > 1.0:
+        _fail("Cross-river movement did not route units through the ford.")
+        return
+    var same_bank_waypoint: Vector2 = battle.call("_terrain_waypoint", Vector2(1200, 1800), Vector2(1500, 1800))
+    if same_bank_waypoint.distance_to(Vector2(1500, 1800)) > 1.0:
+        _fail("Same-bank movement was incorrectly diverted to the ford.")
+        return
+
+    var navigation_grid: AStarGrid2D = battle.get("navigation_grid")
+    var river_path: Array = battle.call("_find_path", Vector2(1200, 1800), Vector2(3000, 1800))
+    if river_path.is_empty():
+        _fail("A* navigation did not find a route across the river.")
+        return
+    var river_uses_ford := false
+    for waypoint in river_path:
+        var river_cell := Vector2i(floori(waypoint.x / 64.0), floori(waypoint.y / 64.0))
+        if navigation_grid.is_point_solid(river_cell):
+            _fail("A* river route included a blocked cell.")
+            return
+        if waypoint.x >= 1750.0 and waypoint.x <= 2110.0:
+            if waypoint.y < 1940.0 or waypoint.y > 2190.0:
+                _fail("A* river route attempted to cross outside the ford.")
+                return
+            river_uses_ford = true
+    if not river_uses_ford:
+        _fail("A* route did not use the only river ford.")
+        return
+
+    var mountain_path: Array = battle.call("_find_path", Vector2(2200, 1250), Vector2(3200, 1250))
+    if mountain_path.is_empty():
+        _fail("A* navigation did not route around the mountain ridge.")
+        return
+    for waypoint in mountain_path:
+        var mountain_cell := Vector2i(floori(waypoint.x / 64.0), floori(waypoint.y / 64.0))
+        if navigation_grid.is_point_solid(mountain_cell):
+            _fail("A* mountain route included a blocked cell.")
+            return
+    var morale_unit: Dictionary = battle.get("units")[0]
+    morale_unit["morale"] = 100.0
+    var high_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
+    morale_unit["morale"] = 0.0
+    var low_morale_damage: float = battle.call("_morale_damage_factor", morale_unit)
+    if high_morale_damage <= low_morale_damage:
+        _fail("High morale should improve combat damage.")
+        return
+    if low_morale_damage < 0.65 or low_morale_damage > 0.66:
+        _fail("Low morale damage factor is outside the configured minimum.")
+        return
     battle.set("selected", [0, 1, 2, 3, 4])
     battle.call("_issue_order_at", Vector2(1100, 1100))
     formation_units = battle.get("units")
@@ -353,15 +582,20 @@ func _run_tests() -> void:
             if Vector2(formation_units[first]["pos"]).distance_to(Vector2(formation_units[second]["pos"])) < 25.9:
                 _fail("Repeated collision resolution left a dense friendly group overlapping.")
                 return
-    formation_units[0]["pos"] = Vector2(620, 760)
-    formation_units[1]["pos"] = Vector2(680, 820)
+    formation_units[0]["pos"] = Vector2(650, 3000)
+    formation_units[1]["pos"] = Vector2(710, 3060)
     battle.set("units", formation_units)
 
+    battle.call("_add_building", "barracks", Vector2(820, 2920), false, true)
     var food_before: int = int(battle.get("resources")["food"])
     var wood_before: int = int(battle.get("resources")["wood"])
     battle.call("_hire", "spear")
-    if int(battle.get("population")) != 8:
-        _fail("Hiring a spear unit did not increase population.")
+    if int(battle.get("population")) != 7:
+        _fail("Queued spear recruitment increased population before training completed.")
+        return
+    var player_queue: Array = battle.get("recruitment_queue")
+    if player_queue.size() != 1 or not is_equal_approx(float(player_queue[0]["remaining"]), 12.0):
+        _fail("Spearman did not enter the twelve-second training queue.")
         return
     if int(battle.get("resources")["food"]) != food_before - 60:
         _fail("Hiring did not deduct the correct food cost.")
@@ -369,14 +603,39 @@ func _run_tests() -> void:
     if int(battle.get("resources")["wood"]) != wood_before - 20:
         _fail("Hiring did not deduct the correct wood cost.")
         return
+    battle.call("_process_recruitment", 12.0)
+    if int(battle.get("population")) != 8 or not (battle.get("recruitment_queue") as Array).is_empty():
+        _fail("Spearman did not join the army after its training time.")
+        return
 
-    battle.call("_handle_tap", Vector2(620, 760))
+    battle.call("_handle_tap", Vector2(650, 3000))
     var initial_selection: Array = battle.get("selected")
     if initial_selection.size() != 1:
         _fail("Tap selection did not select the starting jigit.")
         return
     battle.call("_action", "attack_move")
     battle.call("_issue_order_at", Vector2(900, 900))
+    var hud_layer: Node = battle.get_node_or_null("HUD")
+    if hud_layer == null or hud_layer.get_node_or_null("Minimap") == null:
+        _fail("2D RTS HUD did not create its tactical minimap.")
+        return
+    if battle.get("event_log_label") == null or battle.get("selected_label") == null:
+        _fail("2D RTS HUD is missing the event log or selected-unit details.")
+        return
+    var minimap_control: Control = hud_layer.get_node("Minimap")
+    minimap_control.call("_center_camera_at", minimap_control.size * 0.5)
+    if Vector2(battle.get("camera_pos")).distance_to(Vector2(2048.0, 2048.0)) > 2.0:
+        _fail("Minimap click did not center the camera on the selected map location.")
+        return
+    var hud_events: Array = battle.get("event_log")
+    hud_events.clear()
+    for event_index in range(10):
+        battle.call("_set_status", "HUD event " + str(event_index))
+    hud_events = battle.get("event_log")
+    if hud_events.size() != 8 or str(hud_events[0]) != "HUD event 2" or str(hud_events[7]) != "HUD event 9":
+        _fail("Event log did not retain exactly the latest eight events.")
+        return
+
     var units: Array = battle.get("units")
     if str(units[0]["order"]) != "attack_move":
         _fail("Attack-move order was not applied to selected unit.")
@@ -404,26 +663,41 @@ func _run_tests() -> void:
 
     var units_before_recruitment: Array = (battle.get("units") as Array).duplicate(true)
     var recruitment_fixture: Array = units_before_recruitment.duplicate(true)
-    for i in range(2, 7):
-        recruitment_fixture[i]["kind"] = "spear"
+    var enemy_spear_slots := 0
+    var enemy_archer_slots := 0
+    for i in range(recruitment_fixture.size()):
+        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+            continue
+        if enemy_spear_slots < 8:
+            recruitment_fixture[i]["kind"] = "spear"
+            enemy_spear_slots += 1
+        else:
+            recruitment_fixture[i]["kind"] = "archer"
+            enemy_archer_slots += 1
     battle.set("units", recruitment_fixture)
-    var adaptive_archer: String = str(battle.call("_choose_enemy_recruit"))
-    if adaptive_archer != "archer":
-        _fail("Enemy AI did not choose archers to counter a spear-heavy player army.")
+    var quota_archer: String = str(battle.call("_choose_enemy_recruit"))
+    if enemy_spear_slots != 8 or enemy_archer_slots != 1 or quota_archer != "archer":
+        _fail("Bukhara did not fill its eight-spearman quota before training its four archers.")
         return
 
     recruitment_fixture = units_before_recruitment.duplicate(true)
-    for i in range(2, 7):
-        recruitment_fixture[i]["kind"] = "archer"
+    var current_enemy_spears := 0
+    for i in range(recruitment_fixture.size()):
+        if not bool(recruitment_fixture[i]["enemy"]) or str(recruitment_fixture[i]["kind"]) == "peasant":
+            continue
+        if current_enemy_spears < 4:
+            recruitment_fixture[i]["kind"] = "spear"
+            current_enemy_spears += 1
+        else:
+            recruitment_fixture[i]["kind"] = "archer"
     battle.set("units", recruitment_fixture)
-    var adaptive_cavalry: String = str(battle.call("_choose_enemy_recruit"))
-    if adaptive_cavalry != "jigit":
-        _fail("Enemy AI did not choose cavalry to counter a ranged-heavy player army.")
+    if current_enemy_spears != 4 or str(battle.call("_choose_enemy_recruit")) != "spear":
+        _fail("Bukhara did not prioritize rebuilding its eight-spearman frontline.")
         return
 
     var cavalry_flank_a: Vector2 = battle.call("_enemy_formation_target", "jigit", 2)
     var cavalry_flank_b: Vector2 = battle.call("_enemy_formation_target", "batyr", 3)
-    if cavalry_flank_a.y >= 760.0 or cavalry_flank_b.y <= 760.0:
+    if cavalry_flank_a.y >= 3000.0 or cavalry_flank_b.y <= 3000.0:
         _fail("Enemy cavalry did not receive opposing flank approach lanes.")
         return
     var archer_position: Vector2 = battle.call("_enemy_formation_target", "archer", 2)
@@ -434,7 +708,23 @@ func _run_tests() -> void:
 
     battle.set("units", units_before_recruitment)
 
+    var queued_enemy_fixture: Array = battle.get("enemy_recruitment_queue")
+    queued_enemy_fixture.clear()
+    var reset_enemy_treasury: Dictionary = battle.get("enemy_resources")
+    reset_enemy_treasury["food"] = 360
+    reset_enemy_treasury["wood"] = 120
+    reset_enemy_treasury["gold"] = 120
+    battle.set("enemy_resources", reset_enemy_treasury)
+    battle.set("enemy_recruitment_queue", queued_enemy_fixture)
     var player_food_before_ai: int = int(battle.get("resources")["food"])
+    var enemy_count_before_ai := 0
+    for unit in units_before_recruitment:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+            enemy_count_before_ai += 1
+    var enemy_resources_before_ai: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
+    if enemy_count_before_ai >= 12:
+        _fail("Enemy combat recruitment fixture unexpectedly reached the army cap.")
+        return
     battle.call("_ai_tick")
     if int(battle.get("resources")["food"]) != player_food_before_ai:
         _fail("Enemy AI incorrectly spent player resources.")
@@ -443,11 +733,109 @@ func _run_tests() -> void:
     units = battle.get("units")
     var enemy_count := 0
     for unit in units:
-        if bool(unit["enemy"]):
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
             enemy_count += 1
-    if enemy_count != 8:
-        _fail("Enemy AI did not recruit from its own treasury.")
+    if enemy_count != enemy_count_before_ai:
+        _fail("Enemy AI spawned a combat unit before its training timer finished.")
         return
+    var enemy_queue: Array = battle.get("enemy_recruitment_queue")
+    if enemy_queue.size() != 1:
+        _fail("Enemy AI did not queue one unit for training.")
+        return
+    var enemy_train_kind := str(enemy_queue[0]["kind"])
+    var enemy_train_time := float(battle.get("defs")[enemy_train_kind]["train_time"])
+    battle.call("_process_enemy_recruitment", enemy_train_time)
+    units = battle.get("units")
+    enemy_count = 0
+    for unit in units:
+        if bool(unit["enemy"]) and float(unit["hp"]) > 0.0 and str(unit["kind"]) != "peasant":
+            enemy_count += 1
+    if enemy_count != enemy_count_before_ai + 1:
+        _fail("Enemy AI did not finish one combat unit from its own treasury. Before: " + str(enemy_count_before_ai) + "; after: " + str(enemy_count))
+        return
+    var enemy_resources_after_ai: Dictionary = battle.get("enemy_resources")
+    var enemy_spent_resources := (
+        int(enemy_resources_after_ai["food"]) < int(enemy_resources_before_ai["food"])
+        or int(enemy_resources_after_ai["wood"]) < int(enemy_resources_before_ai["wood"])
+        or int(enemy_resources_after_ai["gold"]) < int(enemy_resources_before_ai["gold"])
+    )
+    if not enemy_spent_resources:
+        _fail("Enemy recruitment did not deduct resources from the enemy treasury.")
+        return
+
+    # Bukhara expands to cavalry only after completing its original 12-unit field army.
+    var saved_ai_units: Array = (battle.get("units") as Array).duplicate(true)
+    var saved_ai_buildings: Array = (battle.get("buildings") as Array).duplicate(true)
+    var saved_ai_treasury: Dictionary = (battle.get("enemy_resources") as Dictionary).duplicate(true)
+    var saved_ai_queue: Array = (battle.get("enemy_recruitment_queue") as Array).duplicate(true)
+    var stable_fixture_units: Array = saved_ai_units.duplicate(true)
+    var fixture_enemy_combat := 0
+    for fixture_unit in stable_fixture_units:
+        if bool(fixture_unit["enemy"]) and float(fixture_unit["hp"]) > 0.0 and str(fixture_unit["kind"]) != "peasant":
+            fixture_enemy_combat += 1
+    while fixture_enemy_combat < 12:
+        battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
+        fixture_enemy_combat += 1
+    stable_fixture_units = (battle.get("units") as Array).duplicate(true)
+    var removed_stable_ids: Array[int] = []
+    var stable_fixture_buildings: Array = []
+    for fixture_building in saved_ai_buildings:
+        if bool(fixture_building["enemy"]) and str(fixture_building["kind"]) == "stable":
+            removed_stable_ids.append(int(fixture_building["id"]))
+        else:
+            stable_fixture_buildings.append(fixture_building)
+    for fixture_unit_index in range(stable_fixture_units.size()):
+        if int(stable_fixture_units[fixture_unit_index].get("build_id", -1)) in removed_stable_ids:
+            stable_fixture_units[fixture_unit_index].erase("build_id")
+            stable_fixture_units[fixture_unit_index]["order"] = "gather"
+    var stable_fixture_treasury: Dictionary = {"food": 500, "wood": 400, "gold": 300}
+    battle.set("units", stable_fixture_units)
+    battle.set("buildings", stable_fixture_buildings)
+    battle.set("enemy_resources", stable_fixture_treasury)
+    battle.set("enemy_recruitment_queue", [
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0},
+        {"kind": "spear", "remaining": 100.0}
+    ])
+    battle.call("_ai_tick")
+    var stable_building_found := false
+    var stable_builder_found := false
+    for fixture_building in battle.get("buildings"):
+        if bool(fixture_building["enemy"]) and str(fixture_building["kind"]) == "stable":
+            stable_building_found = true
+            if bool(fixture_building["completed"]):
+                _fail("Enemy stable must enter construction before becoming operational.")
+                return
+    for fixture_unit in battle.get("units"):
+        if bool(fixture_unit["enemy"]) and str(fixture_unit["kind"]) == "peasant" and str(fixture_unit["order"]) == "build" and fixture_unit.has("build_id"):
+            stable_builder_found = true
+    if not stable_building_found or not stable_builder_found:
+        _fail("Bukhara did not assign a worker to build a stable after reaching its 12-unit army.")
+        return
+    if int(battle.get("enemy_resources")["wood"]) != 280 or int(battle.get("enemy_resources")["gold"]) != 220:
+        _fail("Bukhara stable construction did not deduct its wood and gold costs: " + str(battle.get("enemy_resources")))
+        return
+
+    var stable_buildings: Array = battle.get("buildings")
+    for fixture_building_index in range(stable_buildings.size()):
+        if bool(stable_buildings[fixture_building_index]["enemy"]) and str(stable_buildings[fixture_building_index]["kind"]) == "stable":
+            stable_buildings[fixture_building_index]["completed"] = true
+    battle.set("buildings", stable_buildings)
+    var adaptive_units: Array = battle.get("units")
+    var player_archer_slots := 0
+    for fixture_unit_index in range(adaptive_units.size()):
+        if not bool(adaptive_units[fixture_unit_index]["enemy"]) and str(adaptive_units[fixture_unit_index]["kind"]) != "peasant" and player_archer_slots < 4:
+            adaptive_units[fixture_unit_index]["kind"] = "archer"
+            player_archer_slots += 1
+    battle.set("units", adaptive_units)
+    if player_archer_slots < 4 or str(battle.call("_choose_enemy_recruit")) != "jigit":
+        _fail("Bukhara did not adapt its recruitment with cavalry against a ranged-heavy player army.")
+        return
+    battle.set("units", saved_ai_units)
+    battle.set("buildings", saved_ai_buildings)
+    battle.set("enemy_resources", saved_ai_treasury)
+    battle.set("enemy_recruitment_queue", saved_ai_queue)
 
     # The dense-collision fixture intentionally moved the first five units
     # into one cluster. Restore a known peasant position before testing tap
@@ -471,17 +859,19 @@ func _run_tests() -> void:
         return
     var peasant_index: int = int(selection[0])
     units = battle.get("units")
-    units[peasant_index]["pos"] = Vector2(620, 1080)
+    units[peasant_index]["pos"] = Vector2(900, 3450)
     battle.set("units", units)
     var food_before_gather: int = int(battle.get("resources")["food"])
     battle.call("_action", "gather")
-    battle.call("_issue_order_at", Vector2(620, 1080))
+    battle.call("_issue_order_at", Vector2(900, 3450))
+    units = battle.get("units")
     battle.call("_process", 1.6)
+    units = battle.get("units")
     if int(battle.get("resources")["food"]) != food_before_gather + 10:
         _fail("Peasant did not gather food from the resource node.")
         return
     var nodes: Array = battle.get("resource_nodes")
-    if int(nodes[0]["amount"]) != 890:
+    if int(nodes[0]["amount"]) != 1790:
         _fail("Food resource node amount was not reduced after gathering.")
         return
 
@@ -503,7 +893,7 @@ func _run_tests() -> void:
         "pos": Vector2(350, 300),
         "target_id": projectile_target_id,
         "damage": 20.0,
-        "speed": 460.0
+        "speed": 280.0
     })
     if stable_projectiles.size() != 1:
         _fail("Could not prepare the stable projectile target regression fixture.")
@@ -514,6 +904,178 @@ func _run_tests() -> void:
     if projectile_target_index < 0 or float(units[projectile_target_index]["hp"]) >= projectile_target_hp:
         _fail("Projectile hit the wrong unit or failed after a preceding casualty shifted unit indices.")
         return
+
+    var victory_battle: Node = packed.instantiate()
+    root.add_child(victory_battle)
+    await process_frame
+    var victory_buildings: Array = victory_battle.get("buildings")
+    for building_index in range(victory_buildings.size()):
+        if str(victory_buildings[building_index]["kind"]) == "palace":
+            victory_buildings[building_index]["hp"] = 0.0
+    victory_battle.set("buildings", victory_buildings)
+    var victory_units: Array = victory_battle.get("units")
+    var city_worker_index := -1
+    var city_guard_index := -1
+    for unit_index in range(victory_units.size()):
+        if bool(victory_units[unit_index]["enemy"]):
+            if str(victory_units[unit_index]["kind"]) == "peasant":
+                city_worker_index = unit_index
+            else:
+                if city_guard_index < 0:
+                    city_guard_index = unit_index
+                victory_units[unit_index]["pos"] = Vector2(3000.0, 1600.0)
+    if city_guard_index < 0 or city_worker_index < 0:
+        _fail("Victory-condition fixture could not find Bukhara guards and workers.")
+        return
+    victory_units[city_worker_index]["pos"] = Vector2(3500.0, 950.0)
+    victory_battle.set("units", victory_units)
+    victory_battle.call("_check_end")
+    if not bool(victory_battle.get("game_over")):
+        _fail("Enemy workers outside the garrison did not allow victory after the palace fell.")
+        return
+    victory_battle.set("game_over", false)
+    victory_units[city_guard_index]["pos"] = Vector2(3500.0, 950.0)
+    victory_battle.set("units", victory_units)
+    victory_battle.call("_check_end")
+    if bool(victory_battle.get("game_over")):
+        _fail("A surviving enemy combat unit inside the city did not block victory.")
+        return
+    victory_battle.queue_free()
+
+    var morale_battle: Node = packed.instantiate()
+    root.add_child(morale_battle)
+    await process_frame
+    var morale_units: Array = morale_battle.get("units")
+    morale_units[0]["pos"] = Vector2(1000.0, 1000.0)
+    morale_units[1]["pos"] = Vector2(1050.0, 1000.0)
+    morale_units[1]["hp"] = 0.0
+    morale_units[2]["pos"] = Vector2(1080.0, 1000.0)
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_remove_dead_units")
+    morale_units = morale_battle.get("units")
+    var commander_index := -1
+    for i in range(morale_units.size()):
+        if bool(morale_units[i].get("commander", false)):
+            commander_index = i
+            break
+    if commander_index < 0:
+        _fail("Player commander was not marked for morale leadership effects.")
+        return
+    morale_battle.call("_update_morale", commander_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not is_equal_approx(float(morale_units[commander_index]["morale"]), 92.0):
+        _fail("Nearby allied casualty did not reduce morale by eight points exactly once.")
+        return
+
+    var recent_morale_events: Array = morale_battle.get("recent_casualties")
+    recent_morale_events.clear()
+    morale_units[commander_index]["hp"] = 0.0
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_remove_dead_units")
+    morale_units = morale_battle.get("units")
+    var morale_peasant_index := -1
+    for i in range(morale_units.size()):
+        if not bool(morale_units[i]["enemy"]) and str(morale_units[i]["kind"]) == "peasant":
+            morale_peasant_index = i
+            morale_units[i]["morale"] = 100.0
+            morale_units[i]["pos"] = Vector2(1080.0, 1000.0)
+            break
+    if morale_peasant_index < 0:
+        _fail("Could not find a nearby allied unit for commander-death morale test.")
+        return
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_update_morale", morale_peasant_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not is_equal_approx(float(morale_units[morale_peasant_index]["morale"]), 75.0):
+        _fail("Commander death did not reduce nearby allied morale by twenty-five points.")
+        return
+
+    morale_units[morale_peasant_index]["morale"] = 20.0
+    morale_units[morale_peasant_index]["morale_fleeing"] = false
+    morale_units[morale_peasant_index]["morale_flee_timer"] = 0.0
+    morale_battle.set("units", morale_units)
+    morale_battle.call("_update_morale", morale_peasant_index, 0.0)
+    morale_units = morale_battle.get("units")
+    if not bool(morale_units[morale_peasant_index]["morale_fleeing"]) or str(morale_units[morale_peasant_index]["order"]) != "retreat":
+        _fail("Unit below 25 morale did not begin its six-second rout.")
+        return
+    morale_battle.set("selected", [morale_peasant_index])
+    morale_battle.call("_action", "stop")
+    morale_units = morale_battle.get("units")
+    if str(morale_units[morale_peasant_index]["order"]) != "retreat":
+        _fail("Player stop command incorrectly interrupted a morale rout.")
+        return
+    morale_battle.call("_process", 6.1)
+    morale_units = morale_battle.get("units")
+    if bool(morale_units[morale_peasant_index]["morale_fleeing"]):
+        _fail("Morale rout did not end after six seconds.")
+        return
+    morale_battle.queue_free()
+
+    var ai_battle: Node = packed.instantiate()
+    root.add_child(ai_battle)
+    await process_frame
+    var palace_threat_position := Vector2(3470.0, 930.0)
+    ai_battle.call("_spawn", "jigit", palace_threat_position, false)
+    ai_battle.call("_ai_tick")
+    var ai_units: Array = ai_battle.get("units")
+    var palace_defense_assigned := false
+    for ai_unit in ai_units:
+        if bool(ai_unit["enemy"]) and str(ai_unit["kind"]) != "peasant":
+            if Vector2(ai_unit["target"]).distance_to(palace_threat_position) < 1.0:
+                palace_defense_assigned = true
+                break
+    if not palace_defense_assigned:
+        _fail("Bukhara did not redirect its combat units to defend the palace under attack.")
+        return
+
+    var ai_buildings: Array = ai_battle.get("buildings")
+    var destroyed_barracks_id := -1
+    for building_index in range(ai_buildings.size()):
+        if bool(ai_buildings[building_index]["enemy"]) and str(ai_buildings[building_index]["kind"]) == "barracks":
+            destroyed_barracks_id = int(ai_buildings[building_index]["id"])
+            ai_buildings[building_index]["hp"] = 0.0
+            break
+    if destroyed_barracks_id < 0:
+        _fail("Could not find Bukhara's starting barracks for rebuild test.")
+        return
+    ai_battle.set("buildings", ai_buildings)
+    var enemy_treasury: Dictionary = ai_battle.get("enemy_resources")
+    enemy_treasury["wood"] = 200
+    ai_battle.set("enemy_resources", enemy_treasury)
+    ai_battle.call("_ai_tick")
+    ai_buildings = ai_battle.get("buildings")
+    var rebuilt_barracks_index := -1
+    var rebuilt_barracks_id := -1
+    for building_index in range(ai_buildings.size()):
+        var candidate: Dictionary = ai_buildings[building_index]
+        if bool(candidate["enemy"]) and str(candidate["kind"]) == "barracks" and int(candidate["id"]) != destroyed_barracks_id and float(candidate["hp"]) > 0.0:
+            rebuilt_barracks_index = building_index
+            rebuilt_barracks_id = int(candidate["id"])
+            break
+    if rebuilt_barracks_index < 0:
+        _fail("Bukhara did not start rebuilding its barracks after it was destroyed.")
+        return
+    var rebuilding_worker_index := -1
+    ai_units = ai_battle.get("units")
+    for worker_index in range(ai_units.size()):
+        if bool(ai_units[worker_index]["enemy"]) and str(ai_units[worker_index]["kind"]) == "peasant" and int(ai_units[worker_index].get("build_id", -1)) == rebuilt_barracks_id:
+            rebuilding_worker_index = worker_index
+            break
+    if rebuilding_worker_index < 0:
+        _fail("Bukhara did not assign a worker to the replacement barracks.")
+        return
+    if int(ai_battle.get("enemy_resources")["wood"]) != 50:
+        _fail("Bukhara did not pay the wood cost for rebuilding its barracks.")
+        return
+    ai_units[rebuilding_worker_index]["pos"] = ai_buildings[rebuilt_barracks_index]["pos"]
+    ai_battle.set("units", ai_units)
+    ai_battle.call("_update_construction", 24.0)
+    ai_buildings = ai_battle.get("buildings")
+    if not bool(ai_buildings[rebuilt_barracks_index]["completed"]):
+        _fail("Bukhara's replacement barracks did not complete after its configured build time.")
+        return
+    ai_battle.queue_free()
 
     print("PASS: battle scene, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
     quit(0)

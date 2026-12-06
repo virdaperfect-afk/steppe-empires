@@ -69,20 +69,20 @@ func _build_menu() -> void:
     frame.anchor_bottom = 0.5
     frame.offset_left = -230
     frame.offset_right = 230
-    frame.offset_top = -315
-    frame.offset_bottom = 315
+    frame.offset_top = -335
+    frame.offset_bottom = 335
     frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_panel(frame, PANEL, Color("#9b7945"), 22)
     add_child(frame)
 
     var content := VBoxContainer.new()
     content.alignment = BoxContainer.ALIGNMENT_CENTER
-    content.add_theme_constant_override("separation", 13)
+    content.add_theme_constant_override("separation", 10)
     frame.add_child(content)
 
     var emblem := TextureRect.new()
     emblem.texture = load("res://assets/steppe_empires_icon.svg")
-    emblem.custom_minimum_size = Vector2(112, 112)
+    emblem.custom_minimum_size = Vector2(100, 100)
     emblem.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
     emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     emblem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -120,14 +120,25 @@ func _build_menu() -> void:
     )
     content.add_child(campaign)
 
-    var arena := _make_button("◇  3D-ПОЛЕ БИТВЫ", false)
-    arena.pressed.connect(func() -> void:
-        get_tree().change_scene_to_file("res://scenes/World3D.tscn")
+    var help_dialog := AcceptDialog.new()
+    help_dialog.title = "Как управлять"
+    help_dialog.dialog_text = "ПК: ЛКМ — выбрать отряд или протянуть рамку; Shift — добавить к выбору; ПКМ — приказ, двойной ПКМ — атака-марш; WASD — камера; колесо — масштаб.\n\nAndroid: кнопка «Армия» выбирает боевые отряды; касание — выбрать или отдать приказ; перетаскивание одним пальцем по свободному месту — двигать камеру; щипок двумя пальцами — масштабировать.\n\nСтройка: выбери крестьянина, нажми кнопку здания и укажи свободное место рядом с аилом. Для найма войск нужны казарма или конюшня.\n\nВыбери отряды и нажми «Атака-марш», затем укажи цель. Крестьяне добывают ресурсы через кнопку «Собирать»." 
+    add_child(help_dialog)
+
+    var help_button := _make_button("КАК УПРАВЛЯТЬ", false)
+    help_button.pressed.connect(func() -> void:
+        help_dialog.popup_centered()
     )
-    content.add_child(arena)
+    content.add_child(help_button)
+
+    var exit_button := _make_button("ВЫХОД", false)
+    exit_button.pressed.connect(func() -> void:
+        get_tree().quit()
+    )
+    content.add_child(exit_button)
 
     var controls := Label.new()
-    controls.text = "УПРАВЛЕНИЕ\nПК: ЛКМ — выбор · ПКМ — приказ\nAndroid: касание — выбор и команды"
+    controls.text = "ПК: ЛКМ/ПКМ · WASD · колесо\nAndroid: касание · перетаскивание камеры"
     controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     controls.add_theme_font_size_override("font_size", 12)
     controls.add_theme_color_override("font_color", MUTED)
@@ -135,7 +146,7 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ВЕРСИЯ РАЗРАБОТКИ  ·  0.5  ✦"
+    footer.text = "✦  ФАЗА 1 · ВЕРСИЯ 0.6  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)

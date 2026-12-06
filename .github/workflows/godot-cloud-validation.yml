@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, "automation/**", "improvements/**"]
+    branches: [main, "automation/**", "improvements/**", "phase1/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
       - "Steppe_Empires_V4/**"
@@ -103,6 +103,20 @@ jobs:
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/battle_regression_test.gd 2>&1 | tee logs/regression-tests.log
           if grep -E "REGRESSION TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/regression-tests.log; then
             echo "Gameplay regression test reported errors."
+            exit 1
+          fi
+
+      - name: Run Phase 1 building integration test
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --script res://tests/phase1_building_test.gd 2>&1 | tee logs/phase1-building-test.log
+          if grep -E "PHASE 1 BUILDING TEST FAILED|SCRIPT ERROR|Parse Error|ERROR:" logs/phase1-building-test.log; then
+            echo "Phase 1 building integration test reported errors."
+            exit 1
+          fi
+          if ! grep -q "PASS: Phase 1" logs/phase1-building-test.log; then
+            echo "Phase 1 building integration test did not reach its success assertion."
             exit 1
           fi
 

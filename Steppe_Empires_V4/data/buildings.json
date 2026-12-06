@@ -1,0 +1,9 @@
+{
+  "aul": {"name":"Аил","hp":800,"cost":[0,0,0],"build_time":0,"size":[164,136]},
+  "house": {"name":"Дом","hp":350,"cost":[0,80,0],"build_time":18,"size":[84,68]},
+  "barracks": {"name":"Казарма","hp":550,"cost":[0,150,0],"build_time":24,"size":[116,84]},
+  "stable": {"name":"Конюшня","hp":500,"cost":[0,120,80],"build_time":24,"size":[116,84]},
+  "smithy": {"name":"Кузница","hp":450,"cost":[0,100,60],"build_time":22,"size":[96,76]},
+  "palace": {"name":"Дворец Бухары","hp":1400,"cost":[0,0,0],"build_time":0,"size":[188,164]},
+  "wall": {"name":"Стена Бухары","hp":400,"cost":[0,0,0],"build_time":0,"size":[116,36]}
+}
