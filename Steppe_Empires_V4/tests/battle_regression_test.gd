@@ -1014,7 +1014,8 @@ func _run_tests() -> void:
     if neutral_escorts != 1:
         _fail("Honourable surrender must send half of the two remaining defenders away as neutral escorts.")
         return
-    governance_battle.get("governor_option").selected = 1
+    var governor_picker: OptionButton = governance_battle.get("governor_option")
+    governor_picker.select(1)
     governance_battle.call("_assign_selected_governor")
     if str(governance_battle.get("city_state").get("governor_type", "")) != "local_noble":
         _fail("The city governor control did not assign the selected local noble.")
