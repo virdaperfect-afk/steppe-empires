@@ -120,7 +120,50 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 		return {}
 	return scenarios[scenario_id].duplicate(true)
 
-static func create_campaign_state(scenario_id: String) -> Dictionary:
+const SCENARIO_PREREQUISITES := {
+	"bukhara_siege": [],
+	"silk_road_caravan": ["bukhara_siege"],
+	"steppe_alliance": ["silk_road_caravan"]
+}
+
+static func create_campaign_progression(completed_scenarios: Array[String] = []) -> Dictionary:
+	var completed: Array[String] = []
+	for scenario_id in completed_scenarios:
+		if SCENARIO_PREREQUISITES.has(scenario_id) and scenario_id not in completed:
+			completed.append(scenario_id)
+	var unlocked: Array[String] = []
+	for scenario_id in SCENARIO_PREREQUISITES:
+		if is_scenario_unlocked(scenario_id, completed):
+			unlocked.append(scenario_id)
+	return {"completed_scenarios": completed, "unlocked_scenarios": unlocked}
+
+static func is_scenario_unlocked(scenario_id: String, completed_scenarios: Array[String] = []) -> bool:
+	if not SCENARIO_PREREQUISITES.has(scenario_id):
+		return false
+	for prerequisite in SCENARIO_PREREQUISITES[scenario_id]:
+		if prerequisite not in completed_scenarios:
+			return false
+	return true
+
+static func complete_campaign_scenario(progression: Dictionary, campaign_state: Dictionary) -> Dictionary:
+	var updated := progression.duplicate(true)
+	var scenario_id := str(campaign_state.get("scenario_id", ""))
+	if not bool(campaign_state.get("victory", false)) or not SCENARIO_PREREQUISITES.has(scenario_id):
+		return create_campaign_progression(_string_array(updated.get("completed_scenarios", [])))
+	var completed := _string_array(updated.get("completed_scenarios", []))
+	if scenario_id not in completed:
+		completed.append(scenario_id)
+	return create_campaign_progression(completed)
+
+static func _string_array(values: Array) -> Array[String]:
+	var result: Array[String] = []
+	for value in values:
+		result.append(str(value))
+	return result
+
+static func create_campaign_state(scenario_id: String, progression: Dictionary = {}) -> Dictionary:
+	if not progression.is_empty() and not is_scenario_unlocked(scenario_id, _string_array(progression.get("completed_scenarios", []))):
+		return {}
 	var scenario := scenario_definition(scenario_id)
 	if scenario.is_empty():
 		return {}
