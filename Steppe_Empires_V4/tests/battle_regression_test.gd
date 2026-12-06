@@ -646,6 +646,14 @@ func _run_tests() -> void:
 
     battle.set("units", units_before_recruitment)
 
+    var queued_enemy_fixture: Array = battle.get("enemy_recruitment_queue")
+    queued_enemy_fixture.clear()
+    var reset_enemy_treasury: Dictionary = battle.get("enemy_resources")
+    reset_enemy_treasury["food"] = 360
+    reset_enemy_treasury["wood"] = 120
+    reset_enemy_treasury["gold"] = 120
+    battle.set("enemy_resources", reset_enemy_treasury)
+    battle.set("enemy_recruitment_queue", queued_enemy_fixture)
     var player_food_before_ai: int = int(battle.get("resources")["food"])
     var enemy_count_before_ai := 0
     for unit in units_before_recruitment:
