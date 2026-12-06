@@ -32,7 +32,7 @@ static func draw_building(canvas: CanvasItem, building: Dictionary) -> void:
 
 	# Soft ground shadow and stone foundation.
 	var footprint := _footprint(kind)
-	canvas.draw_ellipse(Rect2(p + Vector2(-footprint.x * 0.62, footprint.y * 0.48), Vector2(footprint.x * 1.24, footprint.y * 0.42)), Color(0.12, 0.10, 0.07, 0.32))
+	canvas.draw_colored_polygon(_ellipse_points(p + Vector2(0, footprint.y * 0.69), Vector2(footprint.x * 1.24, footprint.y * 0.42)), Color(0.12, 0.10, 0.07, 0.32))
 	canvas.draw_colored_polygon(PackedVector2Array([
 		p + Vector2(-footprint.x, 8), p + Vector2(-footprint.x * 0.78, footprint.y * 0.55),
 		p + Vector2(0, footprint.y * 0.78), p + Vector2(footprint.x * 0.78, footprint.y * 0.55),
@@ -101,7 +101,7 @@ static func _draw_house(canvas: CanvasItem, p: Vector2, team: Color) -> void:
 
 static func _draw_aul(canvas: CanvasItem, p: Vector2, enemy: bool, team: Color) -> void:
 	# Large felt yurt with lattice base, felt walls and a crown ring.
-	canvas.draw_ellipse(Rect2(p + Vector2(-68, -36), Vector2(136, 74)), Color("#a58a61"))
+	canvas.draw_colored_polygon(_ellipse_points(p + Vector2(0, 1), Vector2(136, 74)), Color("#a58a61"))
 	canvas.draw_rect(Rect2(p + Vector2(-65, -12), Vector2(130, 35)), Color("#d0b98b"))
 	for x in range(-56, 57, 14):
 		canvas.draw_line(p + Vector2(x, -9), p + Vector2(x + 13, 20), Color("#76563b"), 2)
@@ -291,3 +291,10 @@ static func draw_terrain_texture(canvas: CanvasItem, world_size: Vector2) -> voi
 			else:
 				canvas.draw_line(point + Vector2(-8, 0), point + Vector2(7, -2), Color(0.88, 0.79, 0.59, 0.25), 1.5)
 
+
+static func _ellipse_points(center: Vector2, dimensions: Vector2) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(32):
+		var angle := TAU * float(i) / 32.0
+		points.append(center + Vector2(cos(angle) * dimensions.x * 0.5, sin(angle) * dimensions.y * 0.5))
+	return points
