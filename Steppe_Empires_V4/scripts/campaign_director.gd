@@ -137,7 +137,7 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 			"era": "Центральная Азия, XV век",
 			"description": "Сломите оборону Бухары и возьмите дворец штурмом или примите почётную сдачу.",
 			"objectives": [
-				create_objective("stockpile", 600, "Подготовить припасы"),
+				create_objective("stockpile", 1200, "Подготовить припасы"),
 				create_objective("defeat_units", 12, "Разбить защитников"),
 				create_objective("own_buildings", 4, "Развернуть укреплённый лагерь"),
 				create_objective("capture_city", 1, "Взять дворец или принять почётную сдачу")
@@ -270,7 +270,8 @@ static func objective_progress(objective: Dictionary, snapshot: Dictionary) -> D
 	match kind:
 		"stockpile":
 			var resources: Dictionary = snapshot.get("resources", {})
-			progress = mini(target, int(resources.get("food", 0)) + int(resources.get("wood", 0)) + int(resources.get("gold", 0)))
+			var current_stockpile := int(resources.get("food", 0)) + int(resources.get("wood", 0)) + int(resources.get("gold", 0))
+			progress = mini(target, int(snapshot.get("stockpile_total", current_stockpile)))
 		"own_buildings":
 			progress = mini(target, int(snapshot.get("friendly_completed_buildings", 0)))
 		"survive":
