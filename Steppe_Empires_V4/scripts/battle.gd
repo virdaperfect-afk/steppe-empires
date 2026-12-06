@@ -50,6 +50,7 @@ var projectiles: Array[Dictionary] = []
 var next_unit_id := 1
 var next_morale_event_id := 1
 var game_time := 0.0
+var campaign_truce_until := 0.0
 var commander_unit_id := -1
 var recent_casualties: Array[Dictionary] = []
 var leader_death_events: Array[Dictionary] = []
@@ -73,6 +74,7 @@ var tribes_destroyed_count := 0
 var event_choice_buttons: Array[Button] = []
 var player_epithet := ""
 var cavalry_wins := 0
+var player_flanking_kills := 0
 var player_has_spy := false
 var night_elapsed := 0.0
 var player_slaves := 0
@@ -2444,6 +2446,10 @@ func _opening_fame_damage_multiplier(unit: Dictionary, elapsed: float) -> float:
     return FameRules.damage_opening_bonus(player_epithet, elapsed)
 
 
+func _campaign_truce_active() -> bool:
+    return game_time < campaign_truce_until
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
@@ -2469,7 +2475,8 @@ func _process(delta: float) -> void:
     ai_timer += delta
     _process_recruitment(delta)
     _process_enemy_recruitment(delta)
-    _update_defensive_towers(delta)
+    if not _campaign_truce_active():
+        _update_defensive_towers(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
@@ -2559,7 +2566,7 @@ func _process(delta: float) -> void:
             if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
 
-        if order == "attack_building":
+        if order == "attack_building" and not _campaign_truce_active():
             var target_building_id := int(unit.get("target_building_id", -1))
             var target_building_index := -1
             for b in range(buildings.size()):
@@ -2663,7 +2670,7 @@ func _process(delta: float) -> void:
                                         unit["order"] = "idle"
                                         unit["gather_node"] = -1
                                         unit["target"] = unit["pos"]
-        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant":
+        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant" and not _campaign_truce_active():
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if str(unit["kind"]) == "archer" and distance <= _archer_retreat_distance():
@@ -2694,7 +2701,8 @@ func _process(delta: float) -> void:
                         unit["cooldown"] = 1.4
                     else:
                         var combat_seconds := game_time - float(unit.get("combat_started_at", game_time))
-                        var melee_hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index))
+                        var flanking_strike := _is_flanking_position(i, target_index)
+                        var melee_hit := _cavalry_attack_damage(unit, target, flanking_strike)
                         if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
                             var on_mountain := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
                             melee_hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mountain, true)
@@ -2722,9 +2730,12 @@ func _process(delta: float) -> void:
                                 var upgraded_max_hp := base_max_hp * ExperienceRules.hp_multiplier(next_level)
                                 unit["max_hp"] = upgraded_max_hp
                                 unit["hp"] = float(unit.get("hp", previous_max_hp)) + upgraded_max_hp - previous_max_hp
-                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)) and _is_cavalry(str(unit.get("kind", ""))):
-                            cavalry_wins += 1
-                            player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+                        if float(target["hp"]) <= 0.0 and not bool(unit.get("enemy", false)):
+                            if flanking_strike:
+                                player_flanking_kills += 1
+                            if _is_cavalry(str(unit.get("kind", ""))):
+                                cavalry_wins += 1
+                                player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
@@ -2732,7 +2743,7 @@ func _process(delta: float) -> void:
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = CombatRules.accumulate_charge(float(unit.get("charge_meter", 0.0)), movement_step, true)
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
-        elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
+        elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"] and not _campaign_truce_active():
             var aul_index := -1
             for b in range(buildings.size()):
                 if str(buildings[b]["kind"]) == "aul" and not bool(buildings[b]["enemy"]) and float(buildings[b]["hp"]) > 0.0:
