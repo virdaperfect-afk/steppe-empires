@@ -1358,23 +1358,7 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
     if count <= 1:
         return Vector2.ZERO
     var selected_formation := current_formation if formation.is_empty() else formation
-    if selected_formation == "line":
-        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
-    if selected_formation == "wedge":
-        var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
-        var first_in_rank := rank * (rank + 1) / 2
-        var position_in_rank := slot - first_in_rank
-        var rank_width := rank + 1
-        var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
-        return Vector2(-float(rank) * spacing, lateral)
-    var columns := ceili(sqrt(float(count)))
-    var rows := ceili(float(count) / float(columns))
-    var column := slot % columns
-    var row := floori(float(slot) / float(columns))
-    var row_width := mini(columns, count - row * columns)
-    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
-    var y := (float(row) - float(rows - 1) * 0.5) * spacing
-    return Vector2(x, y)
+    return CombatRules.formation_slot_offset(selected_formation, slot, count, spacing)
 
 
 func _friendly_unit_near(position: Vector2, radius: float) -> bool:
