@@ -72,7 +72,8 @@ static func advance_pasture_quests(tribes: Array[Dictionary], player_positions: 
     for source in tribes:
         var tribe: Dictionary = source.duplicate(true)
         if str(tribe.get("quest", "")) == "hold_pasture" and not bool(tribe.get("quest_completed", false)) and not bool(tribe.get("joined", false)):
-            var camp := Vector2(tribe.get("position", [0.0, 0.0])[0], tribe.get("position", [0.0, 0.0])[1])
+            var position_data: Array = tribe.get("position", [0.0, 0.0])
+            var camp := Vector2(float(position_data[0]), float(position_data[1]))
             var held := false
             for position in player_positions:
                 if position.distance_to(camp) <= 170.0:
