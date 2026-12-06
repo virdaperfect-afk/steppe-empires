@@ -12,13 +12,13 @@
   "religion": true,
   "caravans": true,
   "seasons": true,
-  "fame": false,
+  "fame": true,
   "spies": false,
   "fertility": false,
   "coalitions": false,
   "disease": false,
   "night": false,
-  "ambush": false,
-  "prisoners": false,
+  "ambush": true,
+  "prisoners": true,
   "slaves": false
 }
