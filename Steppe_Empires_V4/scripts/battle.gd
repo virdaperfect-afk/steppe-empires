@@ -185,12 +185,13 @@ func _make_hud() -> void:
         ["Копейщик", "spear"],
         ["Лучник", "archer"],
         ["Джигит", "jigit"],
-        ["Батыр", "batyr"]
+        ["Батыр", "batyr"],
+        ["Таран", "ram"]
     ]
     for item in recruits:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(98, 48)
+        button.custom_minimum_size = Vector2(84, 48)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_hire.bind(item[1]))
         recruit_row.add_child(button)
@@ -447,6 +448,9 @@ func _hire(kind: String) -> void:
         return
     if kind in ["jigit", "batyr"] and not _has_building("stable"):
         _set_status("Для конницы сначала построй конюшню.")
+        return
+    if kind == "ram" and not _has_building("barracks"):
+        _set_status("Для осадного тарана сначала построй казарму.")
         return
     if resources["food"] < cost[0] or resources["wood"] < cost[1] or resources["gold"] < cost[2]:
         _set_status("Не хватает ресурсов для найма: " + str(data.get("name", kind)))
@@ -1083,7 +1087,10 @@ func _process(delta: float) -> void:
                     unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     var previous_building_hp := float(target_building["hp"])
-                    target_building["hp"] = maxf(0.0, previous_building_hp - maxf(1.0, float(unit["attack"]) - 1.0))
+                    var building_damage := maxf(1.0, float(unit["attack"]) - 1.0)
+                    if str(unit.get("kind", "")) == "ram":
+                        building_damage *= 3.0 if str(target_building.get("kind", "")) == "wall" else 2.0
+                    target_building["hp"] = maxf(0.0, previous_building_hp - building_damage)
                     buildings[target_building_index] = target_building
                     if str(target_building.get("kind", "")) == "wall" and previous_building_hp > 0.0 and float(target_building["hp"]) <= 0.0:
                         _refresh_siege_navigation()
@@ -2404,7 +2411,16 @@ func _draw() -> void:
         var unit: Dictionary = units[i]
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        if str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
+        if str(unit["kind"]) == "ram":
+            draw_rect(Rect2(p + Vector2(-22, -13), Vector2(44, 26)), Color("#76502f"), true)
+            draw_rect(Rect2(p + Vector2(-18, -18), Vector2(36, 8)), Color("#b38a52"), true)
+            draw_line(p + Vector2(-27, -5), p + Vector2(27, -5), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-24, 13), p + Vector2(-17, 22), Color("#3d3024"), 4.0)
+            draw_line(p + Vector2(24, 13), p + Vector2(17, 22), Color("#3d3024"), 4.0)
+            draw_circle(p + Vector2(-16, 16), 6.0, Color("#3b3027"))
+            draw_circle(p + Vector2(16, 16), 6.0, Color("#3b3027"))
+            draw_colored_polygon(PackedVector2Array([p + Vector2(22, -9), p + Vector2(36, -5), p + Vector2(22, -1)]), Color("#c5a06a"))
+        elif str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
             draw_circle(p + Vector2(0, 5), 13.0, Color("#4b3526"))
             draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
             draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
