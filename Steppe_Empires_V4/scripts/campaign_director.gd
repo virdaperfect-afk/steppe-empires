@@ -120,6 +120,42 @@ static func scenario_definition(scenario_id: String) -> Dictionary:
 		return {}
 	return scenarios[scenario_id].duplicate(true)
 
+static func create_campaign_state(scenario_id: String) -> Dictionary:
+	var scenario := scenario_definition(scenario_id)
+	if scenario.is_empty():
+		return {}
+	return {
+		"scenario_id": scenario_id,
+		"title": str(scenario.get("title", "")),
+		"objectives": scenario.get("objectives", []).duplicate(true),
+		"rewards": scenario.get("rewards", {}).duplicate(true),
+		"elapsed_seconds": 0,
+		"victory": false,
+		"rewards_claimed": false
+	}
+
+static func advance_campaign_state(state: Dictionary, snapshot: Dictionary) -> Dictionary:
+	var updated := state.duplicate(true)
+	if updated.is_empty() or bool(updated.get("victory", false)):
+		return updated
+	var safe_snapshot := snapshot.duplicate(true)
+	safe_snapshot["elapsed_seconds"] = maxi(int(updated.get("elapsed_seconds", 0)), int(snapshot.get("elapsed_seconds", 0)))
+	var evaluation := evaluate_campaign(updated.get("objectives", []), safe_snapshot)
+	updated["objectives"] = evaluation.get("objectives", []).duplicate(true)
+	updated["elapsed_seconds"] = int(safe_snapshot["elapsed_seconds"])
+	updated["victory"] = bool(evaluation.get("victory", false))
+	return updated
+
+static func claim_campaign_rewards(state: Dictionary) -> Dictionary:
+	var updated := state.duplicate(true)
+	if updated.is_empty() or not bool(updated.get("victory", false)) or bool(updated.get("rewards_claimed", false)):
+		return {"state": updated, "rewards": {}}
+	updated["rewards_claimed"] = true
+	return {
+		"state": updated,
+		"rewards": updated.get("rewards", {}).duplicate(true)
+	}
+
 static func create_objective(kind: String, target: int, title: String = "") -> Dictionary:
 	if kind not in OBJECTIVE_TYPES or target <= 0:
 		return {}
