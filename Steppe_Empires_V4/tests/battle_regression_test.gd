@@ -615,6 +615,22 @@ func _run_tests() -> void:
         return
     battle.call("_action", "attack_move")
     battle.call("_issue_order_at", Vector2(900, 900))
+    var hud_layer: Node = battle.get_node_or_null("CanvasLayer")
+    if hud_layer == null or hud_layer.get_node_or_null("Minimap") == null:
+        _fail("2D RTS HUD did not create its tactical minimap.")
+        return
+    if battle.get("event_log_label") == null or battle.get("selected_label") == null:
+        _fail("2D RTS HUD is missing the event log or selected-unit details.")
+        return
+    var hud_events: Array = battle.get("event_log")
+    hud_events.clear()
+    for event_index in range(10):
+        battle.call("_set_status", "HUD event " + str(event_index))
+    hud_events = battle.get("event_log")
+    if hud_events.size() != 8 or str(hud_events[0]) != "HUD event 2" or str(hud_events[7]) != "HUD event 9":
+        _fail("Event log did not retain exactly the latest eight events.")
+        return
+
     var units: Array = battle.get("units")
     if str(units[0]["order"]) != "attack_move":
         _fail("Attack-move order was not applied to selected unit.")
