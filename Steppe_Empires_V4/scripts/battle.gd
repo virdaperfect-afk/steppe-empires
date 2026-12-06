@@ -2326,6 +2326,15 @@ func _draw() -> void:
         var p: Vector2 = building["pos"]
         var kind := str(building["kind"])
         var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
+        if kind == "wall" and float(building["hp"]) <= 0.0:
+            draw_colored_polygon(PackedVector2Array([
+                p + Vector2(-48, -5), p + Vector2(-34, -16), p + Vector2(-18, -3),
+                p + Vector2(-4, -13), p + Vector2(12, -2), p + Vector2(31, -12),
+                p + Vector2(48, 4), p + Vector2(28, 12), p + Vector2(4, 7),
+                p + Vector2(-16, 16), p + Vector2(-36, 8)
+            ]), Color("#74634f"))
+            draw_line(p + Vector2(-34, -2), p + Vector2(32, 5), Color("#b49a72"), 4.0)
+            continue
         var half := Vector2(48, 38)
         if kind == "aul": half = Vector2(82, 68)
         elif kind == "palace": half = Vector2(94, 82)
