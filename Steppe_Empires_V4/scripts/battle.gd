@@ -10,6 +10,9 @@ const FameRules = preload("res://scripts/fame.gd")
 const SpiesRules = preload("res://scripts/spies.gd")
 const NightRules = preload("res://scripts/night_cycle.gd")
 const DiseaseRules = preload("res://scripts/disease.gd")
+const CoalitionsRules = preload("res://scripts/coalitions.gd")
+const FertilityRules = preload("res://scripts/fertility.gd")
+const SlavesRules = preload("res://scripts/slaves.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
@@ -51,6 +54,9 @@ var cavalry_wins := 0
 var player_has_spy := false
 var night_elapsed := 0.0
 var player_slaves := 0
+var slaves_on_mine := 0
+var region_fertility := 80.0
+var irrigation_timer := 0.0
 var battle_captures := 0
 var player_fear := 0.0
 var player_respect := 0.0
@@ -1915,6 +1921,9 @@ func _process(delta: float) -> void:
         units[i] = unit
 
     _update_construction(delta)
+    _update_slave_economy(delta)
+    _update_fertility(delta)
+    _update_building_repairs(delta)
     _update_projectiles(delta)
     _resolve_unit_collisions()
     _remove_dead_units()
@@ -3022,6 +3031,30 @@ func _choose_enemy_recruit() -> String:
 
 func _is_inside_enemy_city(position: Vector2) -> bool:
     return Rect2(Vector2(3200.0, 650.0), Vector2(750.0, 750.0)).has_point(position)
+
+
+func _update_slave_economy(delta: float) -> void:
+    if not SlavesRules.feature_enabled(world_features):
+        return
+    if slaves_on_mine <= 0 and player_slaves > 0:
+        slaves_on_mine = player_slaves
+    var gold_per_second := SlavesRules.mine_gold_per_second(slaves_on_mine)
+    if gold_per_second > 0.0:
+        var accumulated := float(resources.get("_slave_gold_remainder", 0.0)) + gold_per_second * delta
+        var whole_gold := int(floor(accumulated))
+        resources["gold"] = int(resources.get("gold", 0)) + whole_gold
+        resources["_slave_gold_remainder"] = accumulated - float(whole_gold)
+
+
+func _update_fertility(delta: float) -> void:
+    if not FertilityRules.feature_enabled(world_features):
+        return
+    if irrigation_timer > 0.0:
+        var step: Dictionary = FertilityRules.tick_irrigation(irrigation_timer, region_fertility, delta)
+        irrigation_timer = float(step["timer"])
+        region_fertility = float(step["fertility"])
+        if bool(step.get("completed", false)):
+            _set_status("Ирригация завершена. Плодородие: %d" % int(region_fertility))
 
 
 func _is_night_time() -> bool:
