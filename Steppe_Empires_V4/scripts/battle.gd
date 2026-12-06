@@ -1217,11 +1217,61 @@ func _process_mouse_edge_scroll(delta: float) -> void:
         _clamp_camera()
 
 
+func _update_phase3(delta: float) -> void:
+    if bool(world_features.get("seasons", false)):
+        var previous_season := str(season_state.get("name", "Зима"))
+        season_state = WorldRules.advance_season(season_state, delta)
+        if bool(season_state.get("changed", false)) and str(season_state.get("name", "")) != previous_season:
+            _set_status("Наступил сезон: %s, год %d." % [str(season_state["name"]), int(season_state["year"])])
+    if bool(world_features.get("religion", false)):
+        var religion_result: Dictionary = WorldRules.religion_tick(religion_state, player_respect, delta)
+        religion_state = religion_result["religion"]
+        player_respect = float(religion_result["respect"])
+    if bool(world_features.get("tribes", false)):
+        var player_positions: Array[Vector2] = []
+        for unit in units:
+            if not bool(unit.get("enemy", true)) and not bool(unit.get("neutral", false)) and float(unit.get("hp", 0.0)) > 0.0:
+                player_positions.append(Vector2(unit.get("pos", Vector2.ZERO)))
+        var before_quests: Array[bool] = []
+        for tribe in tribes:
+            before_quests.append(bool(tribe.get("quest_completed", false)))
+        tribes = WorldRules.advance_pasture_quests(tribes, player_positions, delta)
+        for index in range(tribes.size()):
+            if not before_quests[index] and bool(tribes[index].get("quest_completed", false)):
+                _set_status("Племенное задание выполнено: %s. Отношение +20." % str(tribes[index]["name"]))
+        tribe_peace_seconds += delta
+        for index in range(tribes.size()):
+            if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
+                tribes[index]["tribute_elapsed"] = float(tribes[index].get("tribute_elapsed", 0.0)) + delta
+                if float(tribes[index]["tribute_elapsed"]) >= WorldRules.TRIBUTE_INTERVAL:
+                    tribes[index]["tribute_elapsed"] = float(tribes[index]["tribute_elapsed"]) - WorldRules.TRIBUTE_INTERVAL
+                    var position_data: Array = tribes[index].get("position", [650.0, 3000.0])
+                    var camp_position := Vector2(float(position_data[0]), float(position_data[1]))
+                    for rider_index in range(3):
+                        _spawn("tribal_rider", camp_position + Vector2(float(rider_index) * 28.0, 35.0), false)
+                    _set_status("Вассал %s прислал трёх всадников." % str(tribes[index]["name"]))
+    blessing_timer = maxf(0.0, blessing_timer - delta)
+    world_hud_timer += delta
+    if world_hud_timer >= 1.0:
+        world_hud_timer = 0.0
+        _refresh_world_hud()
+
+
+func _effective_unit_speed(unit: Dictionary) -> float:
+    var nation := "bukhara" if bool(unit.get("enemy", false)) else "kyrgyz"
+    var multiplier := WorldRules.unit_speed_multiplier(str(season_state.get("name", "Зима")), str(unit.get("kind", "")), nation)
+    var cavalry := str(unit.get("kind", "")) in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
+    if not bool(unit.get("enemy", false)) and cavalry and float(religion_state.get("steppe", 0.0)) >= 60.0:
+        multiplier *= 1.05
+    return float(unit.get("speed", 0.0)) * multiplier
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
 
     game_time += delta
+    _update_phase3(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
