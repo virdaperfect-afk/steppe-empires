@@ -25,6 +25,7 @@ TESTS=(
   tests/coalitions_test.gd
   tests/fertility_slaves_test.gd
   tests/events_experience_test.gd
+  tests/fatigue_test.gd
 )
 failed=0
 for t in "${TESTS[@]}"; do

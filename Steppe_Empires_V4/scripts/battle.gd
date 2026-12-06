@@ -13,6 +13,8 @@ const DiseaseRules = preload("res://scripts/disease.gd")
 const AmbushRules = preload("res://scripts/ambush.gd")
 const ExperienceRules = preload("res://scripts/experience.gd")
 const InternalEvents = preload("res://scripts/internal_events.gd")
+const FatigueRules = preload("res://scripts/fatigue.gd")
+const CoalitionRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -58,6 +60,8 @@ var region_fertility := 80.0
 var irrigation_timer := 0.0
 var event_timer := 0.0
 var pending_event := {}
+var coalition_state := {"active": false, "members": [], "attack_in": 0.0}
+var tribes_destroyed_count := 0
 var slaves_on_mine := 0
 var player_slaves := 0
 var battle_captures := 0
@@ -336,6 +340,22 @@ func _make_hud() -> void:
 
     var util_row := HBoxContainer.new()
     util_row.position = Vector2(10, 278)
+
+    var event_row := HBoxContainer.new()
+    event_row.position = Vector2(10, 334)
+    event_row.add_theme_constant_override("separation", 6)
+    hud.add_child(event_row)
+    var e1 := Button.new()
+    e1.text = "Событие 1"
+    e1.custom_minimum_size = Vector2(120, 48)
+    e1.pressed.connect(_event_choice.bind(0))
+    event_row.add_child(e1)
+    var e2 := Button.new()
+    e2.text = "Событие 2"
+    e2.custom_minimum_size = Vector2(120, 48)
+    e2.pressed.connect(_event_choice.bind(1))
+    event_row.add_child(e2)
+
     util_row.add_theme_constant_override("separation", 6)
     hud.add_child(util_row)
     var repair_button := Button.new()
@@ -975,7 +995,8 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "sick_timer": 0.0,
         "night_march": false,
         "kills": 0,
-        "xp_level": 0
+        "xp_level": 0,
+        "fatigue": 0.0
     })
     if not enemy:
         population += 1
@@ -1534,6 +1555,64 @@ func _process_mouse_edge_scroll(delta: float) -> void:
 
 
 
+
+func _update_coalition_ai(delta: float) -> void:
+    if not CoalitionRules.feature_enabled(world_features):
+        return
+    coalition_state = CoalitionRules.tick(coalition_state, delta)
+    if bool(coalition_state.get("active", false)):
+        if CoalitionRules.is_attack_due(coalition_state):
+            _set_status("Коалиция начинает совместный поход на ваш город!")
+            coalition_state["attack_in"] = 90.0  # re-arm cadence
+        return
+    var cities := 1
+    for b in buildings:
+        if not bool(b.get("enemy", true)) and bool(b.get("completed", false)) and str(b.get("kind", "")) in ["aul", "palace", "house"]:
+            cities += 1
+    if not CoalitionRules.should_consider(cities, player_fear, tribes_destroyed_count):
+        return
+    var members: Array = []
+    for n in nations:
+        var rel := float(n.get("relation", 0.0))
+        if CoalitionRules.nation_joins(rel, randf()):
+            members.append(str(n.get("id", n.get("name", "khan"))))
+    if members.size() >= 2:
+        coalition_state = CoalitionRules.form_coalition(members)
+        _set_status("Против вас сложилась коалиция: %s" % ", ".join(members))
+
+
+func _update_fatigue(delta: float) -> void:
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var order := str(unit.get("order", "idle"))
+        if order in ["move", "attack_move", "retreat", "attack_building"]:
+            unit["fatigue"] = FatigueRules.on_march(float(unit.get("fatigue", 0.0)), delta)
+        if order in ["attack_move", "attack_building"] or int(unit.get("combat_target_index", -1)) >= 0:
+            # light continuous combat stress handled on hit; skip spam
+            pass
+        # Rest near own aul
+        for b in buildings:
+            if bool(b.get("enemy", true)):
+                continue
+            if str(b.get("kind", "")) != "aul":
+                continue
+            if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(Vector2(b.get("pos", Vector2.ZERO))) < 160.0:
+                unit["fatigue"] = FatigueRules.rest_in_city(float(unit.get("fatigue", 0.0)), delta)
+                break
+        units[i] = unit
+
+
+func _event_choice(choice_index: int) -> void:
+    if pending_event.is_empty():
+        _set_status("Нет активного события.")
+        return
+    var choices: Array = pending_event.get("choices", [])
+    if choice_index < 0 or choice_index >= choices.size():
+        return
+    _resolve_pending_event(str(choices[choice_index]))
+
 func _update_internal_events(delta: float) -> void:
     # Phase 3 random court events; no aging deaths.
     var phase3 := bool(world_features.get("court", false)) or bool(world_features.get("tribes", false))
@@ -1758,6 +1837,8 @@ func _process(delta: float) -> void:
     _update_phase3(delta)
     _update_ambush_and_disease(delta)
     _update_internal_events(delta)
+    _update_coalition_ai(delta)
+    _update_fatigue(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -1933,6 +2014,8 @@ func _process(delta: float) -> void:
                     else:
                         var hit := _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
                         hit *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
+                        hit *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
+                        unit["fatigue"] = FatigueRules.on_combat(float(unit.get("fatigue", 0.0)))
                         if AmbushRules.feature_enabled(world_features) and AmbushRules.is_ready(float(unit.get("ambush_timer", 0.0))):
                             var on_mtn := _is_mountain(Vector2(unit.get("pos", Vector2.ZERO)))
                             hit *= AmbushRules.strike_multiplier(str(unit.get("kind", "")), on_mtn, true)
