@@ -99,6 +99,11 @@ func _finish_campaign() -> void:
 	objectives_label.text = "Все цели выполнены.\nНаграда: " + ", ".join(reward_text) + "\nПрогресс сохранён."
 	if battle.has_method("_set_status"):
 		battle.call("_set_status", "Победа в кампании! Награды зачислены.")
+	var next_scenario := _next_scenario()
+	if next_scenario.is_empty():
+		action_button.text = "В главное меню"
+	else:
+		action_button.text = "Следующая глава"
 	action_button.disabled = false
 
 func _refresh_hud() -> void:
@@ -114,7 +119,7 @@ func _build_hud(title_text: String, details: String) -> void:
 	layer.layer = 5
 	add_child(layer)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(10, 370)
+	panel.position = Vector2(10, 560)
 	panel.custom_minimum_size = Vector2(500, 205)
 	layer.add_child(panel)
 	var column := VBoxContainer.new()
@@ -130,9 +135,15 @@ func _build_hud(title_text: String, details: String) -> void:
 	column.add_child(objectives_label)
 	action_button = Button.new()
 	action_button.text = "В главное меню"
-	action_button.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/MainMenu.tscn"))
+	action_button.pressed.connect(_on_campaign_action)
 	column.add_child(action_button)
 	action_button.disabled = not finished
+
+func _on_campaign_action() -> void:
+	if finished and not _next_scenario().is_empty():
+		get_tree().change_scene_to_file("res://scenes/Battle.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 func _load_progression() -> Dictionary:
 	var config := ConfigFile.new()
