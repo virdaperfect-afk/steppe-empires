@@ -520,6 +520,7 @@ func _refresh_hud() -> void:
         ]
     _refresh_world_hud()
     _refresh_diplomacy_hud()
+    _refresh_trade_hud()
 
 
 func _add_world_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
@@ -671,6 +672,111 @@ func _on_nation_hostage() -> void:
     hostage_nation_id = str(result["hostage_id"])
     _set_status("Заложник отпущен." if hostage_nation_id == "" else "В ханстве %s принят заложник." % str(nations[index].get("name", "")))
     _refresh_hud()
+
+
+func _has_player_market() -> bool:
+    for building in buildings:
+        if str(building.get("kind", "")) == "market" and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 0.0)) > 0.0:
+            return true
+    return false
+
+
+func _player_market_position() -> Vector2:
+    for building in buildings:
+        if str(building.get("kind", "")) == "market" and not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and float(building.get("hp", 0.0)) > 0.0:
+            return Vector2(building.get("pos", START_POSITION))
+    return START_POSITION
+
+
+func _refresh_trade_hud() -> void:
+    if not is_instance_valid(trade_info_label):
+        return
+    var index := _selected_tribe_index()
+    if index < 0:
+        trade_info_label.text = "Торговля: выбери племенной стан."
+        trade_send_button.disabled = true
+        return
+    var tribe: Dictionary = tribes[index]
+    var market_built := _has_player_market()
+    var open := TradeRules.can_trade(tribe, market_built)
+    trade_info_label.text = "Караваны: %s · маршрут к %s · 100 единиц груза · выручка зависит от отношения." % [
+        "рынок построен" if market_built else "сначала построй рынок",
+        str(tribe.get("name", "племя"))
+    ]
+    var resource_type := "food" if trade_resource_option.get_selected_id() == 0 else "wood"
+    trade_send_button.disabled = not open or int(resources.get(resource_type, 0)) < 100
+
+
+func _on_send_trade_caravan() -> void:
+    var index := _selected_tribe_index()
+    if index < 0:
+        return
+    var tribe: Dictionary = tribes[index]
+    if not _has_player_market():
+        _set_status("Для торговли сначала построй и заверши Торговый двор.")
+        return
+    if not TradeRules.can_trade(tribe, true):
+        _set_status("Торговый путь закрыт: нужны мирные отношения не ниже 0.")
+        return
+    var resource_type := "food" if trade_resource_option.get_selected_id() == 0 else "wood"
+    if int(resources.get(resource_type, 0)) < 100:
+        _set_status("Для каравана требуется 100 единиц выбранного ресурса.")
+        return
+    var quote: Dictionary = TradeRules.quote(resource_type, 100, int(tribe.get("relation", 0)))
+    if not bool(quote.get("accepted", false)):
+        return
+    resources[resource_type] = int(resources[resource_type]) - 100
+    var origin := _player_market_position()
+    var position_data: Array = tribe.get("position", [0.0, 0.0])
+    var destination := Vector2(float(position_data[0]), float(position_data[1]))
+    _spawn("caravan", origin + Vector2(0.0, 55.0), false)
+    var caravan_index := units.size() - 1
+    units[caravan_index]["order"] = "move"
+    units[caravan_index]["target"] = destination
+    units[caravan_index]["caravan_active"] = true
+    units[caravan_index]["caravan_stage"] = "outbound"
+    units[caravan_index]["caravan_origin"] = origin
+    units[caravan_index]["caravan_destination"] = destination
+    units[caravan_index]["caravan_destination_id"] = str(tribe.get("id", ""))
+    units[caravan_index]["caravan_cargo_type"] = resource_type
+    units[caravan_index]["caravan_cargo_amount"] = 100
+    units[caravan_index]["caravan_payout"] = int(quote["gold"])
+    _set_status("Караван отправлен к %s. Прибыль %d золота будет получена только после возвращения." % [str(tribe.get("name", "племя")), int(quote["gold"])])
+    _refresh_hud()
+
+
+func _update_caravans() -> void:
+    for unit_index in range(units.size()):
+        if str(units[unit_index].get("kind", "")) != "caravan" or not bool(units[unit_index].get("caravan_active", false)):
+            continue
+        if float(units[unit_index].get("hp", 0.0)) <= 0.0:
+            units[unit_index]["caravan_active"] = false
+            _set_status("Караван уничтожен в пути. Груз потерян.")
+            continue
+        var stage := str(units[unit_index].get("caravan_stage", "outbound"))
+        var target := Vector2(units[unit_index].get("target", Vector2.ZERO))
+        var position := Vector2(units[unit_index].get("pos", Vector2.ZERO))
+        if position.distance_to(target) > 85.0:
+            continue
+        if stage == "outbound":
+            units[unit_index]["caravan_stage"] = "return"
+            units[unit_index]["target"] = Vector2(units[unit_index].get("caravan_origin", START_POSITION))
+            units[unit_index]["order"] = "move"
+            _set_status("Караван достиг стана и продал груз. Теперь возвращается домой.")
+        else:
+            var settlement: Dictionary = TradeRules.settle_caravan(
+                resources,
+                str(units[unit_index].get("caravan_cargo_type", "food")),
+                int(units[unit_index].get("caravan_cargo_amount", 0)),
+                int(units[unit_index].get("caravan_payout", 0))
+            )
+            if bool(settlement.get("accepted", false)):
+                resources = settlement["resources"]
+                _set_status("Караван вернулся. Торговая выручка: +%d золота." % int(units[unit_index].get("caravan_payout", 0)))
+            units[unit_index]["caravan_active"] = false
+            units[unit_index]["caravan_completed"] = true
+            units[unit_index]["order"] = "idle"
+            _refresh_hud()
 
 
 func _on_tribe_selected(_index: int) -> void:
@@ -1427,6 +1533,8 @@ func _update_phase3(delta: float) -> void:
             hostile_tribe_exists = hostile_tribe_exists or hostile
             if update_tribal_ai:
                 _update_tribal_raiders(index, hostile, tribal_ai_delta)
+        if update_tribal_ai and bool(world_features.get("caravans", false)):
+            _update_caravans()
         tribe_peace_seconds = 0.0 if hostile_tribe_exists else tribe_peace_seconds + delta
         for index in range(tribes.size()):
             if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
@@ -1481,7 +1589,7 @@ func _spawn_tribal_raider_wave(tribe_index: int) -> void:
     var target := START_POSITION
     var nearest := INF
     for unit in units:
-        if bool(unit.get("enemy", true)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) != "peasant":
+        if bool(unit.get("enemy", true)) or bool(unit.get("neutral", false)) or float(unit.get("hp", 0.0)) <= 0.0 or str(unit.get("kind", "")) not in ["peasant", "caravan"]:
             continue
         var distance := Vector2(unit.get("pos", START_POSITION)).distance_to(camp)
         if distance < nearest:
@@ -2806,7 +2914,7 @@ func _choose_enemy_recruit() -> String:
                 enemy_cavalry += 1
         elif kind == "archer":
             player_archers += 1
-        elif kind != "peasant":
+        elif kind not in ["peasant", "caravan"]:
             player_frontline += 1
 
     # Keep Bukhara's documented opening composition before introducing counters.
