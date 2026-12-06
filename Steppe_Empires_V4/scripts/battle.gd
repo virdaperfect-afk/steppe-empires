@@ -2117,7 +2117,8 @@ func _process(delta: float) -> void:
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
                         var resource_type: String = str(node["type"])
-                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) * FertilityRules.food_multiplier(region_fertility) if resource_type == "food" else 10.0
+                        var fertility_multiplier := FertilityRules.food_multiplier(region_fertility) if not bool(unit.get("enemy", false)) else 1.0
+                        var gather_amount := 10.0 * WorldRules.food_gather_multiplier(str(season_state.get("name", "Зима"))) * fertility_multiplier if resource_type == "food" else 10.0
                         var amount := mini(int(floor(gather_amount)), int(node["amount"]))
                         if bool(unit["enemy"]):
                             enemy_resources[resource_type] = mini(9999, int(enemy_resources[resource_type]) + amount)
