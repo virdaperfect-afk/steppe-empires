@@ -1650,9 +1650,10 @@ func _update_ambush_and_disease(delta: float) -> void:
                     continue
                 if Vector2(other.get("pos", Vector2.ZERO)).distance_to(pos) <= DiseaseRules.CLUSTER_RADIUS:
                     nearby += 1
-            if DiseaseRules.cluster_risk(nearby, float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL, true):
-                unit["disease_exposure_timer"] = float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL
-                if DiseaseRules.infection_roll(randf()):
+            if nearby >= DiseaseRules.CLUSTER_UNITS:
+                var exposure := float(unit.get("disease_exposure_timer", 0.0)) + DiseaseRules.CHECK_INTERVAL
+                unit["disease_exposure_timer"] = exposure
+                if DiseaseRules.cluster_risk(nearby, exposure, true) and DiseaseRules.infection_roll(randf()):
                     unit = DiseaseRules.apply_sickness(unit)
                     unit["disease_exposure_timer"] = 0.0
             else:
