@@ -186,7 +186,8 @@ func _make_hud() -> void:
         ["Лучник", "archer"],
         ["Джигит", "jigit"],
         ["Батыр", "batyr"],
-        ["Таран", "ram"]
+        ["Таран", "ram"],
+        ["Осадная башня", "siege_tower"]
     ]
     for item in recruits:
         var button := Button.new()
@@ -1086,11 +1087,15 @@ func _process(delta: float) -> void:
                 var target_building: Dictionary = buildings[target_building_index]
                 var building_distance := Vector2(unit["pos"]).distance_to(Vector2(target_building["pos"]))
                 var attack_range := maxf(34.0, float(unit["range"]))
+                if str(unit.get("kind", "")) == "siege_tower":
+                    attack_range = 112.0
                 if building_distance > attack_range:
                     unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target_building["pos"]), float(unit["speed"]), delta, str(unit["kind"]), bool(unit["enemy"]))
                 elif float(unit["cooldown"]) <= 0.0:
                     var previous_building_hp := float(target_building["hp"])
                     var building_damage := maxf(1.0, float(unit["attack"]) - 1.0)
+                    if str(unit.get("kind", "")) == "siege_tower":
+                        building_damage = 0.0
                     if str(unit.get("kind", "")) == "ram":
                         building_damage *= 3.0 if str(target_building.get("kind", "")) == "wall" else 2.0
                     target_building["hp"] = maxf(0.0, previous_building_hp - building_damage)
@@ -1505,6 +1510,38 @@ func _update_defensive_towers(delta: float) -> void:
         buildings[building_index] = tower
 
 
+func _siege_cover_damage_multiplier(unit: Dictionary) -> float:
+    var position := Vector2(unit.get("pos", Vector2.ZERO))
+    for building in buildings:
+        if str(building.get("kind", "")) != "siege_tower" or bool(building.get("enemy", false)) != bool(unit.get("enemy", false)) or float(building.get("hp", 0.0)) <= 0.0:
+            continue
+        if position.distance_to(Vector2(building.get("pos", Vector2.ZERO))) <= 78.0:
+            return 0.85
+    return 1.0
+
+
+func _siege_tower_bridge_open(position: Vector2, target_position: Vector2, is_enemy: bool) -> bool:
+    for tower in units:
+        if str(tower.get("kind", "")) != "siege_tower" or bool(tower.get("enemy", false)) != is_enemy or float(tower.get("hp", 0.0)) <= 0.0:
+            continue
+        var tower_position := Vector2(tower.get("pos", Vector2.ZERO))
+        if position.distance_to(tower_position) > 145.0:
+            continue
+        for wall in buildings:
+            if str(wall.get("kind", "")) != "wall" or bool(wall.get("enemy", false)) == is_enemy or float(wall.get("hp", 0.0)) <= 0.0:
+                continue
+            var wall_position := Vector2(wall.get("pos", Vector2.ZERO))
+            if tower_position.distance_to(wall_position) > 112.0:
+                continue
+            if target_position.distance_to(wall_position) > 480.0:
+                continue
+            var approach_side := position - wall_position
+            var destination_side := target_position - wall_position
+            if approach_side.dot(destination_side) < -900.0:
+                return true
+    return false
+
+
 func _update_projectiles(delta: float) -> void:
     var remaining: Array[Dictionary] = []
     for projectile in projectiles:
@@ -1520,6 +1557,7 @@ func _update_projectiles(delta: float) -> void:
         if distance <= travel + 8.0:
             var incoming_damage := maxf(1.0, float(projectile["damage"]) - _effective_armor(target))
             incoming_damage *= _wall_incoming_damage_multiplier(target)
+            incoming_damage *= _siege_cover_damage_multiplier(target)
             target["hp"] = float(target["hp"]) - incoming_damage
             units[target_index] = target
         else:
@@ -2317,6 +2355,8 @@ func _find_path(from_position: Vector2, target_position: Vector2) -> Array[Vecto
 
 func _move_with_terrain(position: Vector2, target_position: Vector2, speed: float, delta: float, unit_kind: String = "", is_enemy: bool = false) -> Vector2:
     var effective_speed := speed * _terrain_speed_multiplier(unit_kind, position, is_enemy)
+    if unit_kind != "siege_tower" and _siege_tower_bridge_open(position, target_position, is_enemy):
+        return _world_clamp(position.move_toward(target_position, effective_speed * delta))
     var target_cell := _world_to_grid(target_position)
     var target_blocked := navigation_grid != null and navigation_grid.is_point_solid(target_cell)
     if _world_to_grid(position) == target_cell and not target_blocked:
@@ -2461,7 +2501,17 @@ func _draw() -> void:
         var unit: Dictionary = units[i]
         var p: Vector2 = unit["pos"]
         var unit_color := Color("#a83d35") if unit["enemy"] else Color("#276b9a")
-        if str(unit["kind"]) == "ram":
+        if str(unit["kind"]) == "siege_tower":
+            draw_rect(Rect2(p + Vector2(-24, -31), Vector2(48, 62)), Color("#76502f"), true)
+            draw_rect(Rect2(p + Vector2(-19, -25), Vector2(38, 48)), Color("#b38a52"), false, 3.0)
+            draw_line(p + Vector2(-26, -30), p + Vector2(26, -30), Color("#4b3020"), 5.0)
+            draw_line(p + Vector2(-26, 30), p + Vector2(26, 30), Color("#4b3020"), 5.0)
+            for slit_y in [-14.0, 0.0, 14.0]:
+                draw_rect(Rect2(p + Vector2(-5, slit_y - 3.0), Vector2(10, 6)), Color("#34251b"), true)
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-30, -31), p, p + Vector2(30, -31)]), Color("#8e3f2f"))
+            draw_circle(p + Vector2(-20, 32), 7.0, Color("#3b3027"))
+            draw_circle(p + Vector2(20, 32), 7.0, Color("#3b3027"))
+        elif str(unit["kind"]) == "ram":
             draw_rect(Rect2(p + Vector2(-22, -13), Vector2(44, 26)), Color("#76502f"), true)
             draw_rect(Rect2(p + Vector2(-18, -18), Vector2(36, 8)), Color("#b38a52"), true)
             draw_line(p + Vector2(-27, -5), p + Vector2(27, -5), Color("#4b3020"), 5.0)
