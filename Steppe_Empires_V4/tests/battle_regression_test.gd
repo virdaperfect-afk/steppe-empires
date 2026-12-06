@@ -984,6 +984,67 @@ func _run_tests() -> void:
         return
     victory_battle.queue_free()
 
+    var governance_battle: Node = packed.instantiate()
+    root.add_child(governance_battle)
+    await process_frame
+    var governance_units: Array = governance_battle.get("units")
+    var kept_defenders := 0
+    for i in range(governance_units.size()):
+        if bool(governance_units[i].get("enemy", false)) and str(governance_units[i].get("kind", "")) != "peasant":
+            if kept_defenders < 2:
+                governance_units[i]["pos"] = Vector2(3500.0 + kept_defenders * 12.0, 900.0)
+                kept_defenders += 1
+            else:
+                governance_units[i]["pos"] = Vector2(3000.0, 1600.0)
+    governance_units[0]["pos"] = Vector2(3450.0, 900.0)
+    governance_units[1]["pos"] = Vector2(3550.0, 900.0)
+    governance_battle.set("units", governance_units)
+    if not bool(governance_battle.call("_city_surrender_eligible")):
+        _fail("A garrison reduced below one quarter must unlock the surrender action.")
+        return
+    governance_battle.call("_accept_honourable_surrender")
+    var captured_city: Dictionary = governance_battle.get("city_state")
+    if not bool(captured_city.get("captured", false)) or bool(captured_city.get("owner_enemy", true)) or int(captured_city.get("loyalty", 0)) != 65:
+        _fail("Honourable surrender must transfer Bukhara with 65 loyalty.")
+        return
+    var neutral_escorts := 0
+    for unit in governance_battle.get("units"):
+        if bool(unit.get("neutral", false)):
+            neutral_escorts += 1
+    if neutral_escorts != 1:
+        _fail("Honourable surrender must send half of the two remaining defenders away as neutral escorts.")
+        return
+    governance_battle.get("governor_option").selected = 1
+    governance_battle.call("_assign_selected_governor")
+    if str(governance_battle.get("city_state").get("governor_type", "")) != "local_noble":
+        _fail("The city governor control did not assign the selected local noble.")
+        return
+    governance_battle.call("_update_city_governance", 40.0)
+    if int(governance_battle.get("city_state").get("loyalty", 0)) <= 55:
+        _fail("Captured city loyalty did not advance through the live battle update.")
+        return
+    governance_battle.set("city_rebellion_timer", 0.0)
+    var rebellion_state: Dictionary = governance_battle.get("city_state")
+    rebellion_state["loyalty"] = 0
+    governance_battle.set("city_state", rebellion_state)
+    governance_battle.call("_start_city_rebellion")
+    var rebellion_units: Array = governance_battle.get("units")
+    var rebel_count := 0
+    for i in range(rebellion_units.size()):
+        if bool(rebellion_units[i].get("rebel", false)):
+            rebellion_units[i]["hp"] = 0.0
+            rebel_count += 1
+    if rebel_count <= 0:
+        _fail("Low loyalty did not create an actual rebel force.")
+        return
+    governance_battle.set("units", rebellion_units)
+    governance_battle.call("_remove_dead_units")
+    governance_battle.call("_update_city_governance", 15.0)
+    if bool(governance_battle.get("city_state").get("rebellion_active", true)):
+        _fail("A cleared rebellion was not suppressed after the required holding period.")
+        return
+    governance_battle.queue_free()
+
     var morale_battle: Node = packed.instantiate()
     root.add_child(morale_battle)
     await process_frame
