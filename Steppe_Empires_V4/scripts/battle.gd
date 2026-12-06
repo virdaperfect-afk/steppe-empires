@@ -331,6 +331,22 @@ func _make_hud() -> void:
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    var utility_row := HBoxContainer.new()
+    utility_row.position = Vector2(10, 278)
+    utility_row.add_theme_constant_override("separation", 6)
+    hud.add_child(utility_row)
+    var repair_button := Button.new()
+    repair_button.text = "Ремонт"
+    repair_button.custom_minimum_size = Vector2(88, 44)
+    repair_button.pressed.connect(_begin_repair_nearest)
+    utility_row.add_child(repair_button)
+    for prisoner_action in [["Казнь", "execute"], ["Отпустить", "release"], ["Рабы", "enslave"], ["Вербовать", "recruit"]]:
+        var prisoner_button := Button.new()
+        prisoner_button.text = str(prisoner_action[0])
+        prisoner_button.custom_minimum_size = Vector2(88, 44)
+        prisoner_button.pressed.connect(_resolve_prisoners.bind(str(prisoner_action[1])))
+        utility_row.add_child(prisoner_button)
+
     city_label = Label.new()
     city_label.position = Vector2(10, 330)
     city_label.custom_minimum_size = Vector2(550, 28)
