@@ -100,6 +100,7 @@ var _visible_enemy_ids: Dictionary = {}
 var _known_enemy_building_ids: Dictionary = {}
 var explored_regions: Dictionary = {}
 var current_region_name := "Родная степь"
+var exploration_timer := 0.0
 var enemy_resources := {"food": 360, "wood": 120, "gold": 120}
 var recruitment_queue: Array[Dictionary] = []
 var enemy_recruitment_queue: Array[Dictionary] = []
@@ -2195,7 +2196,10 @@ func _process(delta: float) -> void:
     _update_coalition_ai(delta)
     _update_fatigue(delta)
     _update_pastures(delta)
-    _update_exploration()
+    exploration_timer += delta
+    if exploration_timer >= 0.75:
+        exploration_timer = 0.0
+        _update_exploration()
     fog_refresh_timer += delta
     if not fog_visibility_initialized or fog_refresh_timer >= 0.25:
         fog_refresh_timer = 0.0
@@ -3894,8 +3898,8 @@ func _refresh_siege_navigation() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    for x in range(96):
+        for y in range(96):
             var cell := Vector2i(x, y)
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked := (river.has_point(center) and not ford.has_point(center)) or (mountain_range.has_point(center) and not mountain_pass.has_point(center))
@@ -3914,8 +3918,8 @@ func _refresh_siege_navigation() -> void:
 
 func _world_to_grid(position: Vector2) -> Vector2i:
     return Vector2i(
-        clampi(floori(position.x / 64.0), 0, 63),
-        clampi(floori(position.y / 64.0), 0, 63)
+        clampi(floori(position.x / 64.0), 0, 95),
+        clampi(floori(position.y / 64.0), 0, 95)
     )
 
 
@@ -3928,7 +3932,7 @@ func _nearest_walkable_cell(origin: Vector2i) -> Vector2i:
                 if abs(x) != radius and abs(y) != radius:
                     continue
                 var candidate := origin + Vector2i(x, y)
-                if candidate.x < 0 or candidate.x >= 64 or candidate.y < 0 or candidate.y >= 64:
+                if candidate.x < 0 or candidate.x >= 96 or candidate.y < 0 or candidate.y >= 96:
                     continue
                 if not navigation_grid.is_point_solid(candidate):
                     return candidate
@@ -4005,6 +4009,43 @@ func _clamp_camera() -> void:
     camera_pos.y = clampf(camera_pos.y, min_y, max_y)
 
 
+func _update_exploration() -> void:
+    var current_region: Dictionary = {}
+    for unit in units:
+        if bool(unit.get("enemy", false)) or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var region := WorldMapRules.region_at(Vector2(unit.get("pos", Vector2.ZERO)))
+        if region.is_empty():
+            continue
+        var region_id := str(region.get("id", ""))
+        if region_id != "":
+            explored_regions[region_id] = true
+        if current_region.is_empty() or int(unit.get("id", -1)) == commander_unit_id:
+            current_region = region
+    if not current_region.is_empty():
+        current_region_name = str(current_region.get("name", current_region_name))
+
+
+func _draw_world_regions() -> void:
+    for region in WorldMapRules.regions():
+        var region_id := str(region.get("id", ""))
+        var tint: Color = region.get("color", Color("#bca77d"))
+        tint.a = 0.18 if bool(explored_regions.get(region_id, false)) else 0.055
+        draw_rect(Rect2(region.get("rect", Rect2())), tint)
+        if bool(explored_regions.get(region_id, false)):
+            var region_rect: Rect2 = region.get("rect", Rect2())
+            draw_string(ThemeDB.fallback_font, region_rect.position + Vector2(24, 42), str(region.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.18, 0.16, 0.12, 0.72))
+
+
+func _draw_landmarks() -> void:
+    for landmark in WorldMapRules.landmark_labels():
+        var pos: Vector2 = landmark.get("pos", Vector2.ZERO)
+        var region := WorldMapRules.region_at(pos)
+        if region.is_empty() or not bool(explored_regions.get(str(region.get("id", "")), false)):
+            continue
+        draw_string(ThemeDB.fallback_font, pos, str(landmark.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff0cf"))
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -4013,16 +4054,13 @@ func _draw() -> void:
     )
     draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#c5ad78"))
 
-    # Terrain bands and the river corridor with a single ford.
-    draw_rect(Rect2(Vector2(0, 1800), Vector2(1850, 2296)), Color("#91a45d"))
-    draw_rect(Rect2(Vector2(250, 2550), Vector2(1250, 1050)), Color("#82964f"))
-    draw_rect(Rect2(Vector2(2550, 0), Vector2(1546, 4096)), Color("#d5bd8c"))
-    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, 4096)), Color("#7199a8"))
+    _draw_world_regions()
+    # River, ford and ridge pass are readable landmarks and remain pathfinding constraints.
+    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, WORLD_SIZE.y)), Color("#7199a8"))
     draw_rect(Rect2(Vector2(1690, 1940), Vector2(480, 250)), Color("#d9c58f"))
-    draw_line(Vector2(1750, 0), Vector2(1750, 4096), Color("#527f91"), 10.0)
-    draw_line(Vector2(2110, 0), Vector2(2110, 4096), Color("#527f91"), 10.0)
+    draw_line(Vector2(1750, 0), Vector2(1750, WORLD_SIZE.y), Color("#527f91"), 10.0)
+    draw_line(Vector2(2110, 0), Vector2(2110, WORLD_SIZE.y), Color("#527f91"), 10.0)
     draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"))
-    # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
     draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
     draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
     for ridge_index in range(6):
@@ -4051,6 +4089,7 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
+    _draw_landmarks()
     for tribe in tribes:
         if bool(tribe.get("destroyed", false)):
             continue
