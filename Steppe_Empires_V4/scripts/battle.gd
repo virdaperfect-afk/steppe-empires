@@ -21,9 +21,10 @@ const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
 const UnitVisuals = preload("res://scripts/presentation/unit_visual_registry.gd")
 const UnitDrawAnim = preload("res://scripts/presentation/unit_draw_animation.gd")
 const StrategyRules = preload("res://scripts/strategy_tactics.gd")
+const WorldMapRules = preload("res://scripts/world_map.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
-const WORLD_SIZE := Vector2(4096.0, 4096.0)
+const WORLD_SIZE := Vector2(6144.0, 6144.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
 
@@ -64,6 +65,8 @@ var player_has_spy := false
 var night_elapsed := 0.0
 var anim_time_s := 0.0
 var region_fertility := 80.0
+var explored_regions: Dictionary = {}
+var current_region_name := "Родная степь"
 var irrigation_timer := 0.0
 var event_timer := 0.0
 var pending_event := {}
@@ -184,14 +187,8 @@ func _ready() -> void:
     nations = DiplomacyRules.initialize_nations(parsed_nations["nations"])
     _generate_terrain_details()
     _build_navigation_grid()
-    resource_nodes = [
-        {"type": "food", "pos": Vector2(900, 3450), "amount": 1800.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(300, 2650), "amount": 1800.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(1250, 2450), "amount": 1400.0, "radius": 42.0},
-        {"type": "food", "pos": Vector2(2600, 1700), "amount": 1400.0, "radius": 42.0},
-        {"type": "wood", "pos": Vector2(3100, 2500), "amount": 1500.0, "radius": 48.0},
-        {"type": "gold", "pos": Vector2(3700, 1800), "amount": 1400.0, "radius": 42.0}
-    ]
+    resource_nodes = WorldMapRules.resource_layout()
+    explored_regions["home_steppe"] = true
     _create_initial_buildings()
     _refresh_siege_navigation()
     city_state = {"name":"Бухара","owner_enemy":true,"captured":false,"loyalty":50,"food":360.0,"initial_defenders":12.0,"initial_citadel_hp":1400.0,"citadel_hp":1400.0,"morale":100.0,"defenders":12.0,"attacker_strength":0.0,"garrison_strength":12.0,"recommended_garrison":150.0,"governor_type":"","governor_fidelity":0.0,"culture_penalty":0.012,"mosque_intact":true,"high_tax":false,"wall_integrity":1.0,"cruelty_penalty":0.0,"food_and_morale_below_threshold":false,"rebellion_wave":0,"rebellion_active":false,"held_timer":0.0,"plunder_allowed":false,"plundered":false,"honourable_surrender":false}
@@ -1060,6 +1057,23 @@ func _spend_unit_horses(kind: String) -> bool:
         return false
     resources["horses"] = int(result["horses"])
     return true
+
+
+
+func _update_exploration() -> void:
+    # Open world: mark regions seen by any living player unit.
+    for unit in units:
+        if bool(unit.get("enemy", false)) or float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var reg: Dictionary = WorldMapRules.region_at(Vector2(unit["pos"]))
+        if reg.is_empty():
+            continue
+        var rid := str(reg.get("id", ""))
+        if rid != "" and not bool(explored_regions.get(rid, false)):
+            explored_regions[rid] = true
+            _set_status("Открыта местность: %s" % str(reg.get("name", rid)))
+        if not bool(unit.get("enemy", false)) and unit.get("id", -1) == commander_unit_id:
+            current_region_name = str(reg.get("name", current_region_name))
 
 
 func _update_pastures(delta: float) -> void:
@@ -2147,6 +2161,7 @@ func _process(delta: float) -> void:
     anim_time_s += delta
     _update_unit_anim_states(delta)
     _update_pastures(delta)
+    _update_exploration()
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2333,7 +2348,9 @@ func _process(delta: float) -> void:
                 var retreat_direction: Vector2 = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
                 if retreat_direction.length_squared() < 0.001:
                     retreat_direction = Vector2.RIGHT
-                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * _effective_unit_speed(unit) * delta)
+                # Kiting: step back faster than the closing enemy so the archer keeps distance.
+                var kite_speed := maxf(_effective_unit_speed(unit) * 1.35, 110.0)
+                unit["pos"] = _world_clamp(unit["pos"] + retreat_direction * kite_speed * delta)
             elif distance <= float(unit["range"]):
                 if float(unit["cooldown"]) <= 0.0:
                     if str(unit["kind"]) == "archer":
@@ -2732,7 +2749,7 @@ func _recover_retreating_unit(unit: Dictionary, delta: float, unit_index: int) -
 
 
 func _archer_retreat_distance() -> float:
-    return 40.0
+    return 48.0
 
 
 func _unit_index_by_id(unit_id: int) -> int:
@@ -3143,9 +3160,10 @@ func _is_mountain(position: Vector2) -> bool:
 
 
 func _terrain_speed_multiplier(kind: String, position: Vector2, is_enemy: bool = false) -> float:
+    # Preserve Phase 1 cavalry steppe bonus of exactly +15%.
     if not is_enemy and _is_cavalry(kind) and _is_steppe(position):
         return 1.15
-    return 1.0
+    return WorldMapRules.terrain_speed_at(position)
 
 
 func _effective_armor(unit: Dictionary) -> float:
@@ -3874,7 +3892,8 @@ func _terrain_waypoint(from_position: Vector2, target_position: Vector2) -> Vect
 
 func _build_navigation_grid() -> void:
     navigation_grid = AStarGrid2D.new()
-    navigation_grid.region = Rect2i(0, 0, 64, 64)
+    var _gs: Vector2i = WorldMapRules.grid_size(WORLD_SIZE)
+    navigation_grid.region = Rect2i(0, 0, _gs.x, _gs.y)
     navigation_grid.cell_size = Vector2(64.0, 64.0)
     navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
     navigation_grid.update()
@@ -3883,8 +3902,9 @@ func _build_navigation_grid() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    var grid_size: Vector2i = WorldMapRules.grid_size(WORLD_SIZE)
+    for x in range(grid_size.x):
+        for y in range(grid_size.y):
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked_river := river.has_point(center) and not ford.has_point(center)
             var blocked_mountain := mountain_range.has_point(center) and not mountain_pass.has_point(center)
@@ -3899,8 +3919,9 @@ func _refresh_siege_navigation() -> void:
     var ford := Rect2(Vector2(1740.0, 1940.0), Vector2(380.0, 250.0))
     var mountain_range := Rect2(Vector2(2420.0, 900.0), Vector2(500.0, 720.0))
     var mountain_pass := Rect2(Vector2(2600.0, 1450.0), Vector2(180.0, 170.0))
-    for x in range(64):
-        for y in range(64):
+    var grid_size2: Vector2i = WorldMapRules.grid_size(WORLD_SIZE)
+    for x in range(grid_size2.x):
+        for y in range(grid_size2.y):
             var cell := Vector2i(x, y)
             var center := Vector2(float(x) * 64.0 + 32.0, float(y) * 64.0 + 32.0)
             var blocked := (river.has_point(center) and not ford.has_point(center)) or (mountain_range.has_point(center) and not mountain_pass.has_point(center))
@@ -3918,9 +3939,10 @@ func _refresh_siege_navigation() -> void:
 
 
 func _world_to_grid(position: Vector2) -> Vector2i:
+    var gs: Vector2i = WorldMapRules.grid_size(WORLD_SIZE)
     return Vector2i(
-        clampi(floori(position.x / 64.0), 0, 63),
-        clampi(floori(position.y / 64.0), 0, 63)
+        clampi(floori(position.x / 64.0), 0, gs.x - 1),
+        clampi(floori(position.y / 64.0), 0, gs.y - 1)
     )
 
 
@@ -4096,18 +4118,23 @@ func _draw() -> void:
     )
     draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#c5ad78"))
 
-    # Terrain bands and the river corridor with a single ford.
-    draw_rect(Rect2(Vector2(0, 1800), Vector2(1850, 2296)), Color("#91a45d"))
-    draw_rect(Rect2(Vector2(250, 2550), Vector2(1250, 1050)), Color("#82964f"))
-    draw_rect(Rect2(Vector2(2550, 0), Vector2(1546, 4096)), Color("#d5bd8c"))
-    draw_rect(Rect2(Vector2(1750, 0), Vector2(360, 4096)), Color("#7199a8"))
-    draw_rect(Rect2(Vector2(1690, 1940), Vector2(480, 250)), Color("#d9c58f"))
-    draw_line(Vector2(1750, 0), Vector2(1750, 4096), Color("#527f91"), 10.0)
-    draw_line(Vector2(2110, 0), Vector2(2110, 4096), Color("#527f91"), 10.0)
-    draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"))
-    # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
-    draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
-    draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
+    # Open-world biome regions (data-driven).
+    for reg in WorldMapRules.regions():
+        var rr: Rect2 = reg["rect"]
+        var col: Color = reg["color"]
+        col.a = 0.92
+        draw_rect(rr, col, true)
+        # Fog for unexplored: darken slightly
+        if not bool(explored_regions.get(str(reg.get("id", "")), false)) and str(reg.get("id", "")) != "home_steppe":
+            draw_rect(rr, Color(0.05, 0.05, 0.08, 0.18), true)
+
+    # River banks + ford highlight (navigable).
+    draw_line(Vector2(1750, 0), Vector2(1750, WORLD_SIZE.y), Color("#527f91"), 10.0)
+    draw_line(Vector2(2110, 0), Vector2(2110, WORLD_SIZE.y), Color("#527f91"), 10.0)
+    draw_rect(Rect2(Vector2(1740, 1940), Vector2(380, 250)), Color("#cdbb8a"), true)
+    # Ridge block + pass
+    draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"), true)
+    draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"), true)
     for ridge_index in range(6):
         var ridge_x := 2460.0 + float(ridge_index) * 82.0
         var ridge_y := 980.0 + float((ridge_index % 3)) * 150.0
@@ -4131,6 +4158,17 @@ func _draw() -> void:
         draw_line(Vector2(x, 0), Vector2(x, WORLD_SIZE.y), Color(0, 0, 0, 0.035), 1.0)
     for y in range(0, int(WORLD_SIZE.y), 128):
         draw_line(Vector2(0, y), Vector2(WORLD_SIZE.x, y), Color(0, 0, 0, 0.035), 1.0)
+
+    for label in WorldMapRules.landmark_labels():
+        draw_string(ThemeDB.fallback_font, Vector2(label["pos"]) + Vector2(0, -8), str(label["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.15, 0.12, 0.08, 0.75))
+    # Resource nodes
+    for node in resource_nodes:
+        if float(node.get("amount", 0.0)) <= 0.0:
+            continue
+        var np: Vector2 = node["pos"]
+        var nc := Color("#6b8f3a") if str(node["type"]) == "food" else (Color("#5a7a3a") if str(node["type"]) == "wood" else Color("#c9a227"))
+        draw_circle(np, float(node.get("radius", 40.0)) * 0.35, nc)
+    draw_string(ThemeDB.fallback_font, Vector2(40, 40), "Карта: %dx%d · %s · открыто %d регионов" % [int(WORLD_SIZE.x), int(WORLD_SIZE.y), current_region_name, explored_regions.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.1, 0.7))
 
     draw_string(ThemeDB.fallback_font, Vector2(430, 2820), "КЫРГЫЗСКИЙ АИЛ", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#f6edcf"))
     draw_string(ThemeDB.fallback_font, Vector2(3370, 690), "БУХАРА", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#fff0cf"))
