@@ -1474,13 +1474,14 @@ func _run_tests() -> void:
     if not palace_found:
         _fail("Surrender integration test could not find Bukhara's palace.")
         return
+    var respect_before_honourable_surrender := float(surrender_battle.get("player_respect"))
     surrender_battle.call("_accept_honourable_surrender")
     var surrendered_city: Dictionary = surrender_battle.get("city_state")
     if not bool(surrendered_city.get("captured", false)) or not bool(surrendered_city.get("honourable_surrender", false)) or bool(surrendered_city.get("plunder_allowed", true)):
         _fail("Honourable surrender must capture Bukhara while prohibiting plunder.")
         return
-    if not is_equal_approx(float(surrender_battle.get("player_respect")), 10.0):
-        _fail("Honourable surrender must grant 10 player respect.")
+    if not is_equal_approx(float(surrender_battle.get("player_respect")) - respect_before_honourable_surrender, 10.0):
+        _fail("Honourable surrender must grant exactly 10 additional player respect.")
         return
     var surrendered_units: Array = surrender_battle.get("units")
     var neutral_escape_count := 0
