@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**", "phase3/**"]
+    branches: [main, "automation/**", "improvements/**", "phase1/**", "phase2/**", "phase3/**", "ai/**"]
     paths:
       - "Steppe_Empires_V4_Godot_Project(2).zip"
       - "Steppe_Empires_V4/**"
