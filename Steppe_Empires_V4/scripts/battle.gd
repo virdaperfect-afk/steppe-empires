@@ -483,7 +483,7 @@ func _refresh_world_hud() -> void:
         return
     var tribe: Dictionary = tribes[tribe_index]
     var quest_names := {"deliver_food": "Привезти 200 еды", "hold_pasture": "Удержать пастбище 90 секунд"}
-    var status := "присоединено" if bool(tribe.get("joined", false)) else ("вассал" if bool(tribe.get("vassal", false)) else ("союзник" if bool(tribe.get("alliance", false)) else "независимое"))
+    var status := "присоединено" if bool(tribe.get("joined", false)) else ("вассал" if bool(tribe.get("vassal", false)) else ("союзник" if bool(tribe.get("alliance", false)) else ("враждебное" if bool(tribe.get("at_war", false)) else "независимое")))
     var quest_status := "выполнен" if bool(tribe.get("quest_completed", false)) else str(quest_names.get(str(tribe.get("quest", "")), "нет задания"))
     if str(tribe.get("quest", "")) == "hold_pasture" and not bool(tribe.get("quest_completed", false)):
         quest_status += " · %.0f/90с" % float(tribe.get("quest_hold_progress", 0.0))
@@ -691,7 +691,8 @@ func _hire(kind: String) -> void:
 func _process_recruitment(delta: float) -> void:
     if recruitment_queue.is_empty():
         return
-    recruitment_queue[0]["remaining"] = maxf(0.0, float(recruitment_queue[0]["remaining"]) - maxf(0.0, delta))
+    var recruitment_speed := WorldRules.court_recruitment_multiplier(court_state)
+    recruitment_queue[0]["remaining"] = maxf(0.0, float(recruitment_queue[0]["remaining"]) - maxf(0.0, delta) * recruitment_speed)
     if float(recruitment_queue[0]["remaining"]) > 0.0:
         return
     var kind := str(recruitment_queue[0]["kind"])
@@ -793,6 +794,8 @@ func _place_building(position: Vector2) -> void:
     var kind := building_placement_kind
     var data: Dictionary = building_defs.get(kind, {})
     var cost: Array = data.get("cost", [0, 0, 0])
+    var building_cost_multiplier := WorldRules.court_building_cost_multiplier(court_state)
+    cost = [ceili(float(cost[0]) * building_cost_multiplier), ceili(float(cost[1]) * building_cost_multiplier), ceili(float(cost[2]) * building_cost_multiplier)]
     if resources["food"] < int(cost[0]) or resources["wood"] < int(cost[1]) or resources["gold"] < int(cost[2]):
         _set_status("Недостаточно ресурсов для строительства.")
         return
@@ -1239,7 +1242,12 @@ func _update_phase3(delta: float) -> void:
         for index in range(tribes.size()):
             if not before_quests[index] and bool(tribes[index].get("quest_completed", false)):
                 _set_status("Племенное задание выполнено: %s. Отношение +20." % str(tribes[index]["name"]))
-        tribe_peace_seconds += delta
+        var hostile_tribe_exists := false
+        for index in range(tribes.size()):
+            var hostile := int(tribes[index].get("relation", 0)) < -20 and not bool(tribes[index].get("alliance", false)) and not bool(tribes[index].get("joined", false)) and not bool(tribes[index].get("destroyed", false))
+            tribes[index]["at_war"] = hostile
+            hostile_tribe_exists = hostile_tribe_exists or hostile
+        tribe_peace_seconds = 0.0 if hostile_tribe_exists else tribe_peace_seconds + delta
         for index in range(tribes.size()):
             if bool(tribes[index].get("vassal", false)) and not bool(tribes[index].get("joined", false)):
                 tribes[index]["tribute_elapsed"] = float(tribes[index].get("tribute_elapsed", 0.0)) + delta
@@ -1261,8 +1269,10 @@ func _effective_unit_speed(unit: Dictionary) -> float:
     var nation := "bukhara" if bool(unit.get("enemy", false)) else "kyrgyz"
     var multiplier := WorldRules.unit_speed_multiplier(str(season_state.get("name", "Зима")), str(unit.get("kind", "")), nation)
     var cavalry := str(unit.get("kind", "")) in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"]
-    if not bool(unit.get("enemy", false)) and cavalry and float(religion_state.get("steppe", 0.0)) >= 60.0:
-        multiplier *= 1.05
+    if not bool(unit.get("enemy", false)) and cavalry:
+        if float(religion_state.get("steppe", 0.0)) >= 60.0:
+            multiplier *= 1.05
+        multiplier *= WorldRules.court_cavalry_multiplier(court_state)
     return float(unit.get("speed", 0.0)) * multiplier
 
 
@@ -2814,7 +2824,7 @@ func _draw() -> void:
         draw_circle(camp_position, 10.0, Color("#e8d5a5"))
         draw_line(camp_position + Vector2(-22, 0), camp_position + Vector2(22, 0), Color("#493a2a"), 3.0)
         draw_line(camp_position + Vector2(0, -22), camp_position + Vector2(0, 22), Color("#493a2a"), 3.0)
-        var camp_status := "СОЮЗ" if bool(tribe.get("alliance", false)) else ("ВАССАЛ" if bool(tribe.get("vassal", false)) else "")
+        var camp_status := "СОЮЗ" if bool(tribe.get("alliance", false)) else ("ВАССАЛ" if bool(tribe.get("vassal", false)) else ("ВРАЖДА" if bool(tribe.get("at_war", false)) else ""))
         draw_string(ThemeDB.fallback_font, camp_position + Vector2(-65, -42), str(tribe.get("name", "Племя")), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 16, Color("#30271d"))
         draw_string(ThemeDB.fallback_font, camp_position + Vector2(-25, 50), "%d вс." % int(tribe.get("riders", 0)) + (" · " + camp_status if camp_status != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 12, Color("#30271d"))
     # Open southern gate: visible stone posts and outward-swung wooden leaves.
