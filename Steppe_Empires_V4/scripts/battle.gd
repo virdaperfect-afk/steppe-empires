@@ -3132,6 +3132,7 @@ func _draw() -> void:
     # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
     draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
     draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
+    SteppeBuildingVisuals.draw_terrain_texture(self, WORLD_SIZE)
     for ridge_index in range(6):
         var ridge_x := 2460.0 + float(ridge_index) * 82.0
         var ridge_y := 980.0 + float((ridge_index % 3)) * 150.0
