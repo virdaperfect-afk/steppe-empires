@@ -19,7 +19,7 @@ static func pasture_capacity(terrain: String, fertility: float, domain_size: int
 	if not TERRAIN_FERTILITY.has(terrain) or domain_size <= 0:
 		return 0.0
 	var terrain_factor: float = TERRAIN_FERTILITY[terrain] / 100.0
-	var domain_factor := clampf(1.0 / sqrt(float(domain_size)), 0.25, 1.0)
+	var domain_factor := sqrt(float(domain_size))
 	var skill_factor := clampf(1.0 + stewardship * 0.005, 0.75, 1.5)
 	return maxf(0.0, fertility) * terrain_factor * domain_factor * skill_factor
 
@@ -70,7 +70,7 @@ static func choose_migration_destination(candidates: Array[Dictionary], herd: in
 	return best
 
 static func should_migrate(fertility: float, herd: int, capacity: float, low_fertility_threshold: float = 25.0) -> bool:
-	return herd > 0 and capacity > 0.0 and fertility <= clampf(low_fertility_threshold, 0.0, 100.0)
+	return herd > 0 and (capacity < float(herd) or fertility <= clampf(low_fertility_threshold, 0.0, 100.0))
 
 static func subject_obedience_score(relation: float, friendship: float, granted_position: bool, intimidation: float = 0.0) -> float:
 	var score := relation * 0.55 + friendship * 0.25 + clampf(intimidation, 0.0, 100.0) * 0.20
