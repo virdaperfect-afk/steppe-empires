@@ -11,6 +11,7 @@ func _run_tests() -> void:
 	_test_scenario_briefs()
 	_test_pasture_and_migration()
 	_test_subject_obedience()
+	_test_migration_routes()
 	_test_objective_validation()
 	_test_objective_progress()
 	_test_campaign_completion()
@@ -37,6 +38,20 @@ func _test_pasture_and_migration() -> void:
 	_expect(is_equal_approx(recovering, 60.0), "Unused pasture must recover fertility.")
 	_expect(Director.should_migrate(10.0, 80, 50.0), "Low fertility must trigger migration readiness.")
 	_expect(not Director.should_migrate(80.0, 80, 50.0), "Healthy pasture must not trigger migration.")
+
+func _test_migration_routes() -> void:
+	var easy := Director.migration_route_cost(100.0, ["grassland", "steppe"])
+	var hard := Director.migration_route_cost(100.0, ["mountain", "desert"])
+	_expect(hard > easy, "Mountain/desert routes must cost more than open steppe routes.")
+	var candidates: Array[Dictionary] = [
+		{"id": "blocked", "fertility": 100.0, "capacity": 200.0, "route_cost": 10.0, "occupied": true},
+		{"id": "far", "fertility": 90.0, "capacity": 200.0, "route_cost": 900.0},
+		{"id": "near", "fertility": 80.0, "capacity": 120.0, "route_cost": 100.0},
+		{"id": "small", "fertility": 100.0, "capacity": 20.0, "route_cost": 10.0}
+	]
+	var destination := Director.choose_migration_destination(candidates, 80)
+	_expect(str(destination.get("id", "")) == "near", "Migration must select the best reachable, unoccupied pasture with enough capacity.")
+	_expect(Director.choose_migration_destination(candidates, 0).is_empty(), "Empty herds must not select migration destinations.")
 
 func _test_subject_obedience() -> void:
 	var loyal := Director.subject_obedience_score(80.0, 80.0, true)
