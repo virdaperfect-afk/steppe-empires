@@ -58,6 +58,12 @@ static func production_multiplier(loyalty: float) -> float:
     return 0.0
 
 
+static func production_yield(base_rate_per_second: float, loyalty: float, elapsed: float, remainder: float = 0.0) -> Dictionary:
+    var accumulated := maxf(0.0, base_rate_per_second) * production_multiplier(loyalty) * maxf(0.0, elapsed) + maxf(0.0, remainder)
+    var whole_amount := floori(accumulated)
+    return {"amount": whole_amount, "remainder": accumulated - float(whole_amount)}
+
+
 static func rebellion_chance(loyalty: float) -> float:
     if loyalty >= 70.0: return 0.0
     if loyalty >= 50.0: return 0.02
