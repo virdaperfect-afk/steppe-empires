@@ -48,6 +48,7 @@ var projectiles: Array[Dictionary] = []
 var next_unit_id := 1
 var next_morale_event_id := 1
 var game_time := 0.0
+var campaign_truce_until := 0.0
 var commander_unit_id := -1
 var recent_casualties: Array[Dictionary] = []
 var leader_death_events: Array[Dictionary] = []
@@ -2192,6 +2193,10 @@ func _opening_fame_damage_multiplier(unit: Dictionary, elapsed: float) -> float:
     return FameRules.damage_opening_bonus(player_epithet, elapsed)
 
 
+func _campaign_truce_active() -> bool:
+    return game_time < campaign_truce_until
+
+
 func _process(delta: float) -> void:
     if game_over:
         return
@@ -2217,7 +2222,8 @@ func _process(delta: float) -> void:
     ai_timer += delta
     _process_recruitment(delta)
     _process_enemy_recruitment(delta)
-    _update_defensive_towers(delta)
+    if not _campaign_truce_active():
+        _update_defensive_towers(delta)
 
     if ai_timer >= 0.4:
         ai_timer = 0.0
@@ -2307,7 +2313,7 @@ func _process(delta: float) -> void:
             if _recover_retreating_unit(unit, delta, i):
                 order = "attack_move"
 
-        if order == "attack_building":
+        if order == "attack_building" and not _campaign_truce_active():
             var target_building_id := int(unit.get("target_building_id", -1))
             var target_building_index := -1
             for b in range(buildings.size()):
@@ -2411,7 +2417,7 @@ func _process(delta: float) -> void:
                                         unit["order"] = "idle"
                                         unit["gather_node"] = -1
                                         unit["target"] = unit["pos"]
-        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant":
+        elif target_index >= 0 and str(unit.get("kind", "")) != "peasant" and not _campaign_truce_active():
             var target: Dictionary = units[target_index]
             var distance: float = unit["pos"].distance_to(target["pos"])
             if str(unit["kind"]) == "archer" and distance <= _archer_retreat_distance():
@@ -2484,7 +2490,7 @@ func _process(delta: float) -> void:
                 if _is_cavalry(str(unit["kind"])):
                     unit["charge_meter"] = CombatRules.accumulate_charge(float(unit.get("charge_meter", 0.0)), movement_step, true)
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
-        elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
+        elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"] and not _campaign_truce_active():
             var aul_index := -1
             for b in range(buildings.size()):
                 if str(buildings[b]["kind"]) == "aul" and not bool(buildings[b]["enemy"]) and float(buildings[b]["hp"]) > 0.0:
