@@ -796,17 +796,20 @@ func _run_tests() -> void:
         battle.call("_spawn", "spear", Vector2(3420.0, 980.0 + fixture_enemy_combat * 8.0), true)
         fixture_enemy_combat += 1
     stable_fixture_units = (battle.get("units") as Array).duplicate(true)
-    var removed_stable_ids: Array[int] = []
     var stable_fixture_buildings: Array = []
     for fixture_building in saved_ai_buildings:
-        if bool(fixture_building["enemy"]) and str(fixture_building["kind"]) == "stable":
-            removed_stable_ids.append(int(fixture_building["id"]))
-        else:
+        if str(fixture_building["kind"]) != "stable":
             stable_fixture_buildings.append(fixture_building)
+    var enemy_worker_slot := 0
+    var fixture_resource_nodes: Array = battle.get("resource_nodes")
     for fixture_unit_index in range(stable_fixture_units.size()):
-        if int(stable_fixture_units[fixture_unit_index].get("build_id", -1)) in removed_stable_ids:
+        if bool(stable_fixture_units[fixture_unit_index]["enemy"]) and str(stable_fixture_units[fixture_unit_index]["kind"]) == "peasant":
+            var assigned_node := 3 + enemy_worker_slot % 3
             stable_fixture_units[fixture_unit_index].erase("build_id")
             stable_fixture_units[fixture_unit_index]["order"] = "gather"
+            stable_fixture_units[fixture_unit_index]["gather_node"] = assigned_node
+            stable_fixture_units[fixture_unit_index]["target"] = fixture_resource_nodes[assigned_node]["pos"]
+            enemy_worker_slot += 1
     var stable_fixture_treasury: Dictionary = {"food": 500, "wood": 400, "gold": 300}
     battle.set("units", stable_fixture_units)
     battle.set("buildings", stable_fixture_buildings)
