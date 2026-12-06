@@ -13,6 +13,8 @@ const DiseaseRules = preload("res://scripts/disease.gd")
 const AmbushRules = preload("res://scripts/ambush.gd")
 const ExperienceRules = preload("res://scripts/experience.gd")
 const InternalEvents = preload("res://scripts/internal_events.gd")
+const FatigueRules = preload("res://scripts/fatigue.gd")
+const CoalitionRules = preload("res://scripts/coalitions.gd")
 const CoalitionsRules = preload("res://scripts/coalitions.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
@@ -56,6 +58,9 @@ var field_victory_awarded := false
 var _disease_check_timer := 0.0
 var event_timer := 0.0
 var pending_event: Dictionary = {}
+var coalition_state := {"active": false, "members": [], "attack_in": 0.0}
+var tribes_destroyed_count := 0
+var event_choice_buttons: Array[Button] = []
 var player_epithet := ""
 var cavalry_wins := 0
 var player_has_spy := false
@@ -978,6 +983,7 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "sick_timer": 0.0,
         "disease_exposure_timer": 0.0,
         "night_march": kind in ["jigit", "batyr", "tribal_rider", "horse_archer", "camel_rider"],
+        "fatigue": 0.0,
         "kills": 0,
         "xp_level": 0
     })
@@ -1845,6 +1851,8 @@ func _process(delta: float) -> void:
     _update_phase3(delta)
     _update_ambush_and_disease(delta)
     _update_internal_events(delta)
+    _update_coalition_ai(delta)
+    _update_fatigue(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
     ai_timer += delta
@@ -2040,6 +2048,10 @@ func _process(delta: float) -> void:
                         if FameRules.feature_enabled(world_features):
                             melee_hit *= FameRules.damage_opening_bonus(player_epithet, combat_seconds)
                         melee_hit *= ExperienceRules.damage_multiplier(int(unit.get("xp_level", 0)))
+                        melee_hit *= FatigueRules.damage_multiplier(float(unit.get("fatigue", 0.0)))
+                        unit["fatigue"] = FatigueRules.on_combat(float(unit.get("fatigue", 0.0)))
+                        if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80:
+                            unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
                         target["hp"] = float(target["hp"]) - melee_hit * _morale_damage_factor(unit)
                         if float(target["hp"]) <= 0.0:
                             var kill_info: Dictionary = ExperienceRules.register_kill(int(unit.get("kills", 0)))
