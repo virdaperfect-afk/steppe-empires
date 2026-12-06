@@ -1565,6 +1565,36 @@ func _run_tests() -> void:
         return
     assault_battle.queue_free()
 
+    var truce_battle: Node = packed.instantiate()
+    root.add_child(truce_battle)
+    await process_frame
+    var truce_units: Array = truce_battle.get("units")
+    for truce_index in range(truce_units.size()):
+        truce_units[truce_index]["hp"] = 0.0
+    var truce_player: Dictionary = truce_units[0]
+    truce_player["hp"] = 100.0
+    truce_player["pos"] = Vector2(1300.0, 3000.0)
+    truce_player["cooldown"] = 0.0
+    truce_player["order"] = "idle"
+    truce_player["target_scan_ready"] = false
+    truce_units[0] = truce_player
+    var truce_enemy: Dictionary = truce_units[7]
+    truce_enemy["hp"] = 100.0
+    truce_enemy["pos"] = Vector2(1320.0, 3000.0)
+    truce_enemy["cooldown"] = 0.0
+    truce_enemy["order"] = "idle"
+    truce_enemy["target_scan_ready"] = false
+    truce_units[7] = truce_enemy
+    truce_battle.set("units", truce_units)
+    truce_battle.set("campaign_truce_until", 90.0)
+    truce_battle.call("_process", 0.2)
+    truce_units = truce_battle.get("units")
+    if float(truce_units[0]["hp"]) < 100.0 or float(truce_units[7]["hp"]) < 100.0:
+        _fail("The council's 90-second truce must prevent all unit damage.")
+        return
+    truce_battle.set("campaign_truce_until", 0.0)
+    truce_battle.queue_free()
+
     print("PASS: battle scene, palace assault capture, plunder, governor appointment, rebellion suppression, local food production, honourable and unconditional surrender, neutral garrison escape, siege units, watchtowers, wall navigation, recruitment, and economy.")
     quit(0)
 
