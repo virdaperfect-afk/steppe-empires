@@ -1474,14 +1474,17 @@ func _unhandled_input(event: InputEvent) -> void:
             _handle_control_group_key(event.keycode, event.ctrl_pressed)
             return
         var step := 60.0 / camera_zoom
-        if event.keycode == KEY_W:
+        if event.keycode == KEY_W or event.keycode == KEY_UP:
             camera_pos.y -= step
-        elif event.keycode == KEY_S:
+        elif event.keycode == KEY_S or event.keycode == KEY_DOWN:
             camera_pos.y += step
-        elif event.keycode == KEY_A:
+        elif event.keycode == KEY_A or event.keycode == KEY_LEFT:
             camera_pos.x -= step
-        elif event.keycode == KEY_D:
+        elif event.keycode == KEY_D or event.keycode == KEY_RIGHT:
             camera_pos.x += step
+        elif event.keycode == KEY_HOME:
+            camera_pos = START_POSITION
+            camera_zoom = 1.0
         elif event.keycode == KEY_ESCAPE:
             selected.clear()
             _set_status("Выбор снят.")
