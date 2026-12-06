@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/3d/buildings/nomad_yurt.glb" id="1_yurt"]
 [ext_resource type="PackedScene" path="res://assets/3d/buildings/bukhara_palace.glb" id="2_palace"]
@@ -10,7 +10,7 @@
 [sub_resource type="Environment" id="Environment_showcase"]
 background_mode = 1
 background_color = Color(0.055, 0.075, 0.07, 1)
-ambient_light_source = 3
+ambient_light_source = 2
 ambient_light_color = Color(0.72, 0.76, 0.7, 1)
 ambient_light_energy = 0.8
 tonemap_mode = 2
