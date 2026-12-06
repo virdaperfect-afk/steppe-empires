@@ -69,8 +69,8 @@ func _build_menu() -> void:
     frame.anchor_bottom = 0.5
     frame.offset_left = -230
     frame.offset_right = 230
-    frame.offset_top = -370
-    frame.offset_bottom = 370
+    frame.offset_top = -405
+    frame.offset_bottom = 405
     frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     _style_panel(frame, PANEL, Color("#9b7945"), 22)
     add_child(frame)
@@ -126,6 +126,12 @@ func _build_menu() -> void:
     )
     content.add_child(world_3d)
 
+    var building_showcase := _make_button("АРХИТЕКТУРА · 3D МОДЕЛИ", false)
+    building_showcase.pressed.connect(func() -> void:
+        get_tree().change_scene_to_file("res://scenes/BuildingShowcase3D.tscn")
+    )
+    content.add_child(building_showcase)
+
     var free_play := _make_button("СВОБОДНАЯ ИГРА", false)
     free_play.pressed.connect(func() -> void:
         get_tree().change_scene_to_file("res://scenes/Battle.tscn")
@@ -158,7 +164,7 @@ func _build_menu() -> void:
     content.add_child(controls)
 
     var footer := Label.new()
-    footer.text = "✦  ФАЗА 3 · ВЕРСИЯ 0.91 · 3D  ✦"
+    footer.text = "✦  КАМПАНИЯ · ОТКРЫТЫЙ МИР · 3D  ✦"
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     footer.add_theme_font_size_override("font_size", 10)
     footer.add_theme_color_override("font_color", GOLD)
@@ -178,7 +184,7 @@ func _open_campaign() -> void:
     for m in missions:
         lines.append("%s — %s" % [str(m.get("title", "")), str(m.get("summary", ""))])
     lines.append("")
-    lines.append("Сейчас доступна общая карта боя; отдельные условия победы миссий будут подключены следующим этапом.")
+    lines.append("В каждом сценарии действуют цели кампании, сезонные события и награды. Победа открывает следующий исторический этап.")
     var dialog := AcceptDialog.new()
     dialog.title = "Кампания"
     dialog.dialog_text = "\n".join(lines)

@@ -10,6 +10,15 @@ const UNIT_SEPARATION := 1.15
 const COMBAT_DETECTION_RANGE := 22.0
 const MELEE_RANGE := 1.8
 const PROJECTILE_SPEED := 22.0
+const BUILDING_MODEL_PATHS := {
+    "aul": "res://assets/3d/buildings/nomad_yurt.glb",
+    "palace": "res://assets/3d/buildings/bukhara_palace.glb",
+    "barracks": "res://assets/3d/buildings/steppe_barracks.glb",
+    "stable": "res://assets/3d/buildings/steppe_stable.glb",
+    "market": "res://assets/3d/buildings/silk_road_market.glb",
+    "watchtower": "res://assets/3d/buildings/fortress_watchtower.glb"
+}
+const BUILDING_MODEL_SCALES := {"aul": 0.9, "palace": 0.62, "barracks": 0.78, "stable": 0.74, "market": 0.78, "watchtower": 0.72}
 const NAV_OBSTACLES := [Vector4(-3.0, -2.0, 6.0, 8.0), Vector4(12.0, -18.0, 8.0, 5.0)]
 
 var camera: Camera3D
@@ -26,6 +35,7 @@ var drag_select_mode := false
 var selection_rect: ColorRect
 var touch_points: Dictionary = {}
 var last_pinch_distance := 0.0
+var multi_touch_gesture := false
 var pointer_start := Vector2.ZERO
 var pointer_current := Vector2.ZERO
 var hud_label: Label
@@ -122,6 +132,17 @@ func _build_settlement() -> void:
 
 
 func _build_structure_visual(structure: Node3D, plan: Dictionary) -> void:
+    var kind := str(plan.get("kind", ""))
+    var model_path := str(BUILDING_MODEL_PATHS.get(kind, ""))
+    if model_path != "" and ResourceLoader.exists(model_path):
+        var packed_model := load(model_path) as PackedScene
+        if packed_model != null:
+            var model := packed_model.instantiate() as Node3D
+            if model != null:
+                model.scale = Vector3.ONE * float(BUILDING_MODEL_SCALES.get(kind, 0.75))
+                model.position = Vector3.ZERO
+                structure.add_child(model)
+                return
     var footprint: Vector3 = plan["size"]
     var body := MeshInstance3D.new()
     var body_mesh := BoxMesh.new()
@@ -412,30 +433,63 @@ func _unhandled_input(event: InputEvent) -> void:
             camera.size = minf(82.0, camera.size + 4.0)
     elif event is InputEventScreenTouch:
         if event.pressed:
-            pointer_down = true
-            pointer_moved = false
-            pointer_start = event.position
-            pointer_current = event.position
+            var first_touch := touch_points.is_empty()
             touch_points[event.index] = event.position
-            drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
-        elif pointer_down:
-            if touch_points.has(event.index):
-                touch_points.erase(event.index)
-            if pointer_moved and drag_select_mode:
-                _select_units_in_screen_rect(pointer_start, event.position)
-            elif not pointer_moved:
-                _handle_tap(event.position)
-            pointer_down = false
-            selection_rect.visible = false
-            last_pinch_distance = 0.0
+            if first_touch:
+                pointer_down = true
+                pointer_moved = false
+                pointer_start = event.position
+                pointer_current = event.position
+                drag_select_mode = is_instance_valid(_unit_at_screen(event.position))
+            else:
+                # A second finger changes the gesture into camera zoom. It must
+                # never fall through to unit selection or a movement order.
+                multi_touch_gesture = true
+                pointer_moved = true
+                pointer_down = false
+                selection_rect.visible = false
+                if touch_points.size() >= 2:
+                    var points: Array = touch_points.values()
+                    last_pinch_distance = points[0].distance_to(points[1])
+        elif touch_points.has(event.index):
+            touch_points.erase(event.index)
+            if multi_touch_gesture:
+                pointer_down = false
+                selection_rect.visible = false
+                last_pinch_distance = 0.0
+                if touch_points.is_empty():
+                    _reset_touch_gesture()
+            elif pointer_down:
+                if pointer_moved and drag_select_mode:
+                    _select_units_in_screen_rect(pointer_start, event.position)
+                elif not pointer_moved:
+                    _handle_tap(event.position)
+                pointer_down = false
+                selection_rect.visible = false
+                last_pinch_distance = 0.0
     elif event is InputEventMouseMotion and pointer_down:
         _update_pointer_drag(event.position, event.relative)
-    elif event is InputEventScreenDrag:
+    elif event is InputEventScreenDrag and touch_points.has(event.index):
         touch_points[event.index] = event.position
         if touch_points.size() >= 2:
+            multi_touch_gesture = true
+            pointer_moved = true
+            pointer_down = false
+            selection_rect.visible = false
             _update_pinch_zoom()
-        elif pointer_down:
+        elif pointer_down and not multi_touch_gesture:
             _update_pointer_drag(event.position, event.relative)
+
+
+func _reset_touch_gesture() -> void:
+    touch_points.clear()
+    pointer_down = false
+    pointer_moved = false
+    drag_select_mode = false
+    multi_touch_gesture = false
+    last_pinch_distance = 0.0
+    if is_instance_valid(selection_rect):
+        selection_rect.visible = false
 
 
 func _update_pointer_drag(position: Vector2, relative: Vector2) -> void:

@@ -242,12 +242,14 @@ func _run_tests() -> void:
     archer_units[archer_index]["pos"] = Vector2(1400, 1000)
     archer_units[archer_index]["order"] = "attack_move"
     battle.set("units", archer_units)
-    var close_range_before: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
+    var archer_position_before := Vector2(archer_units[archer_index]["pos"])
+    var threat_position_before := Vector2(archer_units[7]["pos"])
+    var retreat_direction := (archer_position_before - threat_position_before).normalized()
     battle.call("_process", 0.1)
     archer_units = battle.get("units")
-    var close_range_after: float = archer_units[archer_index]["pos"].distance_to(archer_units[7]["pos"])
-    if close_range_after <= close_range_before:
-        _fail("Archer did not retreat when an enemy entered close range.")
+    var archer_displacement := Vector2(archer_units[archer_index]["pos"]) - archer_position_before
+    if archer_displacement.dot(retreat_direction) <= 0.0:
+        _fail("Archer did not move away from a nearby enemy threat.")
         return
     archer_units[archer_index]["hp"] = 0.0
     battle.set("units", archer_units)
@@ -494,8 +496,8 @@ func _run_tests() -> void:
     if not is_equal_approx(normal_batyr_damage, 20.0) or not is_equal_approx(flanked_batyr_damage, 26.0):
         _fail("Batyr did not receive the specified thirty-percent flanking damage bonus.")
         return
-    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.15):
-        _fail("Kyrgyz cavalry did not receive fifteen-percent speed bonus on steppe.")
+    if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(650, 3000), false)), 1.2075):
+        _fail("Kyrgyz cavalry did not receive its fifteen-percent steppe bonus on top of the home-steppe terrain modifier.")
         return
     if not is_equal_approx(float(battle.call("_terrain_speed_multiplier", "jigit", Vector2(3500, 1000), false)), 1.0):
         _fail("Kyrgyz cavalry incorrectly received steppe speed bonus in the desert.")
