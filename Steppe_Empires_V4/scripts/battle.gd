@@ -1456,7 +1456,7 @@ func _remove_dead_units() -> void:
         if float(dead_unit["hp"]) > 0.0:
             remap[old_index] = survivors.size()
             survivors.append(dead_unit)
-        else:
+        elif not bool(dead_unit.get("neutral", false)):
             var death_event := {
                 "id": next_morale_event_id,
                 "pos": Vector2(dead_unit["pos"]),
@@ -1487,7 +1487,7 @@ func _remove_dead_units() -> void:
     selected = new_selection
     population = 0
     for unit in units:
-        if not unit["enemy"]:
+        if not unit["enemy"] and not bool(unit.get("neutral", false)):
             population += 1
 
 
@@ -1521,7 +1521,7 @@ func _nearest_enemy(index: int, radius: float) -> int:
     var is_spearman := str(units[index]["kind"]) == "spear"
     var is_cavalry := _is_cavalry(str(units[index]["kind"]))
     for j in range(units.size()):
-        if j == index or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
+        if j == index or bool(units[j].get("neutral", false)) or bool(units[j]["enemy"]) == side or float(units[j]["hp"]) <= 0.0:
             continue
         var distance: float = units[index]["pos"].distance_to(units[j]["pos"])
         var tactical_score := distance
