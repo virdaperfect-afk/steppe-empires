@@ -100,8 +100,9 @@ static func has_flanking_ally(attacker_pos: Vector2, target_pos: Vector2, ally_p
 
 
 static func melee_damage(base_attack: float, target_armor: float, charge_mult: float, flank_mult: float) -> float:
-	var raw := base_attack * charge_mult * flank_mult - target_armor
-	return maxf(1.0, raw)
+	# Preserve the legacy rule: armor is subtracted before the batyr flank bonus.
+	var armored_damage := maxf(1.0, base_attack * charge_mult - target_armor)
+	return maxf(1.0, armored_damage * flank_mult)
 
 
 static func batyr_flank_multiplier(kind: String, is_flanking: bool) -> float:
