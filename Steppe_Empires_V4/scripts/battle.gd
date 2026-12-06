@@ -20,6 +20,7 @@ const FogRules = preload("res://scripts/fog_of_war.gd")
 const UnitAnimState = preload("res://scripts/presentation/unit_anim_state.gd")
 const UnitVisuals = preload("res://scripts/presentation/unit_visual_registry.gd")
 const UnitDrawAnim = preload("res://scripts/presentation/unit_draw_animation.gd")
+const StrategyRules = preload("res://scripts/strategy_tactics.gd")
 const FertilityRules = preload("res://scripts/fertility.gd")
 const SlavesRules = preload("res://scripts/slaves.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
@@ -115,6 +116,8 @@ var pinch_start_zoom := 1.0
 
 var pending_order := "move"
 var current_formation := "line"
+var player_stance := "aggressive"
+var enemy_stance := "defensive"
 var game_over := false
 
 var hud: CanvasLayer
@@ -332,9 +335,13 @@ func _make_hud() -> void:
     formation_row.add_theme_constant_override("separation", 6)
     hud.add_child(formation_row)
     var formations := [
-        ["Строй: линия", "line"],
-        ["Строй: клин", "wedge"],
-        ["Строй: каре", "square"]
+        ["Линия", "line"],
+        ["Клин", "wedge"],
+        ["Каре", "square"],
+        ["Колонна", "column"],
+        ["Рассыпной", "skirmish"],
+        ["Полумесяц", "crescent"],
+        ["Свободный", "loose"]
     ]
     for item in formations:
         var formation_button := Button.new()
@@ -348,11 +355,22 @@ func _make_hud() -> void:
     menu_button.pressed.connect(_action.bind("menu"))
     formation_row.add_child(menu_button)
 
+    var stance_row := HBoxContainer.new()
+    stance_row.position = Vector2(10, 250)
+    stance_row.add_theme_constant_override("separation", 6)
+    hud.add_child(stance_row)
+    for item in [["Наступление", "aggressive"], ["Оборона", "defensive"], ["Налёт", "raid"], ["Удержание", "hold"]]:
+        var sb := Button.new()
+        sb.text = str(item[0])
+        sb.custom_minimum_size = Vector2(120, 40)
+        sb.pressed.connect(_set_player_stance.bind(str(item[1])))
+        stance_row.add_child(sb)
+
     var util_row := HBoxContainer.new()
-    util_row.position = Vector2(10, 278)
+    util_row.position = Vector2(10, 318)
 
     var event_row := HBoxContainer.new()
-    event_row.position = Vector2(10, 334)
+    event_row.position = Vector2(10, 368)
     event_row.add_theme_constant_override("separation", 6)
     hud.add_child(event_row)
     event_choice_button_1 = Button.new()
@@ -553,11 +571,45 @@ func _make_hud() -> void:
 
 
 func _set_formation(formation: String) -> void:
-    if formation not in ["line", "wedge", "square"]:
+    if formation not in StrategyRules.FORMATIONS:
         return
     current_formation = formation
-    var names := {"line": "линия", "wedge": "клин", "square": "каре"}
-    _set_status("Выбран строй: " + str(names[formation]) + ". Следующий приказ движения применит его.")
+    _set_status("Строй: %s · стойка: %s. Следующий приказ движения/атаки применит строй." % [
+        StrategyRules.formation_label(formation), StrategyRules.stance_label(player_stance)
+    ])
+    queue_redraw()
+
+
+func _set_player_stance(stance: String) -> void:
+    if stance not in StrategyRules.STANCES:
+        return
+    player_stance = stance
+    # Auto-suggest formation for current selection mix.
+    var kinds: Array = []
+    for idx in selected:
+        if idx >= 0 and idx < units.size():
+            kinds.append(str(units[idx].get("kind", "")))
+    var cav := 0
+    var spear := 0
+    var arch := 0
+    var total := 0
+    for k in kinds:
+        if k == "peasant":
+            continue
+        total += 1
+        if k in ["jigit", "batyr", "tribal_rider"]:
+            cav += 1
+        elif k == "spear":
+            spear += 1
+        elif k == "archer":
+            arch += 1
+    if total > 0:
+        current_formation = StrategyRules.recommended_formation(
+            float(cav) / float(total), float(spear) / float(total), float(arch) / float(total), player_stance
+        )
+    _set_status("Стойка: %s · рекомендованный строй: %s" % [
+        StrategyRules.stance_label(player_stance), StrategyRules.formation_label(current_formation)
+    ])
     queue_redraw()
 
 
@@ -1478,6 +1530,8 @@ func _issue_order_at(world_position: Vector2) -> void:
             unit_formation = "line"
         elif unit_formation == "square" and unit_kind != "spear":
             unit_formation = "line"
+        elif unit_formation == "skirmish" and unit_kind not in ["archer", "peasant"]:
+            unit_formation = "loose"
         var offset := _formation_offset(slot, count, 42.0, unit_formation)
         units[index]["target"] = _world_clamp(destination + offset)
         units[index]["order"] = order_name
@@ -1506,7 +1560,7 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
     if count <= 1:
         return Vector2.ZERO
     var selected_formation := current_formation if formation.is_empty() else formation
-    # Keep battle-facing offsets used by regression tests (line along Y, wedge tip on -X).
+    # line / wedge / square keep regression-compatible battle axes.
     if selected_formation == "line":
         return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
     if selected_formation == "wedge":
@@ -1515,6 +1569,33 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
         var position_in_rank := slot - first_in_rank
         var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
         return Vector2(-float(rank) * spacing, lateral)
+    if selected_formation == "square":
+        var columns := ceili(sqrt(float(count)))
+        var rows := ceili(float(count) / float(columns))
+        var column := slot % columns
+        var row := floori(float(slot) / float(columns))
+        var row_width := mini(columns, count - row * columns)
+        var x := (float(column) - float(row_width - 1) * 0.5) * spacing
+        var y := (float(row) - float(rows - 1) * 0.5) * spacing
+        return Vector2(x, y)
+    if selected_formation == "column":
+        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing * 0.85)
+    if selected_formation == "skirmish":
+        var cols2 := maxi(3, ceili(sqrt(float(count))))
+        var r2 := int(slot / cols2)
+        var c2 := slot % cols2
+        return Vector2((float(c2) - float(cols2 - 1) * 0.5) * spacing * 1.35, float(r2) * spacing * 1.1)
+    if selected_formation == "crescent":
+        var t := 0.0 if count <= 1 else float(slot) / float(count - 1)
+        var angle := lerpf(-1.1, 1.1, t)
+        var radius := spacing * float(count) * 0.28
+        return Vector2(sin(angle) * radius, -cos(angle) * radius * 0.35)
+    if selected_formation == "loose":
+        var cols3 := maxi(2, ceili(sqrt(float(count))))
+        var r3 := int(slot / cols3)
+        var c3 := slot % cols3
+        return Vector2((float(c3) - float(cols3 - 1) * 0.5) * spacing * 1.5, (float(r3) - 0.5) * spacing * 1.3)
+    # default grid
     var columns := ceili(sqrt(float(count)))
     var rows := ceili(float(count) / float(columns))
     var column := slot % columns
@@ -2122,7 +2203,7 @@ func _process(delta: float) -> void:
                 unit["combat_target_index"] = -1
                 unit["target_scan_ready"] = false
             if scan_timer >= 0.4 or not bool(unit.get("target_scan_ready", false)):
-                var scan_radius := 160.0 if order == "idle" else 220.0
+                var scan_radius := 160.0 if order == "idle" else StrategyRules.scan_radius_for_stance(player_stance if not bool(unit.get("enemy", false)) else enemy_stance)
                 cached_target_index = _nearest_enemy(i, scan_radius)
                 unit["combat_target_index"] = cached_target_index
                 unit["target_scan_ready"] = true
@@ -3165,12 +3246,32 @@ func _ai_tick() -> void:
     var palace_threat_index := _nearest_player_to(Vector2(3500.0, 900.0), 520.0)
     var enemy_army := 0
     var enemy_frontline := _enemy_frontline_count()
+    var player_army := 0
+    for pu in units:
+        if float(pu.get("hp", 0.0)) <= 0.0 or bool(pu.get("tribe_raider", false)):
+            continue
+        if str(pu.get("kind", "")) == "peasant":
+            continue
+        if bool(pu.get("enemy", false)):
+            enemy_army += 1
+        else:
+            player_army += 1
+    var low_res := int(enemy_resources.get("food", 0)) < 80 or int(enemy_resources.get("gold", 0)) < 40
+    enemy_stance = StrategyRules.choose_ai_stance(enemy_army, player_army, palace_threat_index >= 0, low_res)
+    var enemy_comp: Dictionary = StrategyRules.composition_ratios(units, true)
+    var ai_formation := StrategyRules.recommended_formation(
+        float(enemy_comp.get("cavalry_ratio", 0.0)),
+        float(enemy_comp.get("spear_ratio", 0.0)),
+        float(enemy_comp.get("archer_ratio", 0.0)),
+        enemy_stance
+    )
+    # Stash for debug/status; cavalry raid uses wedge pressure via stance engage range.
+    if enemy_stance == "raid":
+        ai_formation = "wedge"
     for unit_index in range(units.size()):
         var unit: Dictionary = units[unit_index]
         if not bool(unit["enemy"]) or float(unit["hp"]) <= 0.0 or bool(unit.get("tribe_raider", false)):
             continue
-        if str(unit["kind"]) != "peasant":
-            enemy_army += 1
         if str(unit["kind"]) == "peasant":
             units[unit_index] = unit
             continue
@@ -3205,9 +3306,23 @@ func _ai_tick() -> void:
             unit["target_scan_timer"] = 0.0
             units[unit_index] = unit
             continue
-        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"] and unit["pos"].distance_to(START_POSITION) > 60.0:
-            unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
-            unit["order"] = "attack_move"
+        if not bool(unit.get("retreated", false)) and unit["order"] in ["idle", "attack_move"]:
+            var engage := StrategyRules.engage_distance_for_stance(enemy_stance)
+            if enemy_stance in ["hold", "defensive"] and palace_threat_index < 0:
+                # Hold the city approaches; only step out a short distance.
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                unit["order"] = "attack_move" if Vector2(unit["pos"]).distance_to(Vector2(3500, 900)) > 90.0 else "idle"
+            elif unit["pos"].distance_to(START_POSITION) > 60.0:
+                var focus := _nearest_player_to(Vector2(unit["pos"]), engage)
+                if focus >= 0:
+                    unit["target"] = units[focus]["pos"]
+                    unit["order"] = "attack_move"
+                else:
+                    unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
+                    unit["order"] = "attack_move"
+            # Prefer AI formation lanes for spears when aggressive/column.
+            if enemy_stance == "aggressive" and str(unit.get("kind", "")) == "spear":
+                unit["target"] = _enemy_formation_target(str(unit["kind"]), unit_index)
         if str(unit["kind"]) == "spear" and not bool(unit.get("retreated", false)):
             var flank_threat := _enemy_flank_threat_index(unit_index, 520.0)
             if flank_threat >= 0:
