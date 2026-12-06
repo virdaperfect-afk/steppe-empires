@@ -12,6 +12,7 @@ var palace_id := -1
 var building_placement_kind := ""
 var units: Array[Dictionary] = []
 var selected: Array[int] = []
+var control_groups: Dictionary = {}
 var resource_nodes: Array[Dictionary] = []
 var terrain_details: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
@@ -563,6 +564,31 @@ func _select_rectangle(start: Vector2, finish: Vector2) -> void:
     queue_redraw()
 
 
+func _handle_control_group_key(keycode: int, save_group: bool) -> void:
+    if keycode < KEY_1 or keycode > KEY_9:
+        return
+    var group_number := keycode - KEY_1 + 1
+    if save_group:
+        var unit_ids: Array[int] = []
+        for index in selected:
+            if index >= 0 and index < units.size() and not bool(units[index]["enemy"]) and float(units[index]["hp"]) > 0.0:
+                unit_ids.append(int(units[index]["id"]))
+        if unit_ids.is_empty():
+            _set_status("Выбери свои отряды перед сохранением группы %d." % group_number)
+            return
+        control_groups[group_number] = unit_ids
+        _set_status("Группа %d сохранена: %d отрядов." % [group_number, unit_ids.size()])
+    else:
+        var saved_ids: Array = control_groups.get(group_number, [])
+        selected.clear()
+        for i in range(units.size()):
+            if not bool(units[i]["enemy"]) and float(units[i]["hp"]) > 0.0 and saved_ids.has(int(units[i]["id"])):
+                selected.append(i)
+        _set_status("Выбрана группа %d: %d отрядов." % [group_number, selected.size()])
+    _refresh_hud()
+    queue_redraw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
     if game_over:
         return
@@ -621,6 +647,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 queue_redraw()
 
     elif event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+            _handle_control_group_key(event.keycode, event.ctrl_pressed)
+            return
         var step := 60.0 / camera_zoom
         if event.keycode == KEY_W:
             camera_pos.y -= step
