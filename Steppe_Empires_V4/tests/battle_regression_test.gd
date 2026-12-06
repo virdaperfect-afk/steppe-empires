@@ -34,6 +34,36 @@ func _run_tests() -> void:
         _fail("Bukhara must start with 8 spearmen and 4 archers.")
         return
 
+    var wall_test_archer: Dictionary = {}
+    for starting_unit in starting_units:
+        if bool(starting_unit["enemy"]) and str(starting_unit["kind"]) == "archer":
+            wall_test_archer = starting_unit.duplicate(true)
+            break
+    if wall_test_archer.is_empty():
+        _fail("Could not find a Bukhara archer for wall-defense test.")
+        return
+    var enemy_walls: Array = battle.get("buildings")
+    var wall_position := Vector2.ZERO
+    var wall_index := -1
+    for wall_i in range(enemy_walls.size()):
+        if bool(enemy_walls[wall_i]["enemy"]) and str(enemy_walls[wall_i]["kind"]) == "wall" and float(enemy_walls[wall_i]["hp"]) > 0.0:
+            wall_position = Vector2(enemy_walls[wall_i]["pos"])
+            wall_index = wall_i
+            break
+    if wall_index < 0:
+        _fail("Bukhara's starting defensive wall was not created.")
+        return
+    wall_test_archer["pos"] = wall_position
+    if not is_equal_approx(float(battle.call("_wall_defense_multiplier", wall_test_archer)), 1.25):
+        _fail("An archer stationed behind an intact friendly wall must receive the 25% defense bonus.")
+        return
+    enemy_walls[wall_index]["hp"] = 0.0
+    battle.set("buildings", enemy_walls)
+    if not is_equal_approx(float(battle.call("_wall_defense_multiplier", wall_test_archer)), 1.0):
+        _fail("A breached wall must no longer grant its archer defense bonus.")
+        return
+    battle.set("buildings", enemy_walls)
+
     var enemy_worker_indices: Array[int] = []
     for i in range(starting_units.size()):
         if bool(starting_units[i]["enemy"]) and str(starting_units[i]["kind"]) == "peasant":
