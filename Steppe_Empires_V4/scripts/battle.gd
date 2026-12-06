@@ -1987,9 +1987,9 @@ func _ai_tick() -> void:
                     unit["target"] = guard_target
                     unit["order"] = "attack_move"
         elif _is_cavalry(str(unit["kind"])) and not bool(unit.get("retreated", false)):
-            var flank_threat := _enemy_flank_threat_index(unit_index, 420.0)
-            if flank_threat >= 0:
-                unit["target"] = units[flank_threat]["pos"]
+            var counterattack_target := _enemy_cavalry_counterattack_target(unit_index, 520.0)
+            if counterattack_target >= 0:
+                unit["target"] = units[counterattack_target]["pos"]
                 unit["order"] = "attack_move"
         units[unit_index] = unit
 
@@ -2131,6 +2131,41 @@ func _enemy_flank_threat_index(cavalry_index: int, radius: float) -> int:
         if distance < best_distance:
             best_distance = distance
             best_index = i
+    return best_index
+
+
+func _enemy_cavalry_counterattack_target(cavalry_index: int, radius: float) -> int:
+    if cavalry_index < 0 or cavalry_index >= units.size() or not _is_cavalry(str(units[cavalry_index].get("kind", ""))):
+        return -1
+    var cavalry_position: Vector2 = units[cavalry_index]["pos"]
+    var best_index := -1
+    var best_score := INF
+    for threat_index in range(units.size()):
+        var threat: Dictionary = units[threat_index]
+        if bool(threat.get("enemy", false)) or bool(threat.get("neutral", false)) or float(threat.get("hp", 0.0)) <= 0.0 or str(threat.get("kind", "")) == "peasant":
+            continue
+        var threat_position: Vector2 = threat["pos"]
+        if threat_position.x < START_POSITION.x + 450.0 or absf(threat_position.y - START_POSITION.y) < 120.0:
+            continue
+        var distance := cavalry_position.distance_to(threat_position)
+        if distance > radius:
+            continue
+        var tactical_priority := 0.0
+        if _is_cavalry(str(threat.get("kind", ""))):
+            tactical_priority += 170.0
+        if str(threat.get("kind", "")) == "archer" and _enemy_threatens_archer(threat_index, true):
+            tactical_priority += 130.0
+        else:
+            for ally in units:
+                if not bool(ally.get("enemy", false)) or float(ally.get("hp", 0.0)) <= 0.0 or str(ally.get("kind", "")) != "archer":
+                    continue
+                if threat_position.distance_to(Vector2(ally["pos"])) <= 240.0:
+                    tactical_priority += 105.0
+                    break
+        var score := distance - tactical_priority
+        if score < best_score:
+            best_score = score
+            best_index = threat_index
     return best_index
 
 
