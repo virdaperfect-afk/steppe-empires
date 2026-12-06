@@ -4,6 +4,7 @@ const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
+const CombatRules = preload("res://scripts/combat_rules.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -1271,23 +1272,8 @@ func _formation_offset(slot: int, count: int, spacing: float = 42.0, formation: 
     if count <= 1:
         return Vector2.ZERO
     var selected_formation := current_formation if formation.is_empty() else formation
-    if selected_formation == "line":
-        return Vector2(0.0, (float(slot) - float(count - 1) * 0.5) * spacing)
-    if selected_formation == "wedge":
-        var rank := floori((sqrt(8.0 * float(slot) + 1.0) - 1.0) * 0.5)
-        var first_in_rank := rank * (rank + 1) / 2
-        var position_in_rank := slot - first_in_rank
-        var rank_width := rank + 1
-        var lateral := (float(position_in_rank) - float(rank) * 0.5) * spacing
-        return Vector2(-float(rank) * spacing, lateral)
-    var columns := ceili(sqrt(float(count)))
-    var rows := ceili(float(count) / float(columns))
-    var column := slot % columns
-    var row := floori(float(slot) / float(columns))
-    var row_width := mini(columns, count - row * columns)
-    var x := (float(column) - float(row_width - 1) * 0.5) * spacing
-    var y := (float(row) - float(rows - 1) * 0.5) * spacing
-    return Vector2(x, y)
+    # Delegate geometry to the shared Role C rules so tests and runtime stay aligned.
+    return CombatRules.formation_slot_offset(selected_formation, slot, count, spacing)
 
 
 func _friendly_unit_near(position: Vector2, radius: float) -> bool:
@@ -1801,7 +1787,7 @@ func _process(delta: float) -> void:
             else:
                 var movement_step: float = minf(distance - float(unit["range"]), _effective_unit_speed(unit) * delta)
                 if _is_cavalry(str(unit["kind"])):
-                    unit["charge_meter"] = minf(180.0, float(unit.get("charge_meter", 0.0)) + movement_step)
+                    unit["charge_meter"] = CombatRules.accumulate_charge(float(unit.get("charge_meter", 0.0)), movement_step, true)
                 unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(target["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
         elif bool(unit["enemy"]) and target_index < 0 and order in ["idle", "attack_move"]:
             var aul_index := -1
@@ -2407,7 +2393,7 @@ func _focus_fire_bonus(target: Dictionary) -> float:
 
 
 func _is_cavalry(kind: String) -> bool:
-    return kind == "jigit" or kind == "batyr"
+    return CombatRules.is_cavalry(kind)
 
 
 func _morale_damage_factor(unit: Dictionary) -> float:
@@ -2526,16 +2512,17 @@ func _effective_armor(unit: Dictionary) -> float:
 
 func _cavalry_attack_damage(attacker: Dictionary, defender: Dictionary, flank_bonus: bool = false) -> float:
     var defender_armor := _effective_armor(defender)
-    var damage: float = maxf(1.0, float(attacker["attack"]) - defender_armor)
-    if str(attacker["kind"]) == "batyr" and flank_bonus:
-        damage *= 1.30
-    if _is_cavalry(str(attacker["kind"])) and float(attacker.get("charge_meter", 0.0)) >= 90.0 and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
-        attacker["charge_meter"] = 0.0
+    var is_cav := CombatRules.is_cavalry(str(attacker.get("kind", "")))
+    var charge_meter := float(attacker.get("charge_meter", 0.0))
+    var charge_mult := CombatRules.charge_damage_multiplier(charge_meter, is_cav)
+    # Keep a slightly stronger in-scene charge (1.75) when the cooldown gate is open,
+    # but fall back to the shared rule multiplier otherwise.
+    if is_cav and charge_meter >= CombatRules.CHARGE_BONUS_THRESHOLD and float(attacker.get("charge_cooldown", 0.0)) <= 0.0:
+        attacker["charge_meter"] = CombatRules.consume_charge_on_hit(charge_meter, true)
         attacker["charge_cooldown"] = 4.0
-        damage = maxf(1.0, float(attacker["attack"]) * 1.75 - defender_armor)
-        if str(attacker["kind"]) == "batyr" and flank_bonus:
-            damage *= 1.30
-    return damage
+        charge_mult = 1.75
+    var flank_mult := CombatRules.batyr_flank_multiplier(str(attacker.get("kind", "")), flank_bonus)
+    return CombatRules.melee_damage(float(attacker.get("attack", 1.0)), defender_armor, charge_mult, flank_mult)
 
 
 func _enemy_threatens_archer(enemy_index: int, side: bool) -> bool:
