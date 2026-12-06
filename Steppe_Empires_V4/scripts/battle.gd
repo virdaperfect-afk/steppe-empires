@@ -1688,6 +1688,85 @@ func _update_ambush_and_disease(delta: float) -> void:
         units[i] = unit
 
 
+func _update_coalition_ai(delta: float) -> void:
+    if not CoalitionRules.feature_enabled(world_features):
+        return
+    coalition_state = CoalitionRules.tick(coalition_state, delta)
+    if bool(coalition_state.get("active", false)):
+        if CoalitionRules.is_attack_due(coalition_state):
+            var member_names := ", ".join(coalition_state.get("members", []))
+            _set_status("Коалиция начинает совместный поход: %s" % member_names)
+            for i in range(4):
+                _spawn("tribal_rider", Vector2(3450.0 + float(i) * 28.0, 1000.0 + float(i % 2) * 35.0), true)
+                var raider_index := units.size() - 1
+                units[raider_index]["order"] = "attack_move"
+                units[raider_index]["target"] = START_POSITION
+                units[raider_index]["tribe_raider"] = true
+                units[raider_index]["coalition_raider"] = true
+            coalition_state["attack_in"] = 90.0
+        return
+
+    var player_settlements := 1
+    for building in buildings:
+        if not bool(building.get("enemy", true)) and bool(building.get("completed", false)) and str(building.get("kind", "")) in ["aul", "palace", "house"]:
+            player_settlements += 1
+    if not CoalitionRules.should_consider(player_settlements, player_fear, tribes_destroyed_count):
+        return
+    var members: Array = []
+    for nation in nations:
+        if CoalitionRules.nation_joins(float(nation.get("relation", 0.0)), randf()):
+            members.append(str(nation.get("id", nation.get("name", "khan"))))
+    if members.size() >= 2:
+        coalition_state = CoalitionRules.form_coalition(members)
+        _set_status("Против вас сложилась коалиция: %s" % ", ".join(members))
+
+
+func _update_fatigue(delta: float) -> void:
+    for i in range(units.size()):
+        var unit: Dictionary = units[i]
+        if float(unit.get("hp", 0.0)) <= 0.0:
+            continue
+        var order := str(unit.get("order", "idle"))
+        if order in ["move", "attack_move", "retreat", "attack_building"]:
+            unit["fatigue"] = FatigueRules.on_march(float(unit.get("fatigue", 0.0)), delta)
+        if str(season_state.get("name", "")) == "Зима" and int(resources.get("food", 0)) < 80 and int(unit.get("combat_target_index", -1)) >= 0:
+            unit["fatigue"] = FatigueRules.on_winter_combat_no_food(float(unit.get("fatigue", 0.0)), true, false)
+        for building in buildings:
+            if bool(building.get("enemy", true)) or str(building.get("kind", "")) != "aul":
+                continue
+            if Vector2(unit.get("pos", Vector2.ZERO)).distance_to(Vector2(building.get("pos", Vector2.ZERO))) < 160.0:
+                unit["fatigue"] = FatigueRules.rest_in_city(float(unit.get("fatigue", 0.0)), delta)
+                break
+        units[i] = unit
+
+
+func _event_choice(choice_index: int) -> void:
+    if pending_event.is_empty():
+        _set_status("Нет активного события.")
+        return
+    var choices: Array = pending_event.get("choices", [])
+    if choice_index < 0 or choice_index >= choices.size():
+        return
+    _resolve_pending_event(str(choices[choice_index]))
+
+
+func _event_choice_label(choice: String) -> String:
+    match choice:
+        "spend_food": return "Заплатить 150 еды"
+        "lose_food": return "Потерять урожай"
+        "burn_fields": return "Сжечь поля (50 дерева)"
+        "lose_half_food": return "Потерять половину еды"
+        "accept_sufism": return "Принять суфизм"
+        "refuse": return "Отказаться"
+        "pay": return "Уплатить 200 золота"
+        "war": return "Отказать — война"
+        "accept_quest": return "Принять защиту"
+        "refuse_relation": return "Отказать племени"
+        "give_riders": return "Дать 4 всадника"
+        "military_anger": return "Отказать военным"
+        _: return choice
+
+
 func _update_internal_events(delta: float) -> void:
     var phase3_enabled := bool(world_features.get("court", false)) or bool(world_features.get("tribes", false))
     event_timer += delta
@@ -1698,6 +1777,15 @@ func _update_internal_events(delta: float) -> void:
     event_timer = 0.0
     pending_event = InternalEvents.pick(randi())
     _set_status("Событие: %s" % str(pending_event.get("title", pending_event.get("id", ""))))
+    var choices: Array = pending_event.get("choices", [])
+    for i in range(event_choice_buttons.size()):
+        var event_button: Button = event_choice_buttons[i]
+        if i < choices.size():
+            event_button.text = _event_choice_label(str(choices[i]))
+            event_button.disabled = false
+        else:
+            event_button.text = "—"
+            event_button.disabled = true
     _refresh_hud()
 
 
@@ -1726,6 +1814,9 @@ func _resolve_pending_event(choice: String) -> void:
     court_state["military"] = float(result.get("military_influence", court_state.get("military", 50.0)))
     _set_status(str(result.get("message", "Событие обработано.")))
     pending_event = {}
+    for event_button in event_choice_buttons:
+        event_button.disabled = true
+        event_button.text = "Выбор"
     _refresh_hud()
 
 
