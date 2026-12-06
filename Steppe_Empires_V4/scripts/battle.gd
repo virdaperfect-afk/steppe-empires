@@ -187,12 +187,12 @@ func _make_hud() -> void:
         ["Джигит", "jigit"],
         ["Батыр", "batyr"],
         ["Таран", "ram"],
-        ["Осадная башня", "siege_tower"]
+        ["Башня", "siege_tower"]
     ]
     for item in recruits:
         var button := Button.new()
         button.text = item[0]
-        button.custom_minimum_size = Vector2(84, 48)
+        button.custom_minimum_size = Vector2(72, 48)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_hire.bind(item[1]))
         recruit_row.add_child(button)
