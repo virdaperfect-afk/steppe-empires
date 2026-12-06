@@ -84,6 +84,7 @@ static func surrender_eligible(city: Dictionary) -> bool:
     return (
         float(city.get("morale", 100.0)) < 30.0
         or current_citadel_hp / initial_citadel_hp < 0.4
+        or int(city.get("breached_segments", 0)) >= 3
         or float(city.get("food", 1.0)) <= 0.0
         or current_defenders / initial_defenders < 0.25
         or attacker_strength >= 4.0 * garrison_strength
