@@ -2596,6 +2596,9 @@ func _update_projectiles(delta: float) -> void:
             incoming_damage *= _wall_incoming_damage_multiplier(target)
             incoming_damage *= _siege_cover_damage_multiplier(target)
             target["hp"] = float(target["hp"]) - incoming_damage
+            target = UnitAnimState.on_take_hit(target, 0.2)
+            if float(target["hp"]) <= 0.0:
+                target["anim_state"] = "death"
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
