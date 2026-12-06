@@ -1440,13 +1440,13 @@ func _run_tests() -> void:
     conquest_battle.set("city_state", conquered_city)
     conquest_battle.call("_start_city_rebellion")
     var conquest_rebel_units: Array = conquest_battle.get("units")
-    var rebel_count := 0
+    var conquest_rebel_count := 0
     for rebel_index in range(conquest_rebel_units.size()):
         if bool(conquest_rebel_units[rebel_index].get("rebel", false)):
-            rebel_count += 1
+            conquest_rebel_count += 1
             conquest_rebel_units[rebel_index]["hp"] = 0.0
     conquest_battle.set("units", conquest_rebel_units)
-    if rebel_count <= 0:
+    if conquest_rebel_count <= 0:
         _fail("Low loyalty must spawn a rebel wave inside the captured city.")
         return
     var city_food_before := float(conquest_battle.get("city_state").get("food", 0.0))
