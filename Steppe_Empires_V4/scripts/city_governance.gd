@@ -27,7 +27,7 @@ static func loyalty_delta(city: Dictionary, authority: float = 0.0, elapsed: flo
     if GOVERNORS.has(governor_type):
         delta += float(GOVERNORS[governor_type]["bonus"])
     if governor_type == "local_noble":
-        delta += float(city.get("culture_penalty", 0.012)) * 0.5
+        delta -= float(city.get("culture_penalty", 0.012)) * 0.5
     else:
         delta -= float(city.get("culture_penalty", 0.0))
 
