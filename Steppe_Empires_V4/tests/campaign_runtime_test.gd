@@ -1,0 +1,84 @@
+extends SceneTree
+## Verifies campaign mode is opt-in and mission progress reads live Battle state.
+
+const CampaignRuntime = preload("res://scripts/campaign_runtime.gd")
+const SAVE_PATH := "user://steppe_campaign_progress.cfg"
+
+func _initialize() -> void:
+    call_deferred("_run_tests")
+
+func _run_tests() -> void:
+    var config := ConfigFile.new()
+    config.set_value("campaign", "completed_scenarios", [])
+    if config.save(SAVE_PATH) != OK:
+        _fail("Could not reset isolated campaign progression fixture.")
+        return
+
+    var packed: PackedScene = load("res://scenes/Battle.tscn")
+    if packed == null:
+        _fail("Battle scene could not be loaded.")
+        return
+
+    CampaignRuntime.campaign_requested = false
+    var free_battle: Node = packed.instantiate()
+    root.add_child(free_battle)
+    await process_frame
+    await process_frame
+    if free_battle.get_node_or_null("CampaignRuntime") != null:
+        _fail("Free play must not attach an active campaign runtime.")
+        return
+    free_battle.queue_free()
+    await process_frame
+
+    CampaignRuntime.campaign_requested = true
+    var campaign_battle: Node = packed.instantiate()
+    root.add_child(campaign_battle)
+    await process_frame
+    var runtime: Node = campaign_battle.get_node_or_null("CampaignRuntime")
+    if runtime == null:
+        _fail("Campaign launch did not keep its campaign runtime.")
+        return
+    var state: Dictionary = runtime.get("state")
+    if str(state.get("scenario_id", "")) != "bukhara_siege":
+        _fail("A fresh campaign must start with the Bukhara siege scenario.")
+        return
+    if CampaignRuntime.campaign_requested:
+        _fail("Campaign launch flag was not consumed by the runtime.")
+        return
+
+    var units: Array = campaign_battle.get("units")
+    units.append({"id": 90001, "kind": "caravan", "enemy": false, "caravan_completed": true})
+    campaign_battle.set("units", units)
+    var tribes: Array = campaign_battle.get("tribes")
+    if tribes.is_empty():
+        _fail("Campaign fixture did not initialize independent tribes.")
+        return
+    var first_tribe: Dictionary = tribes[0]
+    first_tribe["alliance"] = true
+    tribes[0] = first_tribe
+    campaign_battle.set("tribes", tribes)
+    var city_state: Dictionary = campaign_battle.get("city_state")
+    city_state["captured"] = true
+    campaign_battle.set("city_state", city_state)
+
+    var snapshot: Dictionary = runtime.call("_snapshot")
+    if int(snapshot.get("completed_caravans", 0)) != 1:
+        _fail("Campaign snapshot did not count a returned caravan.")
+        return
+    if int(snapshot.get("tribe_alliances", 0)) != 1:
+        _fail("Campaign snapshot did not count a real allied tribe.")
+        return
+    if not bool(snapshot.get("city_captured", false)):
+        _fail("Campaign snapshot did not detect the captured city state.")
+        return
+
+    campaign_battle.queue_free()
+    await process_frame
+    CampaignRuntime.campaign_requested = false
+    print("CAMPAIGN RUNTIME TESTS PASSED")
+    quit(0)
+
+func _fail(message: String) -> void:
+    push_error("CAMPAIGN RUNTIME TEST FAILED: " + message)
+    CampaignRuntime.campaign_requested = false
+    quit(1)
