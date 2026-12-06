@@ -1312,6 +1312,40 @@ func _run_tests() -> void:
     if tower_target_index < 0 or float(tower_units[tower_target_index]["hp"]) >= tower_target_hp:
         _fail("Archer watchtower projectile did not damage its selected enemy target.")
         return
+
+    var siege_tower_wall: Dictionary = siege_buildings[target_wall_index]
+    var siege_wall_position := Vector2(siege_tower_wall["pos"])
+    var bridge_approach := siege_wall_position + Vector2(0.0, 120.0)
+    var bridge_destination := siege_wall_position + Vector2(0.0, -120.0)
+    if bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A wall assault bridge opened without a deployed mobile siege tower.")
+        return
+    siege_battle.call("_spawn", "siege_tower", siege_wall_position + Vector2(0.0, 82.0), false)
+    var siege_tower_units: Array = siege_battle.get("units")
+    var mobile_tower_index := -1
+    for mobile_index in range(siege_tower_units.size()):
+        if not bool(siege_tower_units[mobile_index]["enemy"]) and str(siege_tower_units[mobile_index]["kind"]) == "siege_tower":
+            mobile_tower_index = mobile_index
+            break
+    if mobile_tower_index < 0:
+        _fail("Mobile siege tower could not be recruited or spawned.")
+        return
+    if not bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A deployed siege tower did not open an assault bridge through the nearby intact enemy wall.")
+        return
+    var bridge_spear := {"id": -9001, "kind": "spear", "enemy": false, "pos": bridge_approach}
+    if not is_equal_approx(float(siege_battle.call("_siege_cover_damage_multiplier", bridge_spear)), 0.85):
+        _fail("Friendly infantry near the mobile siege tower did not receive its cover bonus.")
+        return
+    bridge_spear["pos"] = bridge_approach + Vector2(180.0, 0.0)
+    if not is_equal_approx(float(siege_battle.call("_siege_cover_damage_multiplier", bridge_spear)), 1.0):
+        _fail("Mobile siege tower cover bonus incorrectly applied outside its protection radius.")
+        return
+    siege_tower_units[mobile_tower_index]["pos"] = siege_wall_position + Vector2(0.0, 260.0)
+    siege_battle.set("units", siege_tower_units)
+    if bool(siege_battle.call("_siege_tower_bridge_open", bridge_approach, bridge_destination, false)):
+        _fail("A distant mobile siege tower incorrectly kept the wall assault bridge open.")
+        return
     siege_battle.queue_free()
 
     print("PASS: battle scene, battering ram recruitment and wall damage, stable projectile targeting after casualty cleanup, archer flight and retreat, tactical protection, recruitment, costs, attack-move, population cleanup, selection remap, independent enemy economy, and worker gathering.")
