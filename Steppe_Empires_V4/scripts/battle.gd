@@ -6,6 +6,10 @@ const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
 const CombatRules = preload("res://scripts/combat_rules.gd")
 const PrisonersRules = preload("res://scripts/prisoners.gd")
+const FameRules = preload("res://scripts/fame.gd")
+const SpiesRules = preload("res://scripts/spies.gd")
+const NightRules = preload("res://scripts/night_cycle.gd")
+const DiseaseRules = preload("res://scripts/disease.gd")
 const BuildingEconomy = preload("res://scripts/building_economy.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
@@ -41,6 +45,11 @@ var city_surrender_available := false
 var city_cruelty_timer := 0.0
 var player_authority := 0.0
 var player_prisoners := 0
+var player_fame := 0.0
+var player_epithet := ""
+var cavalry_wins := 0
+var player_has_spy := false
+var night_elapsed := 0.0
 var player_slaves := 0
 var battle_captures := 0
 var player_fear := 0.0
@@ -1699,6 +1708,7 @@ func _process(delta: float) -> void:
         return
 
     game_time += delta
+    night_elapsed += delta
     _update_phase3(delta)
     _prune_morale_events()
     _process_mouse_edge_scroll(delta)
@@ -3012,6 +3022,45 @@ func _choose_enemy_recruit() -> String:
 
 func _is_inside_enemy_city(position: Vector2) -> bool:
     return Rect2(Vector2(3200.0, 650.0), Vector2(750.0, 750.0)).has_point(position)
+
+
+func _is_night_time() -> bool:
+    return NightRules.feature_enabled(world_features) and NightRules.is_night(night_elapsed)
+
+
+func _hire_spy() -> void:
+    if not SpiesRules.feature_enabled(world_features):
+        _set_status("Шпионаж ещё не доступен.")
+        return
+    if player_has_spy:
+        _set_status("Шпион уже нанят.")
+        return
+    var result: Dictionary = SpiesRules.hire(int(resources.get("gold", 0)))
+    if not bool(result.get("accepted", false)):
+        _set_status("Нужно 80 золота и свободный слот шпиона.")
+        return
+    resources["gold"] = int(result["gold"])
+    player_has_spy = true
+    _set_status("Шпион нанят (−80 золота).")
+    _refresh_hud()
+
+
+func _fame_enabled() -> bool:
+    return FameRules.feature_enabled(world_features)
+
+
+func _on_field_victory_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_field_victory(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
+
+
+func _on_city_capture_fame() -> void:
+    if not _fame_enabled():
+        return
+    player_fame = FameRules.add_city_capture(player_fame)
+    player_epithet = FameRules.pick_epithet(player_fear, player_respect, cavalry_wins, 0, player_epithet)
 
 
 func _prisoners_enabled() -> bool:
