@@ -927,7 +927,12 @@ func _spawn(kind: String, position: Vector2, enemy: bool) -> void:
         "reserve": false,
         "combat_target_index": -1,
         "target_scan_timer": 0.0,
-        "target_scan_ready": false
+        "target_scan_ready": false,
+        "facing": Vector2.RIGHT,
+        "anim_state": "idle",
+        "anim_time": randf_range(0.0, TAU),
+        "attack_time": 0.0,
+        "hit_time": 0.0
     })
     if not enemy:
         population += 1
@@ -1649,6 +1654,16 @@ func _process(delta: float) -> void:
                 continue
 
         unit["cooldown"] = float(unit["cooldown"]) - delta
+        unit["anim_time"] = float(unit.get("anim_time", 0.0)) + delta
+        unit["attack_time"] = maxf(0.0, float(unit.get("attack_time", 0.0)) - delta)
+        unit["hit_time"] = maxf(0.0, float(unit.get("hit_time", 0.0)) - delta)
+        var animation_start_position: Vector2 = unit["pos"]
+        if float(unit["hit_time"]) > 0.0:
+            unit["anim_state"] = "hit"
+        elif float(unit["attack_time"]) > 0.0:
+            unit["anim_state"] = "attack"
+        else:
+            unit["anim_state"] = "idle"
         var morale_timer := float(unit.get("morale_update_timer", 0.0)) + delta
         if morale_timer >= 0.4:
             _update_morale(i, morale_timer)
@@ -1729,6 +1744,8 @@ func _process(delta: float) -> void:
                         building_damage = 0.0
                     if str(unit.get("kind", "")) == "ram":
                         building_damage *= 3.0 if str(target_building.get("kind", "")) == "wall" else 2.0
+                    unit["anim_state"] = "attack"
+                    unit["attack_time"] = 0.32
                     target_building["hp"] = maxf(0.0, previous_building_hp - building_damage)
                     buildings[target_building_index] = target_building
                     if str(target_building.get("kind", "")) == "wall" and previous_building_hp > 0.0 and float(target_building["hp"]) <= 0.0:
@@ -1758,6 +1775,7 @@ func _process(delta: float) -> void:
                 if node_distance > float(node["radius"]):
                     unit["pos"] = _move_with_terrain(Vector2(unit["pos"]), Vector2(node["pos"]), _effective_unit_speed(unit), delta, str(unit["kind"]), bool(unit["enemy"]))
                 else:
+                    unit["anim_state"] = "work"
                     unit["gather_timer"] = float(unit["gather_timer"]) + delta
                     if float(unit["gather_timer"]) >= 1.5:
                         unit["gather_timer"] = 0.0
@@ -1793,9 +1811,18 @@ func _process(delta: float) -> void:
                             "damage": projectile_damage,
                             "speed": 280.0
                         })
+                        unit["anim_state"] = "attack"
+                        unit["attack_time"] = 0.28
+                        unit["facing"] = (Vector2(target["pos"]) - Vector2(unit["pos"])).normalized()
                         unit["cooldown"] = 1.4
                     else:
                         target["hp"] = float(target["hp"]) - _cavalry_attack_damage(unit, target, _is_flanking_position(i, target_index)) * _morale_damage_factor(unit)
+                        target["anim_state"] = "hit"
+                        target["hit_time"] = 0.24
+                        target["facing"] = (Vector2(unit["pos"]) - Vector2(target["pos"])).normalized()
+                        unit["anim_state"] = "attack"
+                        unit["attack_time"] = 0.34
+                        unit["facing"] = (Vector2(target["pos"]) - Vector2(unit["pos"])).normalized()
                         unit["cooldown"] = 1.0
                         units[target_index] = target
             else:
@@ -1826,6 +1853,19 @@ func _process(delta: float) -> void:
                 unit["target_scan_ready"] = false
                 unit["target_scan_timer"] = 0.0
 
+        var actual_movement: Vector2 = Vector2(unit["pos"]) - animation_start_position
+        if actual_movement.length_squared() > 0.04:
+            unit["facing"] = actual_movement.normalized()
+            if float(unit["hit_time"]) <= 0.0 and float(unit["attack_time"]) <= 0.0:
+                unit["anim_state"] = "run" if _effective_unit_speed(unit) >= 125.0 else "walk"
+        elif float(unit["hit_time"]) > 0.0:
+            unit["anim_state"] = "hit"
+        elif float(unit["attack_time"]) > 0.0:
+            unit["anim_state"] = "attack"
+        elif str(unit.get("order", "")) in ["gather", "build"]:
+            unit["anim_state"] = "work"
+        else:
+            unit["anim_state"] = "idle"
         unit["pos"] = _world_clamp(unit["pos"])
         units[i] = unit
 
@@ -2241,6 +2281,8 @@ func _update_projectiles(delta: float) -> void:
             incoming_damage *= _wall_incoming_damage_multiplier(target)
             incoming_damage *= _siege_cover_damage_multiplier(target)
             target["hp"] = float(target["hp"]) - incoming_damage
+            target["anim_state"] = "hit"
+            target["hit_time"] = 0.24
             units[target_index] = target
         else:
             projectile["pos"] = projectile_position.move_toward(target_position, travel)
@@ -3111,6 +3153,104 @@ func _clamp_camera() -> void:
     camera_pos.y = clampf(camera_pos.y, min_y, max_y)
 
 
+func _draw_animated_unit(unit: Dictionary, is_selected: bool) -> void:
+    var p: Vector2 = unit["pos"]
+    var facing: Vector2 = unit.get("facing", Vector2.RIGHT)
+    if facing.length_squared() < 0.001:
+        facing = Vector2.RIGHT
+    facing = facing.normalized()
+    var side := Vector2(-facing.y, facing.x)
+    var kind := str(unit.get("kind", "spear"))
+    var state := str(unit.get("anim_state", "idle"))
+    var phase := float(unit.get("anim_time", 0.0)) * (12.0 if state == "run" else 7.5)
+    var stride := sin(phase) * (5.0 if state in ["walk", "run"] else 1.0)
+    var recoil := 3.0 if state == "hit" else 0.0
+    var reach := 12.0 if state == "attack" else 0.0
+    var team := Color("#a83d35") if bool(unit.get("enemy", false)) else Color("#276b9a")
+    var cloth := Color("#cba45e") if kind == "peasant" else team
+    var skin := Color("#c99b73")
+
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-12, 10), p + Vector2(0, 6), p + Vector2(12, 10), p + Vector2(0, 14)
+    ]), Color(0.10, 0.08, 0.06, 0.25))
+
+    if _is_cavalry(kind):
+        var horse := p + Vector2(0, 5)
+        var horse_head := horse + facing * 15.0
+        var leg_a := horse - facing * 5.0 + side * 7.0 + Vector2(0, stride)
+        var leg_b := horse - facing * 5.0 - side * 7.0 - Vector2(0, stride)
+        var leg_c := horse + facing * 7.0 + side * 7.0 - Vector2(0, stride)
+        var leg_d := horse + facing * 7.0 - side * 7.0 + Vector2(0, stride)
+        draw_colored_polygon(PackedVector2Array([
+            horse - facing * 13.0 - side * 7.0,
+            horse + facing * 12.0 - side * 8.0,
+            horse + facing * 14.0 + side * 7.0,
+            horse - facing * 13.0 + side * 7.0
+        ]), Color("#79543a"))
+        draw_line(horse - facing * 10.0, horse - facing * 22.0 - side * 4.0, Color("#5b3e2d"), 3.0, true)
+        draw_line(horse + facing * 8.0, horse_head, Color("#79543a"), 5.0, true)
+        draw_circle(horse_head, 4.0, Color("#8f6748"))
+        draw_line(horse - facing * 5.0 + side * 6.0, leg_a + Vector2(0, 7), Color("#4b3526"), 3.0, true)
+        draw_line(horse - facing * 5.0 - side * 6.0, leg_b + Vector2(0, 7), Color("#4b3526"), 3.0, true)
+        draw_line(horse + facing * 7.0 + side * 6.0, leg_c + Vector2(0, 7), Color("#4b3526"), 3.0, true)
+        draw_line(horse + facing * 7.0 - side * 6.0, leg_d + Vector2(0, 7), Color("#4b3526"), 3.0, true)
+        var rider := p - Vector2(0, 11) - facing * recoil
+        draw_colored_polygon(PackedVector2Array([
+            rider - side * 5.0 + Vector2(0, -5),
+            rider + side * 5.0 + Vector2(0, -5),
+            rider + side * 4.0 + Vector2(0, 5),
+            rider - side * 4.0 + Vector2(0, 5)
+        ]), cloth)
+        draw_circle(rider + Vector2(0, -11), 4.0, skin)
+        draw_arc(rider + Vector2(0, -12), 4.4, PI, TAU, 12, Color("#49372a"), 2.0, true)
+        if kind == "jigit":
+            var bow_center := rider + facing * 8.0
+            draw_arc(bow_center, 9.0, -1.2, 1.2, 12, Color("#8b5c35"), 2.0, true)
+            draw_line(bow_center + facing * 9.0, bow_center - facing * 9.0, Color("#dfd3b8"), 1.0, true)
+        else:
+            var lance_start := rider + side * 4.0
+            var lance_end := lance_start + facing * (27.0 + reach) + Vector2(0, -8)
+            draw_line(lance_start, lance_end, Color("#76502e"), 2.5, true)
+            draw_line(lance_end - facing * 4.0, lance_end + facing * 4.0, Color("#d9d3c4"), 2.0, true)
+    else:
+        var body := p + Vector2(0, -3) - facing * recoil
+        var head := body + Vector2(0, -12)
+        var left_foot := p + side * 4.0 + Vector2(0, 8) + facing * stride
+        var right_foot := p - side * 4.0 + Vector2(0, 8) - facing * stride
+        draw_line(body + side * 2.0, left_foot, Color("#342b25"), 3.0, true)
+        draw_line(body - side * 2.0, right_foot, Color("#342b25"), 3.0, true)
+        draw_colored_polygon(PackedVector2Array([
+            body - side * 6.0 + Vector2(0, -5),
+            body + side * 6.0 + Vector2(0, -5),
+            body + side * 5.0 + Vector2(0, 7),
+            body - side * 5.0 + Vector2(0, 7)
+        ]), cloth)
+        var arm_swing := reach if state == "attack" else (stride * 0.55 if state in ["walk", "run"] else 0.0)
+        draw_line(body + side * 4.0, head + side * 5.0 + facing * arm_swing, skin, 3.0, true)
+        draw_line(body - side * 4.0, head - side * 5.0, skin, 3.0, true)
+        draw_circle(head, 4.2, skin)
+        draw_arc(head + Vector2(0, -1), 4.4, PI, TAU, 12, Color("#4c392b"), 2.0, true)
+        if kind == "spear":
+            var weapon_start := body + side * 5.0
+            var weapon_end := weapon_start + facing * (25.0 + reach) + Vector2(0, -7)
+            draw_line(weapon_start, weapon_end, Color("#76502e"), 2.5, true)
+            draw_line(weapon_end - facing * 4.0, weapon_end + facing * 4.0, Color("#d9d3c4"), 2.0, true)
+        elif kind == "archer":
+            var bow_center := body + facing * 8.0
+            draw_arc(bow_center, 9.0, -1.2, 1.2, 12, Color("#8b5c35"), 2.0, true)
+            draw_line(bow_center + facing * 9.0, bow_center - facing * 9.0, Color("#dfd3b8"), 1.0, true)
+        elif kind == "peasant":
+            var tool_start := body + side * 5.0
+            draw_line(tool_start, tool_start + facing * 12.0 + Vector2(0, 7.0 if state == "work" else 0.0), Color("#76502e"), 2.5, true)
+
+    if float(unit.get("hp", 0.0)) < float(unit.get("max_hp", 1.0)):
+        var health_ratio := clampf(float(unit["hp"]) / maxf(1.0, float(unit["max_hp"])), 0.0, 1.0)
+        draw_rect(Rect2(p + Vector2(-14, -25), Vector2(28, 4)), Color("#3a2520"))
+        draw_rect(Rect2(p + Vector2(-14, -25), Vector2(28.0 * health_ratio, 4)), Color("#64c45e"))
+    if is_selected:
+        draw_arc(p, 20.0, 0.0, TAU, 24, Color("#f4d35e"), 2.0)
+
+
 func _draw() -> void:
     draw_set_transform(
         get_viewport_rect().size * 0.5 - camera_pos * camera_zoom,
@@ -3289,20 +3429,9 @@ func _draw() -> void:
             draw_circle(p + Vector2(-16, 16), 6.0, Color("#3b3027"))
             draw_circle(p + Vector2(16, 16), 6.0, Color("#3b3027"))
             draw_colored_polygon(PackedVector2Array([p + Vector2(22, -9), p + Vector2(36, -5), p + Vector2(22, -1)]), Color("#c5a06a"))
-        elif str(unit["kind"]) == "jigit" or str(unit["kind"]) == "batyr":
-            draw_circle(p + Vector2(0, 5), 13.0, Color("#4b3526"))
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-4, -12), p + Vector2(12, -3), p + Vector2(5, 11), p + Vector2(-9, 7)]), unit_color)
-            draw_line(p + Vector2(-4, -7), p + Vector2(13, -17), Color("#ead8b5"), 2.0)
-        elif str(unit["kind"]) == "archer":
-            draw_circle(p, 12.0, unit_color)
-            draw_arc(p + Vector2(7, 0), 11.0, -1.2, 1.2, 16, Color("#e8d6ac"), 2.0)
-            draw_line(p + Vector2(5, -9), p + Vector2(5, 9), Color("#e8d6ac"), 1.5)
-        elif str(unit["kind"]) == "spear":
-            draw_colored_polygon(PackedVector2Array([p + Vector2(0, -14), p + Vector2(12, 9), p + Vector2(-12, 9)]), unit_color)
-            draw_line(p + Vector2(0, -18), p + Vector2(0, 15), Color("#e6d8b5"), 2.0)
         else:
-            draw_circle(p, 11.0, unit_color)
-            draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 10)), Color("#ead8b5"), true)
+            _draw_animated_unit(unit, selected.has(i))
+            continue
         if float(unit["hp"]) < float(unit["max_hp"]):
             draw_rect(Rect2(unit["pos"] + Vector2(-14, -22), Vector2(28, 4)), Color("#3a2520"))
             draw_rect(
