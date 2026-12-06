@@ -81,10 +81,12 @@ static func surrender_eligible(city: Dictionary) -> bool:
     var current_citadel_hp := float(city.get("citadel_hp", initial_citadel_hp))
     var attacker_strength := float(city.get("attacker_strength", 0.0))
     var garrison_strength := maxf(1.0, float(city.get("garrison_strength", 1.0)))
+    var wall_segments_total := int(city.get("wall_segments_total", 0))
+    var required_breaches := maxi(3, ceili(float(wall_segments_total) * 0.75)) if wall_segments_total > 0 else 3
     return (
         float(city.get("morale", 100.0)) < 30.0
         or current_citadel_hp / initial_citadel_hp < 0.4
-        or int(city.get("breached_segments", 0)) >= 3
+        or int(city.get("breached_segments", 0)) >= required_breaches
         or float(city.get("food", 1.0)) <= 0.0
         or current_defenders / initial_defenders < 0.25
         or attacker_strength >= 4.0 * garrison_strength
