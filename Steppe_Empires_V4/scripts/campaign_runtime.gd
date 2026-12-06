@@ -33,6 +33,10 @@ func _ready() -> void:
 		if state.is_empty():
 			push_error("Campaign scenario failed to initialize: " + scenario)
 			return
+		if scenario == "council":
+			battle.set("campaign_truce_until", float(battle.get("game_time")) + 90.0)
+			if battle.has_method("_set_status"):
+				battle.call("_set_status", "Совет племён: действует 90-секундное перемирие. Боевые действия временно запрещены.")
 		_build_hud(str(state.get("title", "Кампания")), "")
 		_scan_enemies()
 		_refresh_hud()
