@@ -4,6 +4,7 @@ const CityRules = preload("res://scripts/city_governance.gd")
 const WorldRules = preload("res://scripts/world_systems.gd")
 const DiplomacyRules = preload("res://scripts/diplomacy.gd")
 const TradeRules = preload("res://scripts/trade_systems.gd")
+const SteppeBuildingVisuals = preload("res://scripts/building_visuals.gd")
 const WORLD_SIZE := Vector2(4096.0, 4096.0)
 const UNIT_DATA_PATH := "res://data/units.json"
 const START_POSITION := Vector2(650.0, 3000.0)
@@ -3131,6 +3132,7 @@ func _draw() -> void:
     # Rocky ridge and its narrow pass are both visible and enforced by the A* grid.
     draw_rect(Rect2(Vector2(2420, 900), Vector2(500, 720)), Color("#827b70"))
     draw_rect(Rect2(Vector2(2600, 1450), Vector2(180, 170)), Color("#b8a47a"))
+    SteppeBuildingVisuals.draw_terrain_texture(self, WORLD_SIZE)
     for ridge_index in range(6):
         var ridge_x := 2460.0 + float(ridge_index) * 82.0
         var ridge_y := 980.0 + float((ridge_index % 3)) * 150.0
@@ -3180,78 +3182,7 @@ func _draw() -> void:
     draw_line(Vector2(3615.0, 1135.0), Vector2(3576.0, 1098.0), Color("#c09a63"), 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(3440.0, 1210.0), "ЮЖНЫЕ ВОРОТА", HORIZONTAL_ALIGNMENT_LEFT, 140.0, 13, Color("#4c3928"))
     for building in buildings:
-        var p: Vector2 = building["pos"]
-        var kind := str(building["kind"])
-        var tint := Color("#73543c") if bool(building["enemy"]) else Color("#526b43")
-        if kind == "watchtower":
-            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#765438"), true)
-            draw_rect(Rect2(p + Vector2(-31, -27), Vector2(62, 12)), Color("#b38a52"), true)
-            draw_rect(Rect2(p + Vector2(-24, -18), Vector2(48, 36)), Color("#d2b579"), false, 3.0)
-            draw_line(p + Vector2(-28, -25), p + Vector2(-28, 22), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(28, -25), p + Vector2(28, 22), Color("#4b3020"), 5.0)
-            draw_line(p + Vector2(-20, -35), p + Vector2(20, -35), Color("#ead6ad"), 3.0)
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-36, -27), p + Vector2(0, -55), p + Vector2(36, -27)]), Color("#8e3f2f"))
-            draw_circle(p + Vector2(0, -8), 8.0, tint.lightened(0.25))
-            if float(building["hp"]) < float(building["max_hp"]):
-                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64, 5)), Color("#342820"))
-                draw_rect(Rect2(p + Vector2(-32, 34), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
-            continue
-        if kind == "wall":
-            var wall_axis := Vector2.RIGHT.rotated(float(building.get("rotation", 0.0)))
-            var wall_normal := wall_axis.orthogonal()
-            if float(building["hp"]) <= 0.0:
-                var rubble := PackedVector2Array([
-                    p - wall_axis * 48.0 - wall_normal * 5.0,
-                    p - wall_axis * 34.0 - wall_normal * 16.0,
-                    p - wall_axis * 18.0 - wall_normal * 3.0,
-                    p - wall_axis * 4.0 - wall_normal * 13.0,
-                    p + wall_axis * 12.0 - wall_normal * 2.0,
-                    p + wall_axis * 31.0 - wall_normal * 12.0,
-                    p + wall_axis * 48.0 + wall_normal * 4.0,
-                    p + wall_axis * 28.0 + wall_normal * 12.0,
-                    p + wall_axis * 4.0 + wall_normal * 7.0,
-                    p - wall_axis * 16.0 + wall_normal * 16.0,
-                    p - wall_axis * 36.0 + wall_normal * 8.0
-                ])
-                draw_colored_polygon(rubble, Color("#74634f"))
-                draw_line(p - wall_axis * 34.0 - wall_normal * 2.0, p + wall_axis * 32.0 + wall_normal * 5.0, Color("#b49a72"), 4.0)
-                continue
-            var wall_corners := PackedVector2Array([
-                p - wall_axis * 58.0 - wall_normal * 18.0,
-                p + wall_axis * 58.0 - wall_normal * 18.0,
-                p + wall_axis * 58.0 + wall_normal * 18.0,
-                p - wall_axis * 58.0 + wall_normal * 18.0
-            ])
-            draw_colored_polygon(wall_corners, tint)
-            for corner_index in range(4):
-                draw_line(wall_corners[corner_index], wall_corners[(corner_index + 1) % 4], Color("#d2b579"), 3.0)
-            for crenel_index in range(5):
-                var crenel_position := p + wall_axis * (float(crenel_index) - 2.0) * 24.0
-                draw_line(crenel_position - wall_normal * 18.0, crenel_position - wall_normal * 28.0, Color("#ead6ad"), 5.0)
-            if float(building["hp"]) < float(building["max_hp"]):
-                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * 32.0, Color("#342820"), 5.0)
-                draw_line(p + wall_normal * 29.0 - wall_axis * 32.0, p + wall_normal * 29.0 + wall_axis * (32.0 * float(building["hp"]) / float(building["max_hp"])), Color("#76bb61"), 5.0)
-            continue
-        var half := Vector2(48, 38)
-        if kind == "aul": half = Vector2(82, 68)
-        elif kind == "palace": half = Vector2(94, 82)
-        elif kind == "wall": half = Vector2(58, 18)
-        elif kind == "house": half = Vector2(42, 34)
-        elif kind == "barracks" or kind == "stable": half = Vector2(58, 42)
-        draw_rect(Rect2(p - half, half * 2.0), tint, true)
-        draw_rect(Rect2(p - half, half * 2.0), Color("#d2b579"), false, 3.0)
-        if kind == "palace":
-            draw_colored_polygon(PackedVector2Array([p + Vector2(-62, -10), p, p + Vector2(62, -10), p + Vector2(0, -75)]), Color("#bd8b4e"))
-            draw_string(ThemeDB.fallback_font, p + Vector2(-42, 5), "ДВОРЕЦ", HORIZONTAL_ALIGNMENT_LEFT, 100, 15, Color("#fff0cf"))
-        elif kind == "aul":
-            draw_string(ThemeDB.fallback_font, p + Vector2(-36, 5), "АИЛ", HORIZONTAL_ALIGNMENT_LEFT, 80, 18, Color.WHITE)
-        elif kind == "wall":
-            draw_line(p + Vector2(-50, 0), p + Vector2(50, 0), Color("#9d8b6d"), 8.0)
-        if not bool(building["completed"]):
-            draw_arc(p, 58.0, 0.0, TAU * float(building["progress"]), 24, Color("#f3d37a"), 4.0)
-        if float(building["hp"]) < float(building["max_hp"]):
-            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64, 5)), Color("#342820"))
-            draw_rect(Rect2(p + Vector2(-32, half.y + 8), Vector2(64.0 * float(building["hp"]) / float(building["max_hp"]), 5)), Color("#76bb61"))
+        SteppeBuildingVisuals.draw_building(self, building)
 
     for projectile in projectiles:
         var arrow_position: Vector2 = projectile["pos"]
