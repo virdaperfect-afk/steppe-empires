@@ -615,7 +615,7 @@ func _run_tests() -> void:
         return
     battle.call("_action", "attack_move")
     battle.call("_issue_order_at", Vector2(900, 900))
-    var hud_layer: Node = battle.get_node_or_null("CanvasLayer")
+    var hud_layer: Node = battle.get_node_or_null("HUD")
     if hud_layer == null or hud_layer.get_node_or_null("Minimap") == null:
         _fail("2D RTS HUD did not create its tactical minimap.")
         return
