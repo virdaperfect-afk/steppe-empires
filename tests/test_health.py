@@ -412,3 +412,57 @@ def test_scene_plan_rejects_more_than_thirty_scenes():
     script = "\n\n".join(["Абзац."] * 31)
     with pytest.raises(ValueError, match="no more than 30"):
         build_scene_plan("Много сцен", script, 120)
+
+
+def test_dashboard_serves_cyberpunk_ui():
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "VIRDA // Creator OS" in response.text
+    assert "style.css" in response.text
+
+
+def test_dashboard_api_requires_bearer(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    response = TestClient(app).get("/api/dashboard")
+    assert response.status_code == 401
+
+
+def test_dashboard_content_api_create_and_update(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "dashboard.sqlite3"))
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer dashboard-test-token"}
+    created = client.post("/api/content", headers=headers, json={
+        "title": "Светлячки", "premise": "Почему они светятся?", "target_date": ""
+    })
+    assert created.status_code == 200
+    item = created.json()
+    listed = client.get("/api/content", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()[0]["id"] == item["id"]
+    saved = client.patch("/api/content/" + item["id"], headers=headers,
+                         json={"script": "Короткий сценарий о светлячках.", "status": "script"})
+    assert saved.status_code == 200
+    assert saved.json()["item"]["status"] == "script"
+
+
+def test_dashboard_production_package_api(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "production.sqlite3"))
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer dashboard-test-token"}
+    created = client.post("/api/content", headers=headers, json={
+        "title": "История о дружбе", "premise": ""
+    }).json()
+    client.patch("/api/content/" + created["id"], headers=headers, json={
+        "script": "Друзья помогают друг другу.\\n\\nВместе учимся новому.", "status": "script"
+    })
+    response = client.post("/api/production/package", headers=headers, json={
+        "item_id": created["id"], "target_duration_seconds": 90
+    })
+    assert response.status_code == 200
+    assert response.json()["generation_status"] == "not_generated"
+    assert response.json()["status"] == "ready_for_external_production"
