@@ -13,6 +13,7 @@ from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 from .content import create_content_item, list_content_items, update_content_item
 from .production import review_child_script, build_scene_plan, build_production_package
+from .providers import media_provider_status
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -167,6 +168,12 @@ def export_episode_production_package(item_id: str, target_duration_seconds: int
     if not item["script"].strip():
         return {"created": False, "reason": "script_missing", "item_id": item_id}
     return build_production_package(item["title"], item["script"], target_duration_seconds)
+
+
+@mcp.tool()
+def get_media_provider_status() -> dict:
+    """Report video and voice provider readiness without contacting providers or starting paid jobs."""
+    return media_provider_status()
 
 
 @mcp.tool()
