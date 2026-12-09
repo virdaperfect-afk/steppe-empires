@@ -29,8 +29,8 @@ SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвеч�
 # Lightweight in-memory conversation context. It resets when the free host restarts.
 history: dict[int, list[dict[str, str]]] = {}
 MAX_TURNS = 8
-# OVHcloud anonymous quota: 2 requests/minute/IP/model.
-MODEL_MIN_INTERVAL_SECONDS = 35
+# Stay safely below the anonymous provider's shared 2-requests/minute quota.
+MODEL_MIN_INTERVAL_SECONDS = 65
 _model_lock = asyncio.Lock()
 _last_model_call = 0.0
 
@@ -46,11 +46,11 @@ async def telegram(method: str, payload: dict):
         return data.get("result")
 
 async def ask_model(messages: list[dict[str, str]]) -> str:
-    # Serialize calls and keep a safety margin under OVHcloud's anonymous quota.
     global _last_model_call
     async with _model_lock:
         wait = MODEL_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_model_call)
         if wait > 0:
+            log.info("Throttling model request for %.1f seconds", wait)
             await asyncio.sleep(wait)
         _last_model_call = time.monotonic()
         async with httpx.AsyncClient(timeout=90) as client:
@@ -70,7 +70,6 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # A Telegram webhook error must not crash the whole web service.
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     if public_url:
         try:
@@ -82,8 +81,6 @@ async def lifespan(app: FastAPI):
             })
             log.info("Telegram webhook configured")
         except httpx.HTTPStatusError as exc:
-            # Telegram's response body contains the useful reason (e.g. invalid token/URL).
-            # Do not log request headers or the bot token.
             log.error(
                 "Telegram setWebhook failed: HTTP %s; response: %s",
                 exc.response.status_code,
@@ -119,7 +116,6 @@ async def telegram_webhook(request: Request):
     if not chat_id or not user_id or not text:
         return JSONResponse({"ok": True})
 
-    # Closed by default: only the configured owner can use this private assistant.
     if not ADMIN_IDS or str(user_id) not in ADMIN_IDS:
         await telegram("sendMessage", {
             "chat_id": chat_id,
@@ -152,16 +148,17 @@ async def telegram_webhook(request: Request):
         answer = await ask_model(messages)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        detail = exc.response.text[:600]
-        log.warning("Model provider returned HTTP %s: %s", status, detail)
+        log.warning("Model provider returned HTTP %s: %s", status, exc.response.text[:600])
         if status == 429:
+            retry_after = exc.response.headers.get("retry-after")
             reset = exc.response.headers.get("ratelimit-reset") or exc.response.headers.get("x-ratelimit-reset")
-            wait_text = f" Примерно через {reset} секунд попробуй снова." if reset and reset.isdigit() else " Подожди около минуты и попробуй снова."
-            answer = "OVHcloud временно ограничил бесплатные запросы (HTTP 429): лимит общий для IP-адреса и модели." + wait_text
+            wait = retry_after if retry_after and retry_after.isdigit() else reset if reset and reset.isdigit() else None
+            wait_text = f" Повтори запрос примерно через {wait} секунд." if wait else " Подожди 60–90 секунд и попробуй снова."
+            answer = "Бесплатный сервер ИИ временно ограничил запросы (HTTP 429). Это лимит провайдера, а не ошибка Telegram." + wait_text
         elif status in (401, 403):
             answer = "Сервис ИИ отклонил доступ (HTTP %s). Проверь настройки доступа провайдера." % status
         elif status == 404:
-            answer = "Сервис ИИ не нашёл модель или адрес API (HTTP 404). Настройки модели исправлены; если ошибка останется, проверим логи."
+            answer = "Сервис ИИ не нашёл модель или адрес API (HTTP 404). Проверь настройки модели."
         elif status == 413:
             answer = "Запрос слишком большой для сервиса ИИ (HTTP 413). Сократи сообщение и попробуй снова."
         else:
@@ -176,7 +173,6 @@ async def telegram_webhook(request: Request):
         {"role": "assistant", "content": answer},
     ])[-MAX_TURNS * 2:]
 
-    # Telegram message limit is 4096 characters.
     for offset in range(0, len(answer), 4000):
         await telegram("sendMessage", {"chat_id": chat_id, "text": answer[offset:offset+4000]})
     return {"ok": True}
