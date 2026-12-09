@@ -12,6 +12,7 @@ from .config import settings
 from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 from .content import create_content_item, list_content_items, update_content_item
+from .production import review_child_script, build_scene_plan
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -138,6 +139,23 @@ def update_content_plan(item_id: str, status: str | None = None,
                         premise: str | None = None, target_date: str | None = None) -> dict:
     """Update an idea or script. Ready status does not publish or upload anything."""
     return update_content_item(item_id, status, script, title, premise, target_date)
+
+
+@mcp.tool()
+def review_child_video_script(title: str, script: str) -> dict:
+    """Run basic length, tone, and safety-keyword checks on a children's video script."""
+    return review_child_script(title, script)
+
+
+@mcp.tool()
+def build_episode_scene_plan(item_id: str, target_duration_seconds: int = 120) -> dict:
+    """Turn a saved script into a timed scene plan and production checklist."""
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        return {"created": False, "reason": "not_found", "item_id": item_id}
+    if not item["script"].strip():
+        return {"created": False, "reason": "script_missing", "item_id": item_id}
+    return build_scene_plan(item["title"], item["script"], target_duration_seconds)
 
 
 @mcp.tool()
