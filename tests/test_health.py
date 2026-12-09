@@ -261,3 +261,32 @@ def test_renderer_builds_mp4_from_uploaded_assets(monkeypatch, tmp_path):
     assert result["duration_seconds"] == 9
     assert result["audio_included"] is False
     assert Path(result["file_path"]).is_file()
+
+
+def test_asset_upload_accepts_image_and_authenticates(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    response = TestClient(app).post(
+        "/assets/upload",
+        headers={"Authorization": "Bearer test-token"},
+        files={"file": ("scene.png", b"png-data", "image/png")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["uploaded"] is True
+    assert data["media_type"] == "image/png"
+    assert Path(data["file_path"]).suffix == ".png"
+
+
+def test_asset_upload_rejects_unsupported_type(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    response = TestClient(app).post(
+        "/assets/upload",
+        headers={"Authorization": "Bearer test-token"},
+        files={"file": ("script.exe", b"nope", "application/octet-stream")},
+    )
+    assert response.status_code == 415
+    assert list(tmp_path.iterdir()) == []
