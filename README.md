@@ -1,29 +1,36 @@
-# Virda YouTube Manager v0.3
+# Virda YouTube Manager v0.4
 
-FastAPI + MCP Streamable HTTP starter for managing one YouTube channel.
+FastAPI + MCP Streamable HTTP service for planning and managing a children's YouTube channel.
 
-## Included
-- Health endpoint at `/health`.
+## Working features
+
+- Health endpoint: `/health`.
 - Google OAuth start/callback with signed, expiring state bound to an HttpOnly browser cookie.
 - Google OAuth tokens encrypted at rest using Fernet.
-- MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`, `review_child_video_script`, `build_episode_scene_plan`, `export_episode_production_package`, `get_media_provider_status`, `render_episode_slideshow`.
-- Persistent SQLite content planner: ideas, scripts, target dates, and workflow statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it.\n- Script review flags length and selected potentially sensitive terms; it is a helper, not a child-safety certification.\n- Scene-plan tool splits a saved script into timed narration blocks and a production checklist; it does not render video or audio.\n- Production package tool exports storyboard prompts, voiceover text, SRT subtitles, and a human review checklist. It prepares assets for an external generator/editor but does not generate media.\n- Media provider status tool reports whether video/TTS adapters are implemented and configured. Provider checks never contact external services or start billable jobs; no generation adapter is enabled yet.
-- Protected MCP transport using a required Bearer token.
-- Authenticated remote video upload endpoint at `POST /media/upload`; accepts video MIME types only, streams in bounded chunks, enforces the configured size limit, and stores files under the configured upload directory.\n- Authenticated asset upload endpoint at `POST /assets/upload` for PNG/JPEG/WebP still images and supported audio formats.\n- Local FFmpeg renderer creates a 720p MP4 slideshow from 2–30 uploaded still images, optional narration/music audio, and per-scene durations. It does not create original artwork or synthesize narration.
-- Uploaded file response includes a server-side `file_path` that can be passed to `upload_review_video`.
-- YouTube uploads are hard-coded to **private** for human review; no public publishing tool exists.
-- Made-for-kids classification is explicit and defaults to true. Verify the correct audience classification for each video.
+- Protected MCP transport using a required static Bearer token.
+- YouTube channel overview, recent videos, Analytics and upload-processing status.
+- Private-only YouTube upload for human review; no public publishing tool exists.
+- Persistent SQLite content planner: ideas, scripts, target dates and statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it.
+- Basic child-script review and scene planning. This is a keyword/length helper, not child-safety certification.
+- Production package export: storyboard prompts, voiceover text, SRT subtitles and human review checklist.
+- Authenticated uploads: `POST /media/upload` for video and `POST /assets/upload` for PNG/JPEG/WebP images and supported audio.
+- Local FFmpeg renderer: `render_episode_slideshow` creates 1280x720 MP4 from 2–30 supplied still images and optional supplied audio.
+- Guarded fal.ai queue adapter for mascot images, short cartoon clips and Russian/English narration. It is disabled by default; generation tools cannot submit paid jobs until `FAL_GENERATION_ENABLED=true` and `FAL_API_KEY` are configured.
+- fal job status/result retrieval validates returned queue URLs against the official `queue.fal.run` host before sending credentials.
+
+## MCP tools
+
+`connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`, `review_child_video_script`, `build_episode_scene_plan`, `export_episode_production_package`, `get_media_provider_status`, `render_episode_slideshow`, `generate_mascot_image`, `generate_cartoon_clip`, `generate_narration`, `get_generation_job_status`.
 
 ## Local setup
+
 1. Enable YouTube Data API v3 and YouTube Analytics API in Google Cloud.
-2. Create OAuth Client ID (Web application), add redirect URI `http://localhost:8000/oauth/callback`.
-3. Copy `.env.example` to `.env`; fill Google client credentials.
-4. Generate a Fernet key, OAuth state secret, and MCP bearer token (commands below).
-5. Install Python 3.12+, run `pip install -r requirements.txt`.
-6. Run `uvicorn app.server:app --reload --port 8000`.
-7. Open `http://localhost:8000/oauth/start` and approve on Google's own page.
-8. MCP endpoint: `http://localhost:8000/mcp`.
-9. Upload media with multipart form field `file` to `/media/upload`, using `Authorization: Bearer <MCP_BEARER_TOKEN>`. Then pass the returned `file_path` to `upload_review_video`.
+2. Create a Google OAuth Web Client and add the exact callback URI.
+3. Copy `.env.example` to `.env`; fill Google credentials and generate secrets.
+4. Install Python 3.12+, then run `pip install -r requirements.txt`.
+5. Run `uvicorn app.server:app --reload --port 8000`.
+6. Open `/oauth/start` and authorize on Google's official consent page.
+7. MCP endpoint: `/mcp`.
 
 Generate secrets:
 ```bash
@@ -32,14 +39,29 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 Run the second command separately for `OAUTH_STATE_SECRET` and `MCP_BEARER_TOKEN`.
 
+## Media generation
+
+The fal adapter uses these configured model defaults:
+- Images: `google/nano-banana-3`.
+- Short clips: `alibaba/happy-wan/text-to-video`, limited to 2–8 seconds, 720p, silent.
+- Narration: `elevenlabs/tts/eleven-v4`, Russian or English.
+
+Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED=false` until the account owner reviews current provider prices and intentionally enables generation. Each call to a generation MCP tool can incur a charge. Status checks do not contact fal or spend credits. Job submission returns queue handles; use `get_generation_job_status` to retrieve completion and output metadata. The app does not yet download generated files into its own storage or assemble multi-scene AI clips automatically.
+
 ## Render deployment
-The included `render.yaml` defines a persistent disk for encrypted tokens and uploaded media. Set all `sync: false` environment variables in Render. Set `GOOGLE_REDIRECT_URI` to the exact public callback URL and add that same URL to Google Cloud OAuth client configuration. The MCP and media upload routes both fail closed unless `MCP_BEARER_TOKEN` is set.
 
-## Safety and remaining work
-This is an early working foundation, not a production-ready public service. The MCP endpoint uses a static Bearer token; confirm that the target ChatGPT connector supports this authentication method before connecting. If it requires OAuth-based MCP authorization, implement that provider instead of weakening the gate. Keep secrets in the host's secret manager and protect backups.
+The included `render.yaml` defines a persistent disk for encrypted tokens and uploaded media. Deployment requires the operator to configure secrets and the exact public OAuth callback URI. No deployment is performed automatically by this repository.
 
-AI video-generation adapters, AI narration/TTS, advanced editing/timeline UI, scheduling, analytics reporting, approval dashboard, Android client, and background job runner are not implemented yet. Local slideshow rendering is available when FFmpeg is installed. YouTube upload remains private; public publishing must be a separate explicit approval step.
+## Important limitations / remaining production work
 
-A remote MCP server does not automatically connect to ChatGPT. It needs HTTPS deployment and an explicit connection through a supported ChatGPT app/connector configuration. Availability depends on plan and workspace settings.
+This is a functioning development foundation, not a fully launched channel-management product. Remaining work includes:
+- Real credentials and OAuth consent for the intended YouTube channel.
+- HTTPS hosting and a confirmed ChatGPT MCP connection method; the current transport uses static Bearer auth and may not match every connector's authentication requirements.
+- Actual generated-media download, asset persistence, multi-scene video assembly and final preview workflow.
+- A human approval dashboard, scheduling, retry/background job worker and robust analytics reports.
+- Operational monitoring, backups, rate limits and production security review.
+- A separate Android client is not included.
+- Public publishing is intentionally absent. Uploads remain private for review.
+- Confirm the correct Made for Kids audience classification for each upload.
 
 Never send Google passwords or 2FA codes in chat. Authorize only on Google's official consent page.
