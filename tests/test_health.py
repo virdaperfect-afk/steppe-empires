@@ -399,7 +399,7 @@ def test_content_plan_cannot_be_marked_ready_without_script(monkeypatch, tmp_pat
 
 def test_scene_plan_short_paragraphs_never_create_negative_or_zero_scenes():
     from app.production import build_scene_plan
-    script = "\\n\\n".join(["Привет."] * 20)
+    script = "\n\n".join(["Привет."] * 20)
     result = build_scene_plan("Короткие сцены", script, 30)
     durations = [scene["estimated_seconds"] for scene in result["scenes"]]
     assert len(durations) == 20
@@ -409,6 +409,6 @@ def test_scene_plan_short_paragraphs_never_create_negative_or_zero_scenes():
 
 def test_scene_plan_rejects_more_than_thirty_scenes():
     from app.production import build_scene_plan
-    script = "\\n\\n".join(["Абзац."] * 31)
+    script = "\n\n".join(["Абзац."] * 31)
     with pytest.raises(ValueError, match="no more than 30"):
         build_scene_plan("Много сцен", script, 120)
