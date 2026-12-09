@@ -504,3 +504,20 @@ def test_dashboard_scene_plan_api(monkeypatch, tmp_path):
     assert response.status_code == 200
     assert response.json()["scene_count"] == 2
     assert sum(x["estimated_seconds"] for x in response.json()["scenes"]) == 90
+
+
+def test_private_publish_api_requires_auth_and_forces_private(monkeypatch, tmp_path):
+    from app.config import settings
+    import app.server as server_module
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    monkeypatch.setattr(server_module, "upload_private", lambda path, title, description, tags, made_for_kids: {
+        "video_id": "abcdefghijk", "privacy_status": "private", "url": "https://youtu.be/abcdefghijk"
+    })
+    client = TestClient(app)
+    denied = client.post("/api/publish/private", json={"file_path": "x", "title": "Test"})
+    assert denied.status_code == 401
+    response = client.post("/api/publish/private", headers={"Authorization": "Bearer dashboard-test-token"},
+                           json={"file_path": str(tmp_path / "video.mp4"), "title": "Test", "made_for_kids": True})
+    assert response.status_code == 200
+    assert response.json()["privacy_status"] == "private"
+    assert response.json()["video_id"] == "abcdefghijk"
