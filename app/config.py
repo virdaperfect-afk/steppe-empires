@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 2_000_000_000
     upload_dir: str = "data/uploads"
     database_file: str = "data/virda.sqlite3"
+    video_provider: str = "none"
+    video_api_key: str = ""
+    tts_provider: str = "none"
+    tts_api_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
