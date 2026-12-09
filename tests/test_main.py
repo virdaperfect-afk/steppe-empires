@@ -27,6 +27,28 @@ class OfflineFallbackTests(unittest.TestCase):
 
 
 class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
+    async def test_public_customer_access_can_be_enabled(self):
+        import httpx as httpx_client
+        payload = {
+            "update_id": 9201,
+            "message": {
+                "text": "Хочу заказать рекламный ролик",
+                "chat": {"id": 200},
+                "from": {"id": 987654},
+            },
+        }
+        main.inflight_updates.clear()
+        main.processed_updates.clear()
+        with patch.object(main, "ALLOW_ALL_USERS", True), \
+             patch.object(main, "WEBHOOK_SECRET", ""), \
+             patch.object(main, "process_update", new=AsyncMock()) as process:
+            transport = httpx_client.ASGITransport(app=main.app)
+            async with httpx_client.AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post("/telegram", json=payload)
+        self.assertEqual(response.status_code, 200)
+        process.assert_awaited_once()
+        self.assertEqual(process.await_args.args[2], 987654)
+
     async def test_openai_is_primary_when_api_key_is_configured(self):
         messages = [{"role": "user", "content": "Привет"}]
         with patch.object(main, "OPENAI_API_KEY", "test-openai-key"), \
