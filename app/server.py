@@ -15,7 +15,7 @@ from .content import create_content_item, list_content_items, update_content_ite
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
 from .renderer import render_slideshow
-from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status
+from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -214,6 +214,15 @@ def get_generation_job_status(status_url: str, response_url: str = "") -> dict:
         return get_job_status(status_url, response_url)
     except (ValueError, RuntimeError) as exc:
         return {"retrieved": False, "error": str(exc)}
+
+
+@mcp.tool()
+def download_generated_media(url: str) -> dict:
+    """Download a generated fal.media image, video or audio file into the app upload directory."""
+    try:
+        return download_generated_asset(url)
+    except (ValueError, RuntimeError) as exc:
+        return {"downloaded": False, "error": str(exc)}
 
 
 @mcp.tool()
