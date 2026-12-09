@@ -24,8 +24,9 @@ OVH_MODEL = os.getenv("OVH_MODEL", "Olala-v1.0-mini-7A1B")
 OVH_FREE_MODELS = [
     x.strip() for x in os.getenv(
         "OVH_FREE_MODELS",
-        "Olala-v1.0-mini-7A1B,Olala-v1.0-summarise,Olala-v1.0-translate"
-    ).split(",") if x.strip()
+        "Olala-v1.0-mini-7A1B,Olala-v1.0-summarise"
+    ).split(",")
+    if x.strip() and "translate" not in x.strip().lower()
 ]
 if OVH_MODEL not in OVH_FREE_MODELS:
     OVH_FREE_MODELS.insert(0, OVH_MODEL)
@@ -234,11 +235,20 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
         try:
             answer = await ask_model(messages)
         except FreeModelsCoolingDown as exc:
-            answer = (
-                "Сейчас все доступные бесплатные модели OVHcloud заняты или ограничены. "
-                f"Новая попытка будет доступна примерно через {exc.retry_seconds} секунд. "
-                "Платные модели не подключаются."
-            )
+            # Retry once automatically after the provider's cooldown; do not make
+            # the user resend the same task and accidentally consume more quota.
+            wait_seconds = min(exc.retry_seconds, 300)
+            log.info("All free chat models are cooling down; automatic retry in %ss", wait_seconds)
+            await asyncio.sleep(wait_seconds)
+            try:
+                answer = await ask_model(messages)
+            except FreeModelsCoolingDown as retry_exc:
+                answer = (
+                    "Бесплатные модели OVHcloud пока не восстановили лимит. "
+                    f"Я уже повторила запрос автоматически; следующая попытка возможна "
+                    f"примерно через {retry_exc.retry_seconds} секунд. "
+                    "Платные модели не подключаются."
+                )
         except httpx.TimeoutException as exc:
             log.warning("AI provider timed out (%s)", type(exc).__name__)
             answer = (
