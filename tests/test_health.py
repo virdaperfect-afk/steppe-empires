@@ -171,3 +171,15 @@ def test_scene_plan_rejects_bad_duration():
     from app.production import build_scene_plan
     with pytest.raises(ValueError):
         build_scene_plan("Заголовок", "Текст сценария", 10)
+
+
+def test_youtube_upload_rejects_file_outside_upload_directory(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.youtube import upload_private
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    external_file = tmp_path / "outside.mp4"
+    external_file.write_bytes(b"fake-video")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    with pytest.raises(ValueError, match="authenticated media upload"):
+        upload_private(str(external_file), "Test", "Description")
