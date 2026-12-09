@@ -17,5 +17,9 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: OAUTH_STATE_SECRET
+        sync: false
       - key: TOKEN_FILE
-        value: /var/data/google-token.json
+        value: /var/data/google-token.enc
