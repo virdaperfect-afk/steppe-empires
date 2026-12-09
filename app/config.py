@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     token_file: str = "data/google-token.enc"
     token_encryption_key: str = ""
     oauth_state_secret: str = ""
+    mcp_bearer_token: str = ""
     max_upload_bytes: int = 2_000_000_000
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
