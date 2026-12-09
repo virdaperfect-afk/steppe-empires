@@ -2,6 +2,7 @@ import os
 import logging
 import asyncio
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 
 import httpx
@@ -38,6 +39,8 @@ _model_lock = asyncio.Lock()
 _last_model_call = 0.0
 _user_locks: dict[int, asyncio.Lock] = {}
 processed_updates: set[int] = set()
+processed_update_order: deque[int] = deque(maxlen=5000)
+active_users: set[int] = set()
 
 
 def user_lock(user_id: int) -> asyncio.Lock:
@@ -121,6 +124,13 @@ async def send_answer(chat_id: int, answer: str):
 
 
 async def process_message(chat_id: int, user_id: int, user_text: str):
+    try:
+        await _process_message_locked(chat_id, user_id, user_text)
+    finally:
+        active_users.discard(user_id)
+
+
+async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
     # Serialize messages from the same user so history remains in the right order.
     async with user_lock(user_id):
         if user_text in ("/start", "/help"):
@@ -223,8 +233,16 @@ app = FastAPI(title="Virda AI Studio Bot", lifespan=lifespan)
 
 
 @app.get("/")
+@app.head("/")
 async def health():
-    return {"ok": True, "service": "Virda AI Studio Bot", "model": OVH_MODEL}
+    return {
+        "ok": True,
+        "service": "Virda AI Studio Bot",
+        "model": OVH_MODEL,
+        "telegram_webhook_configured": bool(os.getenv("RENDER_EXTERNAL_URL")),
+        "admin_allowlist_configured": bool(ADMIN_IDS),
+        "provider_auth_configured": bool(OVH_API_KEY),
+    }
 
 
 @app.post("/telegram")
@@ -239,11 +257,10 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
     if update_id is not None:
         if update_id in processed_updates:
             return {"ok": True}
+        if len(processed_update_order) == processed_update_order.maxlen:
+            processed_updates.discard(processed_update_order[0])
+        processed_update_order.append(update_id)
         processed_updates.add(update_id)
-        if len(processed_updates) > 5000:
-            # Keep a rolling recent window rather than allowing unbounded growth.
-            processed_updates.clear()
-            processed_updates.add(update_id)
 
     message = update.get("message") or {}
     chat = message.get("chat") or {}
@@ -266,6 +283,13 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
         )
         return {"ok": True}
 
-    # Acknowledge Telegram immediately; model generation runs after the webhook response.
+    # Acknowledge Telegram immediately; avoid stacking requests against the free model.
+    if user_id in active_users:
+        background_tasks.add_task(
+            telegram, "sendMessage",
+            {"chat_id": chat_id, "text": "Я уже обрабатываю твоё предыдущее сообщение. Дождись ответа, затем отправляй следующее."}
+        )
+        return {"ok": True}
+    active_users.add(user_id)
     background_tasks.add_task(process_message, chat_id, user_id, user_text)
     return {"ok": True}
