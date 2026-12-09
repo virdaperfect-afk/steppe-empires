@@ -183,3 +183,14 @@ def test_youtube_upload_rejects_file_outside_upload_directory(monkeypatch, tmp_p
     monkeypatch.setattr(settings, "upload_dir", str(upload_root))
     with pytest.raises(ValueError, match="authenticated media upload"):
         upload_private(str(external_file), "Test", "Description")
+
+
+def test_production_package_contains_storyboards_voiceover_and_srt():
+    from app.production import build_production_package
+    script = "Друзья помогают друг другу.\\n\\nВместе учимся новому."
+    result = build_production_package("Урок дружбы", script, 90)
+    assert result["status"] == "ready_for_external_production"
+    assert result["generation_status"] == "not_generated"
+    assert len(result["storyboards"]) == 2
+    assert " --> " in result["subtitles_srt"]
+    assert result["storyboards"][0]["voiceover_text"].startswith("Друзья")
