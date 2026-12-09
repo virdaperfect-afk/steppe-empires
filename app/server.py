@@ -1,9 +1,10 @@
 import secrets
 import hmac
 import json
-from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-from fastapi import FastAPI, HTTPException, Request
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
 from fastapi.responses import RedirectResponse, JSONResponse
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from google_auth_oauthlib.flow import Flow
 from mcp.server.fastmcp import FastMCP
 
@@ -21,12 +22,15 @@ def state_serializer():
     return URLSafeTimedSerializer(settings.oauth_state_secret, salt="google-oauth-state")
 
 
+def valid_bearer(value: str) -> bool:
+    expected = settings.mcp_bearer_token
+    return bool(expected) and value.startswith("Bearer ") and hmac.compare_digest(value[7:], expected)
+
+
 @api.get("/health")
 def health():
     return {
-        "ok": True,
-        "service": settings.app_name,
-        "mcp": "/mcp",
+        "ok": True, "service": settings.app_name, "mcp": "/mcp",
         "google_oauth_configured": bool(settings.google_client_id and settings.google_client_secret),
         "token_encryption_configured": bool(settings.token_encryption_key),
         "mcp_auth_configured": bool(settings.mcp_bearer_token),
@@ -84,6 +88,37 @@ def oauth_callback(request: Request, code: str, state: str):
     return response
 
 
+@api.post("/media/upload")
+async def media_upload(file: UploadFile = File(...), authorization: str = Header(default="")):
+    if not valid_bearer(authorization):
+        raise HTTPException(401, "Unauthorized")
+    if not file.content_type or not file.content_type.startswith("video/"):
+        raise HTTPException(415, "Only video files are accepted.")
+    upload_dir = Path(settings.upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    suffix = Path(file.filename or "").suffix.lower()[:12]
+    if not suffix or not suffix[1:].isalnum():
+        suffix = ".video"
+    destination = upload_dir / (secrets.token_urlsafe(24) + suffix)
+    total = 0
+    try:
+        with destination.open("xb") as target:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > settings.max_upload_bytes:
+                    raise HTTPException(413, "Video exceeds the configured upload limit.")
+                target.write(chunk)
+        if total == 0:
+            raise HTTPException(400, "Uploaded video is empty.")
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()
+    return {"uploaded": True, "file_path": str(destination), "size_bytes": total,
+            "note": "Use this server file_path with upload_review_video; upload remains private."}
+
+
 @mcp.tool()
 def connection_status() -> dict:
     """Check whether Google OAuth credentials are stored and valid."""
@@ -124,11 +159,9 @@ class ProtectedMCP:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.application(scope, receive, send)
-        expected = settings.mcp_bearer_token
         headers = dict(scope.get("headers", []))
         supplied = headers.get(b"authorization", b"").decode("latin1")
-        valid = bool(expected) and supplied.startswith("Bearer ") and hmac.compare_digest(supplied[7:], expected)
-        if not valid:
+        if not valid_bearer(supplied):
             body = json.dumps({"error": "Unauthorized"}).encode("utf-8")
             await send({"type": "http.response.start", "status": 401,
                         "headers": [(b"content-type", b"application/json"),
