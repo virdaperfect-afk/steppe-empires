@@ -10,7 +10,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .config import settings
 from .security import SCOPES, save_credentials, load_credentials
-from .youtube import channel_overview, recent_videos, upload_private, channel_analytics
+from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -135,6 +135,12 @@ def get_channel_overview() -> dict:
 def get_recent_videos(max_results: int = 10) -> list[dict]:
     """List recent videos uploaded to the connected channel."""
     return recent_videos(max_results)
+
+
+@mcp.tool()
+def get_video_processing_status(video_id: str) -> dict:
+    """Check YouTube upload, privacy, rejection, and processing status for a video."""
+    return video_processing_status(video_id)
 
 
 @mcp.tool()
