@@ -15,12 +15,12 @@ FastAPI + MCP Streamable HTTP service for planning and managing a children's You
 - Production package export: storyboard prompts, voiceover text, SRT subtitles and human review checklist.
 - Authenticated uploads: `POST /media/upload` for video and `POST /assets/upload` for PNG/JPEG/WebP images and supported audio.
 - Local FFmpeg renderer: `render_episode_slideshow` creates 1280x720 MP4 from 2–30 supplied still images and optional supplied audio.
-- Guarded fal.ai queue adapter for mascot images, short cartoon clips and Russian/English narration. It is disabled by default; generation tools cannot submit paid jobs until `FAL_GENERATION_ENABLED=true` and `FAL_API_KEY` are configured.
+- Guarded fal.ai queue adapter for mascot images, short cartoon clips and Russian/English narration. It is disabled by default; generation tools cannot submit paid jobs until `FAL_GENERATION_ENABLED=true` and `FAL_API_KEY` are configured. Generated media hosted on fal.media can be safely downloaded into local uploads for subsequent FFmpeg rendering or private YouTube review upload.
 - fal job status/result retrieval validates returned queue URLs against the official `queue.fal.run` host before sending credentials.
 
 ## MCP tools
 
-`connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`, `review_child_video_script`, `build_episode_scene_plan`, `export_episode_production_package`, `get_media_provider_status`, `render_episode_slideshow`, `generate_mascot_image`, `generate_cartoon_clip`, `generate_narration`, `get_generation_job_status`.
+`connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`, `review_child_video_script`, `build_episode_scene_plan`, `export_episode_production_package`, `get_media_provider_status`, `render_episode_slideshow`, `generate_mascot_image`, `generate_cartoon_clip`, `generate_narration`, `get_generation_job_status`, `download_generated_media`.
 
 ## Local setup
 
@@ -46,7 +46,7 @@ The fal adapter uses these configured model defaults:
 - Short clips: `alibaba/happy-wan/text-to-video`, limited to 2–8 seconds, 720p, silent.
 - Narration: `elevenlabs/tts/eleven-v4`, Russian or English.
 
-Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED=false` until the account owner reviews current provider prices and intentionally enables generation. Each call to a generation MCP tool can incur a charge. Status checks do not contact fal or spend credits. Job submission returns queue handles; use `get_generation_job_status` to retrieve completion and output metadata. The app does not yet download generated files into its own storage or assemble multi-scene AI clips automatically.
+Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED=false` until the account owner reviews current provider prices and intentionally enables generation. Each call to a generation MCP tool can incur a charge. Status checks do not contact fal or spend credits. Job submission returns queue handles; use `get_generation_job_status` to retrieve completion and output metadata. Generated files can be downloaded from the fal.media CDN into local storage. Multi-scene AI clip assembly and automatic soundtrack synchronization remain future work.
 
 ## Render deployment
 
