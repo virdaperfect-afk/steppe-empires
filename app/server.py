@@ -39,23 +39,24 @@ def create_oauth_flow(state=None):
 def oauth_start():
     if not settings.google_client_id or not settings.google_client_secret or not settings.oauth_state_secret:
         raise HTTPException(503, "Configure Google OAuth credentials and OAUTH_STATE_SECRET.")
-    oauth = create_oauth_flow()
-    url, raw_state = oauth.authorization_url(
-        access_type="offline", include_granted_scopes="true", prompt="consent"
+    signed_state = state_serializer().dumps(secrets.token_urlsafe(32))
+    oauth = create_oauth_flow(signed_state)
+    url, _ = oauth.authorization_url(
+        state=signed_state, access_type="offline",
+        include_granted_scopes="true", prompt="consent"
     )
-    signed_state = state_serializer().dumps(raw_state)
-    return RedirectResponse(url.replace(raw_state, signed_state))
+    return RedirectResponse(url)
 
 @api.get("/oauth/callback")
 def oauth_callback(code: str, state: str):
     try:
-        raw_state = state_serializer().loads(state, max_age=600)
+        state_serializer().loads(state, max_age=600)
     except SignatureExpired:
         raise HTTPException(400, "OAuth state expired. Start the connection again.")
     except BadSignature:
         raise HTTPException(400, "Invalid OAuth state.")
-    oauth = create_oauth_flow(raw_state)
-    oauth.fetch_token(code=code, state=raw_state)
+    oauth = create_oauth_flow(state)
+    oauth.fetch_token(code=code, state=state)
     save_credentials(oauth.credentials)
     return JSONResponse({"connected": True, "message": "Google authorization saved securely."})
 
