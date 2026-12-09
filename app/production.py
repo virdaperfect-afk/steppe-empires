@@ -54,7 +54,7 @@ def build_production_package(title, script, target_duration_seconds=120):
     elapsed, captions, prompt_rows = 0, [], []
     for scene in plan["scenes"]:
         start, end = elapsed, elapsed + scene["estimated_seconds"]
-        captions.append(f"{scene['scene']}\\n{_srt_time(start)} --> {_srt_time(end)}\\n{scene['narration']}")
+        captions.append(f"{scene['scene']}\n{_srt_time(start)} --> {_srt_time(end)}\n{scene['narration']}")
         prompt_rows.append({
             "scene": scene["scene"],
             "duration_seconds": scene["estimated_seconds"],
@@ -65,7 +65,7 @@ def build_production_package(title, script, target_duration_seconds=120):
         elapsed = end
     return {
         "title": plan["title"], "status": "ready_for_external_production",
-        "storyboards": prompt_rows, "subtitles_srt": "\\n\\n".join(captions) + "\\n",
+        "storyboards": prompt_rows, "subtitles_srt": "\n\n".join(captions) + "\n",
         "production_checklist": plan["production_checklist"],
         "generation_status": "not_generated",
         "note": "Prompts, narration text and subtitles only. Configure a video/audio generation provider to render media."
