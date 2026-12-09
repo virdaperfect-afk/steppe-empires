@@ -30,8 +30,7 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
     async def test_openai_is_primary_when_api_key_is_configured(self):
         messages = [{"role": "user", "content": "Привет"}]
         with patch.object(main, "OPENAI_API_KEY", "test-openai-key"), \
-             patch.object(main, "ask_openai", new=AsyncMock(return_value="Ответ OpenAI")) as openai, \
-             patch.object(main, "ask_openai", new=AsyncMock(return_value="Ответ OpenAI")):
+             patch.object(main, "ask_openai", new=AsyncMock(return_value="Ответ OpenAI")) as openai:
             answer = await main.ask_model(messages)
         self.assertEqual(answer, "Ответ OpenAI")
         openai.assert_awaited_once_with(messages)
