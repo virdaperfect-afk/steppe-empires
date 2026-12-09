@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b14"><meta name="description" content="Virda — киберпанк-студия управления детским YouTube-каналом">
+  <title>VIRDA // Creator OS</title><link rel="stylesheet" href="/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">V<span>✳</span></span><span><b>VIRDA</b><small>CREATOR OS <i>V1.0</i></small></span></a>
+    <div class="workspace"><span class="live-dot"></span><span>РАБОЧАЯ СРЕДА</span><b>RU</b></div>
+    <div class="nav-label">СТУДИЯ</div>
+    <nav>
+      <button class="nav-item active" data-view="overview"><span>◈</span> Обзор <kbd>01</kbd></button>
+      <button class="nav-item" data-view="content"><span>▤</span> Контент-план <kbd>02</kbd></button>
+      <button class="nav-item" data-view="scripts"><span>✎</span> Сценарии <kbd>03</kbd></button>
+      <button class="nav-item" data-view="production"><span>◉</span> Производство <kbd>04</kbd></button>
+      <button class="nav-item" data-view="library"><span>▧</span> Медиатека <kbd>05</kbd></button>
+    </nav>
+    <div class="nav-label second">КАНАЛ</div>
+    <nav>
+      <button class="nav-item" data-view="analytics"><span>⌁</span> Аналитика <kbd>06</kbd></button>
+      <button class="nav-item" data-view="publishing"><span>↗</span> Публикации <kbd>07</kbd></button>
+    </nav>
+    <div class="sidebar-bottom"><div class="mascot-orb"><span>V</span><i></i></div><div><b>VIRDA AI</b><small>СИСТЕМА ГОТОВА</small></div><span class="pulse"></span></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="crumb">VIRDA <span>/</span> <b id="crumb">ОБЗОР</b></div><div class="top-actions"><span class="clock" id="clock">--:--:--</span><span class="top-status"><i></i> SYSTEM ONLINE</span><button class="icon-btn" id="settingsBtn" title="Настройки доступа">⚙</button><div class="avatar">V</div></div></header>
+    <section class="content-wrap">
+      <div class="hero"><div><div class="eyebrow"><span class="spark">✳</span> ТВОРЧЕСКАЯ СИСТЕМА <span class="line"></span> <span>МИР ЧУДЕС</span></div><h1>Твоя студия.<br><em>Твои правила.</em></h1><p>Управляй идеями, создавай истории и превращай их в готовые видео.</p><div class="hero-actions"><button class="btn-primary" id="newIdeaBtn"><span>＋</span> Новая идея</button><button class="btn-ghost" data-goto="production">Открыть производство <span>↗</span></button></div></div><div class="hero-visual"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core"><span>V</span></div><div class="visual-tag tag-a">AI CORE <b>ACTIVE</b></div><div class="visual-tag tag-b">CREATIVE ENGINE <b>01</b></div><div class="visual-cross">+</div></div></div>
+      <div class="section-head"><div><div class="eyebrow">01 / МОНИТОРИНГ</div><h2>Панель управления</h2></div><div class="updated"><span class="live-dot"></span> <span id="lastUpdated">ОЖИДАНИЕ ПОДКЛЮЧЕНИЯ</span></div></div>
+      <div class="stats-grid">
+        <article class="stat-card accent-cyan"><div class="stat-top"><span>ВСЕГО ИДЕЙ</span><span class="stat-icon">◈</span></div><strong id="statTotal">—</strong><small>В контент-плане</small><div class="stat-line"></div></article>
+        <article class="stat-card accent-violet"><div class="stat-top"><span>СЦЕНАРИИ</span><span class="stat-icon">✎</span></div><strong id="statScripts">—</strong><small>В разработке</small><div class="stat-line"></div></article>
+        <article class="stat-card accent-pink"><div class="stat-top"><span>ГОТОВЫ К ПРОВЕРКЕ</span><span class="stat-icon">◉</span></div><strong id="statReady">—</strong><small>Ожидают подтверждения</small><div class="stat-line"></div></article>
+        <article class="stat-card accent-green"><div class="stat-top"><span>YOUTUBE</span><span class="stat-icon">▷</span></div><strong class="status-word" id="statYoutube">OFFLINE</strong><small id="youtubeHint">Канал не подключён</small><div class="stat-line"></div></article>
+      </div>
+      <div class="dashboard-grid">
+        <section class="panel activity-panel"><div class="panel-head"><div><div class="eyebrow">02 / ПОСЛЕДНИЕ РАБОТЫ</div><h3>Контент-план</h3></div><button class="text-link" data-goto="content">Все материалы <span>→</span></button></div><div id="recentPlans" class="plan-list"><div class="empty-state"><span class="empty-glyph">◈</span><b>Пока нет материалов</b><small>Создай первую идею для своего канала.</small><button class="btn-small" id="emptyCreate">＋ Добавить идею</button></div></div></section>
+        <section class="panel status-panel"><div class="panel-head"><div><div class="eyebrow">03 / СИСТЕМЫ</div><h3>Состояние модулей</h3></div><span class="panel-live"><i></i> LIVE</span></div><div class="module-row"><span class="module-icon cyan">◎</span><div><b>VIRDA CORE</b><small>Контент и планирование</small></div><span class="module-state ready">АКТИВЕН</span></div><div class="module-row"><span class="module-icon violet">✧</span><div><b>MEDIA ENGINE</b><small>Генерация изображений и видео</small></div><span class="module-state" id="mediaState">ОТКЛЮЧЁН</span></div><div class="module-row"><span class="module-icon pink">◉</span><div><b>YOUTUBE LINK</b><small>Канал и аналитика</small></div><span class="module-state" id="youtubeState">НЕ СВЯЗАН</span></div><div class="module-row"><span class="module-icon green">▣</span><div><b>RENDER CORE</b><small>Сборка MP4 через FFmpeg</small></div><span class="module-state ready">ГОТОВ</span></div><div class="safety-note"><span>⌑</span><div><b>Защита публикаций</b><small>Все загрузки на YouTube выполняются приватно. Публичная публикация требует отдельного решения.</small></div></div></section>
+      </div>
+      <footer><span>VIRDA CREATOR OS <b>●</b> BUILD 1.0</span><span>СОЗДАНО ДЛЯ «МИР ЧУДЕС» <b>✳</b></span></footer>
+    </section>
+  </main>
+</div>
+<div class="modal-backdrop" id="ideaModal" hidden><section class="modal"><button class="modal-close" id="closeModal">×</button><div class="eyebrow">НОВЫЙ МАТЕРИАЛ / 01</div><h2>Добавить идею</h2><p>Сохрани тему будущего выпуска в контент-план.</p><form id="ideaForm"><label>Название выпуска<input name="title" maxlength="160" required placeholder="Например: Почему светятся светлячки?"></label><label>Краткая идея<textarea name="premise" maxlength="5000" rows="3" placeholder="О чём будет история..."></textarea></label><label>Плановая дата<input name="target_date" type="date"></label><div class="form-actions"><button type="button" class="btn-ghost" id="cancelModal">Отмена</button><button class="btn-primary" type="submit">Сохранить идею <span>→</span></button></div><div class="form-error" id="formError"></div></form></section></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js" defer></script>
+</body></html>
