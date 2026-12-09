@@ -498,7 +498,7 @@ def test_dashboard_scene_plan_api(monkeypatch, tmp_path):
         "title": "История о дружбе", "premise": ""
     }).json()
     client.patch("/api/content/" + created["id"], headers=headers,
-                 json={"script": "Друзья помогают друг другу.\n\nВместе учимся новому."}
+                 json={"script": "Друзья помогают друг другу.\n\nВместе учимся новому."})
     response = client.post("/api/production/scene-plan", headers=headers,
                            json={"item_id": created["id"], "target_duration_seconds": 90})
     assert response.status_code == 200
