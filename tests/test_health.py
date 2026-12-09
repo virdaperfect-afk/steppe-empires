@@ -466,3 +466,41 @@ def test_dashboard_production_package_api(monkeypatch, tmp_path):
     assert response.status_code == 200
     assert response.json()["generation_status"] == "not_generated"
     assert response.json()["status"] == "ready_for_external_production"
+
+
+
+def test_dashboard_script_review_api(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "review.sqlite3"))
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer dashboard-test-token"}
+    created = client.post("/api/content", headers=headers, json={
+        "title": "Урок дружбы", "premise": ""
+    }).json()
+    script = "Друзья помогают друг другу. " + "Вместе учимся новому. " * 20
+    client.patch("/api/content/" + created["id"], headers=headers,
+                 json={"script": script, "status": "script"})
+    response = client.post("/api/production/review", headers=headers,
+                           json={"item_id": created["id"]})
+    assert response.status_code == 200
+    assert response.json()["word_count"] > 60
+    assert "disclaimer" in response.json()
+
+
+def test_dashboard_scene_plan_api(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "scene-plan.sqlite3"))
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer dashboard-test-token"}
+    created = client.post("/api/content", headers=headers, json={
+        "title": "История о дружбе", "premise": ""
+    }).json()
+    client.patch("/api/content/" + created["id"], headers=headers,
+                 json={"script": "Друзья помогают друг другу.\\n\\nВместе учимся новому."})
+    response = client.post("/api/production/scene-plan", headers=headers,
+                           json={"item_id": created["id"], "target_duration_seconds": 90})
+    assert response.status_code == 200
+    assert response.json()["scene_count"] == 2
+    assert sum(x["estimated_seconds"] for x in response.json()["scenes"]) == 90
