@@ -1,0 +1,106 @@
+import os
+import unittest
+from unittest.mock import AsyncMock, patch
+
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
+os.environ.setdefault("ADMIN_USER_IDS", "12345")
+
+from app import main
+
+
+class OfflineFallbackTests(unittest.TestCase):
+    def test_coffee_ad_fallback_is_complete(self):
+        answer = main.offline_fallback("Составь план рекламного ролика для кофейни на 30 секунд")
+        self.assertIn("РЕКЛАМНЫЙ РОЛИК ДЛЯ КОФЕЙНИ", answer)
+        self.assertIn("27–30 сек.", answer)
+        self.assertIn("РЕЗЕРВНЫЙ РЕЖИМ", answer)
+
+    def test_greeting_fallback_identifies_virda(self):
+        answer = main.offline_fallback("Привет, Вирда! Представься")
+        self.assertIn("Virda AI Studio", answer)
+        self.assertIn("временно ограничивает", answer)
+
+    def test_unknown_task_is_not_misrepresented_as_ai_output(self):
+        answer = main.offline_fallback("Напиши сложный анализ рынка")
+        self.assertIn("HTTP 429", answer)
+        self.assertIn("не буду выдавать", answer)
+
+
+class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cooling_down_model_still_sends_fallback(self):
+        sent = []
+
+        async def fake_telegram(method, payload):
+            sent.append((method, payload))
+            return {}
+
+        with patch.object(main, "telegram", new=AsyncMock(side_effect=fake_telegram)), \
+             patch.object(main, "ask_model", new=AsyncMock(
+                 side_effect=main.FreeModelsCoolingDown(60)
+             )):
+            await main.process_message(100, 12345, "Привет, представься")
+
+        self.assertGreaterEqual(len(sent), 2)
+        self.assertIn("Приняла задачу", sent[0][1]["text"])
+        self.assertIn("Virda AI Studio", sent[-1][1]["text"])
+
+    async def test_send_answer_splits_long_messages(self):
+        calls = []
+
+        async def fake_telegram(method, payload):
+            calls.append(payload["text"])
+            return {}
+
+        with patch.object(main, "telegram", new=AsyncMock(side_effect=fake_telegram)):
+            await main.send_answer(100, "я" * 8500)
+
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(len(part) <= 4000 for part in calls))
+        self.assertEqual("".join(calls), "я" * 8500)
+
+    async def test_telegram_retries_rate_limit_then_succeeds(self):
+        class FakeResponse:
+            def __init__(self, status_code, body):
+                self.status_code = status_code
+                self._body = body
+
+            def json(self):
+                return self._body
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise main.httpx.HTTPStatusError(
+                        "HTTP error",
+                        request=main.httpx.Request("POST", "https://api.telegram.org"),
+                        response=main.httpx.Response(self.status_code),
+                    )
+
+        class FakeClient:
+            def __init__(self):
+                self.responses = [
+                    FakeResponse(429, {
+                        "ok": False,
+                        "error_code": 429,
+                        "parameters": {"retry_after": 1},
+                    }),
+                    FakeResponse(200, {"ok": True, "result": {"message_id": 7}}),
+                ]
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, *args, **kwargs):
+                return self.responses.pop(0)
+
+        with patch.object(main.httpx, "AsyncClient", return_value=FakeClient()), \
+             patch.object(main.asyncio, "sleep", new=AsyncMock()):
+            result = await main.telegram("sendMessage", {"chat_id": 1, "text": "test"})
+
+        self.assertEqual(result, {"message_id": 7})
+
+
+if __name__ == "__main__":
+    unittest.main()
