@@ -149,3 +149,25 @@ def test_content_plan_missing_item(monkeypatch, tmp_path):
     from app.content import update_content_item
     monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
     assert update_content_item("missing", status="ready")["updated"] is False
+
+
+def test_script_review_flags_and_word_count():
+    from app.production import review_child_script
+    result = review_child_script("Друзья помогают", " ".join(["Слова"] * 20) + " кошмар")
+    assert result["word_count"] == 21
+    assert result["review_status"] == "needs_human_review"
+    assert any(flag["category"] == "fear" for flag in result["flags"])
+
+
+def test_scene_plan_splits_script_and_allocates_duration():
+    from app.production import build_scene_plan
+    result = build_scene_plan("Урок дружбы", "Друзья помогают друг другу.\\n\\nВместе учимся новому.", 90)
+    assert result["scene_count"] == 2
+    assert sum(scene["estimated_seconds"] for scene in result["scenes"]) == 90
+    assert result["status"] == "planning_only"
+
+
+def test_scene_plan_rejects_bad_duration():
+    from app.production import build_scene_plan
+    with pytest.raises(ValueError):
+        build_scene_plan("Заголовок", "Текст сценария", 10)
