@@ -523,6 +523,24 @@ def test_private_publish_api_requires_auth_and_forces_private(monkeypatch, tmp_p
     assert response.json()["video_id"] == "abcdefghijk"
 
  
+@pytest.mark.parametrize("payload", [
+    {"file_path": "x", "title": "Test", "made_for_kids": "false"},
+    {"file_path": "x", "title": "Test", "tags": "not-a-list"},
+    {"file_path": "x", "title": "Test", "tags": [1]},
+    {"file_path": "x", "title": "Test", "description": 123},
+    {"file_path": 123, "title": "Test"},
+])
+def test_private_publish_api_rejects_malformed_metadata(monkeypatch, payload):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "dashboard-test-token")
+    response = TestClient(app).post(
+        "/api/publish/private",
+        headers={"Authorization": "Bearer dashboard-test-token"},
+        json=payload,
+    )
+    assert response.status_code == 400
+
+
 def test_publish_status_api_requires_auth_and_returns_processing_state(monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
