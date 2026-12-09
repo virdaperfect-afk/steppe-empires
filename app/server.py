@@ -14,6 +14,7 @@ from .youtube import channel_overview, recent_videos, upload_private, channel_an
 from .content import create_content_item, list_content_items, update_content_item
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
+from .renderer import render_slideshow
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
