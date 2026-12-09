@@ -342,8 +342,8 @@ def test_fal_job_status_rejects_external_url(monkeypatch):
 
 def test_fal_video_duration_is_bounded():
     from app.fal_provider import submit_video
-    with pytest.raises(ValueError, match="between 2 and 8"):
-        submit_video("A cartoon fox", 20)
+    with pytest.raises(ValueError, match="between 2 and 45"):
+        submit_video("A cartoon fox", 46)
 
 
 def test_fal_generated_asset_download_is_host_and_type_restricted(monkeypatch, tmp_path):
