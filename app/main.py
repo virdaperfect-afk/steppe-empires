@@ -12,7 +12,7 @@ log = logging.getLogger("virda")
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ADMIN_IDS = {x.strip() for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip()}
 OVH_BASE_URL = os.getenv("OVH_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1")
-OVH_MODEL = os.getenv("OVH_MODEL", "openai/gpt-oss-20b")
+OVH_MODEL = os.getenv("OVH_MODEL", "gpt-oss-20b")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвечай на русском языке.
 Помогай искать и оценивать заказы, готовить предложения, писать сценарии,
@@ -141,9 +141,18 @@ async def telegram_webhook(request: Request):
         answer = await ask_model(messages)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        log.warning("Model provider returned HTTP %s", status)
-        answer = ("Бесплатная модель временно ограничила запросы. "
-                  "Подожди немного и отправь сообщение ещё раз.")
+        detail = exc.response.text[:600]
+        log.warning("Model provider returned HTTP %s: %s", status, detail)
+        if status == 429:
+            answer = "Сервис ИИ временно ограничил частоту запросов (HTTP 429). Подожди 60 секунд и попробуй снова."
+        elif status in (401, 403):
+            answer = "Сервис ИИ отклонил доступ (HTTP %s). Проверь настройки доступа провайдера." % status
+        elif status == 404:
+            answer = "Сервис ИИ не нашёл модель или адрес API (HTTP 404). Настройки модели исправлены; если ошибка останется, проверим логи."
+        elif status == 413:
+            answer = "Запрос слишком большой для сервиса ИИ (HTTP 413). Сократи сообщение и попробуй снова."
+        else:
+            answer = "Сервис ИИ вернул ошибку HTTP %s. Подробность записана в лог Render." % status
     except Exception:
         log.exception("Model request failed")
         answer = "Не удалось связаться с ИИ-моделью. Попробуй позже."
