@@ -13,6 +13,8 @@ services:
         sync: false
       - key: WEBHOOK_SECRET
         generateValue: true
+      - key: OVH_API_KEY
+        sync: false
       - key: OVH_MODEL
         value: Olala-v1.0-mini-7A1B
       - key: OVH_BASE_URL
