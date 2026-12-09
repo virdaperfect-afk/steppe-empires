@@ -21,6 +21,8 @@ OVH_BASE_URL = os.getenv("OVH_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.
 # General-purpose free model only. Specialized summarize/translate models are
 # intentionally excluded from chat fallback to avoid unrelated responses.
 OVH_MODEL = os.getenv("OVH_MODEL", "Olala-v1.0-mini-7A1B")
+# Optional authenticated access key. Keep it only in Render Environment, never GitHub.
+OVH_API_KEY = os.getenv("OVH_API_KEY", "").strip()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвечай на русском языке.
 Помогай искать и оценивать заказы, готовить предложения, писать сценарии,
@@ -36,7 +38,7 @@ history: dict[int, list[dict[str, str]]] = {}
 MAX_TURNS = 8
 # OVH anonymous quota is 2 requests/minute/model/IP. Keep one request/minute
 # per process to stay safely below the documented ceiling.
-MODEL_MIN_INTERVAL_SECONDS = 65
+MODEL_MIN_INTERVAL_SECONDS = 65 if not OVH_API_KEY else 1
 _model_lock = asyncio.Lock()
 _last_model_call = 0.0
 processed_updates: set[int] = set()
@@ -57,7 +59,7 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
     async with _model_lock:
         wait = MODEL_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_model_call)
         if wait > 0:
-            log.info("Anonymous OVH quota pacing: waiting %.1fs", wait)
+            log.info("OVH quota pacing: waiting %.1fs (authenticated=%s)", wait, bool(OVH_API_KEY))
             await asyncio.sleep(wait)
 
         # One retry only, after the provider's Retry-After or a conservative 65s.
@@ -66,7 +68,10 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
             async with httpx.AsyncClient(timeout=120) as client:
                 response = await client.post(
                     f"{OVH_BASE_URL.rstrip('/')}/chat/completions",
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        **({"Authorization": f"Bearer {OVH_API_KEY}"} if OVH_API_KEY else {}),
+                    },
                     json={
                         "model": OVH_MODEL,
                         "messages": messages,
@@ -77,10 +82,10 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
             if response.status_code == 429 and attempt == 0:
                 retry_after = response.headers.get("Retry-After", "")
                 try:
-                    delay = max(65, min(180, int(float(retry_after))))
+                    delay = max(65 if not OVH_API_KEY else 15, min(300, int(float(retry_after))))
                 except (TypeError, ValueError):
-                    delay = 65
-                log.warning("OVH returned 429; retrying once after %ss", delay)
+                    delay = 65 if not OVH_API_KEY else 60
+                log.warning("OVH returned 429; retrying once after %ss (authenticated=%s)", delay, bool(OVH_API_KEY))
                 await asyncio.sleep(delay)
                 continue
             response.raise_for_status()
@@ -182,7 +187,7 @@ async def telegram_webhook(request: Request):
         status = exc.response.status_code
         log.warning("OVH request failed HTTP %s: %s", status, exc.response.text[:600])
         if status == 429:
-            answer = "Бесплатная модель OVHcloud пока перегружена. Я автоматически выдержал интервал и сделал одну повторную попытку, но лимит ещё не освободился. Подожди 2 минуты перед следующим сообщением."
+            answer = "OVHcloud вернул HTTP 429: лимит запросов исчерпан. Я уже сделал одну повторную попытку. Если это повторяется, подключи OVH_API_KEY в Render Environment: анонимный лимит общий на IP, а авторизованный лимит выше. Не отправляй ключ в Telegram или GitHub."
         elif status in (401, 403):
             answer = "OVHcloud отклонил доступ (HTTP %s). Анонимный доступ может быть недоступен для этой модели или региона." % status
         elif status == 404:
