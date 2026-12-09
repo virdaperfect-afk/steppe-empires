@@ -211,14 +211,16 @@ def test_media_provider_status_is_safe_and_disabled_by_default(monkeypatch):
     assert result["billable_jobs_started"] is False
 
 
-def test_unknown_provider_is_not_reported_ready(monkeypatch):
+def test_fal_provider_status_requires_explicit_enablement(monkeypatch):
     from app.config import settings
     from app.providers import media_provider_status
-    monkeypatch.setattr(settings, "video_provider", "unknown-provider")
-    monkeypatch.setattr(settings, "video_api_key", "test-key")
+    monkeypatch.setattr(settings, "fal_api_key", "test-key")
+    monkeypatch.setattr(settings, "fal_generation_enabled", False)
     result = media_provider_status()
-    assert result["video"]["status"] == "adapter_not_implemented"
+    assert result["video"]["adapter_implemented"] is True
+    assert result["video"]["configured"] is True
     assert result["video"]["ready"] is False
+    assert result["generation_enabled"] is False
     assert result["billable_jobs_started"] is False
 
 
