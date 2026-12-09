@@ -1,39 +1,43 @@
-# Virda YouTube Manager v0.2
+# Virda YouTube Manager v0.3
 
-FastAPI + MCP Streamable HTTP starter for a single YouTube channel.
+FastAPI + MCP Streamable HTTP starter for managing one YouTube channel.
 
-## Included now
+## Included
 - Health endpoint at `/health`.
-- Google OAuth start/callback with signed, expiring state.
-- Encrypted Google OAuth token file using Fernet.
+- Google OAuth start/callback with signed, expiring state bound to an HttpOnly browser cookie.
+- Google OAuth tokens encrypted at rest using Fernet.
 - MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `get_channel_analytics`, `upload_review_video`.
-- Uploads are hard-coded to **private** for human review; no public publishing tool exists.
-- File existence and size validation before upload.
-- Made-for-kids flag is explicit in the upload tool and defaults to true. Set it accurately for each video.
+- Protected MCP transport using a required Bearer token.
+- Authenticated remote video upload endpoint at `POST /media/upload`; accepts video MIME types only, streams in bounded chunks, enforces the configured size limit, and stores files under the configured upload directory.
+- Uploaded file response includes a server-side `file_path` that can be passed to `upload_review_video`.
+- YouTube uploads are hard-coded to **private** for human review; no public publishing tool exists.
+- Made-for-kids classification is explicit and defaults to true. Verify the correct audience classification for each video.
 
 ## Local setup
-1. Enable YouTube Data API v3 in Google Cloud.
+1. Enable YouTube Data API v3 and YouTube Analytics API in Google Cloud.
 2. Create OAuth Client ID (Web application), add redirect URI `http://localhost:8000/oauth/callback`.
 3. Copy `.env.example` to `.env`; fill Google client credentials.
-4. Generate a Fernet key and a long random OAuth state secret (commands below).
+4. Generate a Fernet key, OAuth state secret, and MCP bearer token (commands below).
 5. Install Python 3.12+, run `pip install -r requirements.txt`.
 6. Run `uvicorn app.server:app --reload --port 8000`.
 7. Open `http://localhost:8000/oauth/start` and approve on Google's own page.
 8. MCP endpoint: `http://localhost:8000/mcp`.
+9. Upload media with multipart form field `file` to `/media/upload`, using `Authorization: Bearer <MCP_BEARER_TOKEN>`. Then pass the returned `file_path` to `upload_review_video`.
 
 Generate secrets:
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
+Run the second command separately for `OAUTH_STATE_SECRET` and `MCP_BEARER_TOKEN`.
 
 ## Render deployment
-The included `render.yaml` defines a persistent disk for encrypted tokens. Set all environment variables in Render. Set `GOOGLE_REDIRECT_URI` to the exact public callback URL and add that same URL to Google Cloud OAuth client configuration.
+The included `render.yaml` defines a persistent disk for encrypted tokens and uploaded media. Set all `sync: false` environment variables in Render. Set `GOOGLE_REDIRECT_URI` to the exact public callback URL and add that same URL to Google Cloud OAuth client configuration. The MCP and media upload routes both fail closed unless `MCP_BEARER_TOKEN` is set.
 
 ## Safety and remaining work
-This is not yet a production-ready public service. The MCP endpoint is protected by a fail-closed static Bearer token. Set a long random `MCP_BEARER_TOKEN` before using it. Confirm that the target ChatGPT connector supports the configured authentication method before attempting to connect; if it requires OAuth-based MCP authorization, implement that provider instead of weakening this gate. OAuth token encryption protects stored tokens at rest, but secrets must be stored in the host's secret manager and backups protected.
+This is an early working foundation, not a production-ready public service. The MCP endpoint uses a static Bearer token; confirm that the target ChatGPT connector supports this authentication method before connecting. If it requires OAuth-based MCP authorization, implement that provider instead of weakening the gate. Keep secrets in the host's secret manager and protect backups.
 
-The upload tool currently accepts a file path on the server filesystem; a remote deployment still needs a secure media upload/storage workflow. Video generation, editing/rendering pipeline, scheduling, analytics reporting, approval dashboard, Android client, and background job runner are not implemented yet.
+Video generation, editing/rendering pipeline, scheduling, analytics reporting, approval dashboard, Android client, and background job runner are not implemented yet. YouTube upload remains private; public publishing must be a separate explicit approval step.
 
 A remote MCP server does not automatically connect to ChatGPT. It needs HTTPS deployment and an explicit connection through a supported ChatGPT app/connector configuration. Availability depends on plan and workspace settings.
 
