@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from pathlib import Path\nfrom fastapi.testclient import TestClient
 from app.server import app, state_serializer
 from itsdangerous import BadSignature
 import pytest
@@ -219,3 +219,45 @@ def test_unknown_provider_is_not_reported_ready(monkeypatch):
     assert result["video"]["status"] == "adapter_not_implemented"
     assert result["video"]["ready"] is False
     assert result["billable_jobs_started"] is False
+
+
+def test_renderer_rejects_images_outside_upload_directory(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.renderer import render_slideshow
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(b"not-an-image")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    with pytest.raises(ValueError, match="inside the configured upload directory"):
+        render_slideshow([str(outside), str(outside)], [3, 3])
+
+
+def test_renderer_rejects_invalid_scene_count():
+    from app.renderer import render_slideshow
+    with pytest.raises(ValueError, match="between 2 and 30"):
+        render_slideshow(["a.png"], [3])
+
+
+def test_renderer_builds_mp4_from_uploaded_assets(monkeypatch, tmp_path):
+    import subprocess
+    from app.config import settings
+    from app.renderer import render_slideshow
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    images = [upload_root / "one.png", upload_root / "two.png"]
+    for image in images:
+        image.write_bytes(b"test")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    monkeypatch.setattr("app.renderer.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    def fake_run(command, **kwargs):
+        output = command[-1]
+        open(output, "wb").write(b"fake-mp4")
+        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.setattr("app.renderer.subprocess.run", fake_run)
+    result = render_slideshow([str(p) for p in images], [4, 5])
+    assert result["rendered"] is True
+    assert result["format"] == "mp4"
+    assert result["duration_seconds"] == 9
+    assert result["audio_included"] is False
+    assert Path(result["file_path"]).is_file()
