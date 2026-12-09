@@ -21,5 +21,7 @@ services:
         sync: false
       - key: OAUTH_STATE_SECRET
         sync: false
+      - key: MCP_BEARER_TOKEN
+        sync: false
       - key: TOKEN_FILE
         value: /var/data/google-token.enc
