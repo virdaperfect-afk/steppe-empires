@@ -284,6 +284,29 @@ async def process_message(chat_id: int, user_id: int, user_text: str):
         active_users.discard(user_id)
 
 
+def status_text() -> str:
+    """Expose safe operational status without revealing credentials or secrets."""
+    now = time.monotonic()
+    lines = [
+        "СТАТУС VIRDA AI STUDIO",
+        "Telegram: webhook настроен; сервер запущен.",
+        f"AI-провайдер: OVHcloud; моделей чата: {len(OVH_FREE_MODELS)}.",
+        "Авторизация: API-ключ настроен." if OVH_API_KEY else
+        "Авторизация: без API-ключа; действует анонимный лимит провайдера.",
+    ]
+    for model in OVH_FREE_MODELS:
+        until = max(
+            _model_unavailable_until.get(model, 0.0),
+            _model_next_allowed.get(model, 0.0),
+        )
+        remaining = max(0, int(until - now + 0.999))
+        state = f"локальная пауза {remaining} сек." if remaining else "локальная пауза не активна"
+        lines.append(f"• {model}: {state}")
+    lines.append("Фактическая доступность моделей проверяется при отправке задачи.")
+    lines.append("Платные запросы автоматически не включаются.")
+    return "\\n".join(lines)
+
+
 async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
     # Serialize messages from the same user so history remains in the right order.
     async with user_lock(user_id):
@@ -292,9 +315,16 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
                 "chat_id": chat_id,
                 "text": (
                     "Привет! Я Virda AI Studio. Напиши задачу обычным сообщением.\n\n"
-                    "Команды:\n/start — начало\n/help — помощь\n/reset — очистить контекст\n\n"
-                    "Работаю через бесплатную модель; скорость ответа зависит от её доступности."
+                    "Команды:\n/start — начало\n/help — помощь\n/status — состояние сервиса\n/reset — очистить контекст\n\n"
+                    "Если бесплатные модели временно недоступны, использую безопасный резервный ответ."
                 ),
+            })
+            return
+
+        if user_text == "/status":
+            await telegram("sendMessage", {
+                "chat_id": chat_id,
+                "text": status_text(),
             })
             return
 
