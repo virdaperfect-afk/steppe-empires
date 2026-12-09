@@ -5,7 +5,10 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:8000/oauth/callback"
-    token_file: str = "data/google-token.json"
+    token_file: str = "data/google-token.enc"
+    token_encryption_key: str = ""
+    oauth_state_secret: str = ""
+    max_upload_bytes: int = 2_000_000_000
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
