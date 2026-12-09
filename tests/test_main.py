@@ -116,6 +116,37 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(process.await_count, 1)
         self.assertIn(9001, main.processed_updates)
 
+    async def test_webhook_rejects_invalid_secret(self):
+        import httpx as httpx_client
+        with patch.object(main, "WEBHOOK_SECRET", "test-secret"):
+            transport = httpx_client.ASGITransport(app=main.app)
+            async with httpx_client.AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post("/telegram", json={"update_id": 9100})
+        self.assertEqual(response.status_code, 403)
+
+    async def test_webhook_rejects_when_bounded_queue_is_full(self):
+        import httpx as httpx_client
+        main.inflight_updates.clear()
+        main.inflight_updates.add(999)
+        payload = {
+            "update_id": 9101,
+            "message": {
+                "text": "Привет",
+                "chat": {"id": 100},
+                "from": {"id": 12345},
+            },
+        }
+        try:
+            with patch.object(main, "WEBHOOK_SECRET", ""), \
+                 patch.object(main, "MAX_INFLIGHT_UPDATES", 1):
+                transport = httpx_client.ASGITransport(app=main.app)
+                async with httpx_client.AsyncClient(transport=transport, base_url="http://test") as client:
+                    response = await client.post("/telegram", json=payload)
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn(9101, main.inflight_updates)
+        finally:
+            main.inflight_updates.clear()
+
     async def test_send_answer_splits_long_messages(self):
         calls = []
 
