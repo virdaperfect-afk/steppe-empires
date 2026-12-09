@@ -85,6 +85,7 @@ Dashboard API routes:
 - `GET /api/publish/status?video_id=VIDEO_ID` (authenticated YouTube processing status)
 - `POST /api/production/package`
 - `POST /api/render/slideshow` (authenticated FFmpeg MP4 rendering from uploaded image/audio assets)
+- `GET /api/render/download?file_path=...` (authenticated download restricted to rendered MP4 files)
 - `GET /api/channel`
 - `GET /api/analytics?days=28`
 
