@@ -65,7 +65,8 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         main.inflight_updates.clear()
         with patch.object(main, "process_message", new=AsyncMock(
             side_effect=[RuntimeError("temporary Telegram failure"), None]
-        )) as process, patch.object(main.asyncio, "sleep", new=AsyncMock()):
+        )) as process, patch.object(main.asyncio, "sleep", new=AsyncMock()), \
+             self.assertLogs(main.log, level="ERROR"):
             main.inflight_updates.add(501)
             await main.process_update(501, 100, 12345, "Привет")
         self.assertEqual(process.await_count, 2)
@@ -77,7 +78,8 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         main.inflight_updates.clear()
         with patch.object(main, "process_message", new=AsyncMock(
             side_effect=RuntimeError("temporary failure")
-        )), patch.object(main.asyncio, "sleep", new=AsyncMock()):
+        )), patch.object(main.asyncio, "sleep", new=AsyncMock()), \
+             self.assertLogs(main.log, level="ERROR"):
             main.inflight_updates.add(502)
             with self.assertRaises(RuntimeError):
                 await main.process_update(502, 100, 12345, "Привет")
