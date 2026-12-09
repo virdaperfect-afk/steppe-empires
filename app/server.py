@@ -395,6 +395,24 @@ def api_publish_private(payload: dict, authorization: str = Header(default="")):
     except (ValueError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(400, str(exc))
 
+@api.post("/api/render/slideshow")
+def api_render_slideshow(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    image_paths = payload.get("image_paths")
+    durations = payload.get("scene_durations")
+    audio_path = payload.get("audio_path") or ""
+    if not isinstance(image_paths, list) or not isinstance(durations, list):
+        raise HTTPException(400, "Нужны списки image_paths и scene_durations.")
+    if audio_path and not isinstance(audio_path, str):
+        raise HTTPException(400, "audio_path должен быть строкой.")
+    try:
+        return render_slideshow(image_paths, durations, audio_path or None)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+
+
 @api.post("/api/production/package")
 def api_production_package(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
