@@ -370,6 +370,20 @@ def api_update_content(item_id: str, payload: dict, authorization: str = Header(
 
 
 
+@api.post("/api/publish/private")
+def api_publish_private(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    file_path = str(payload.get("file_path", ""))
+    title = str(payload.get("title", "")).strip()
+    description = str(payload.get("description", ""))
+    if not file_path or not title:
+        raise HTTPException(400, "Нужны загруженный файл и название видео.")
+    try:
+        result = upload_private(file_path, title, description, payload.get("tags") or [], bool(payload.get("made_for_kids", True)))
+        return {"uploaded": True, **result}
+    except (ValueError, RuntimeError, FileNotFoundError) as exc:
+        raise HTTPException(400, str(exc))
+
 @api.post("/api/production/package")
 def api_production_package(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
