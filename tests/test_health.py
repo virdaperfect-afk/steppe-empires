@@ -187,7 +187,7 @@ def test_youtube_upload_rejects_file_outside_upload_directory(monkeypatch, tmp_p
 
 def test_production_package_contains_storyboards_voiceover_and_srt():
     from app.production import build_production_package
-    script = "Друзья помогают друг другу.\\n\\nВместе учимся новому."
+    script = "Друзья помогают друг другу.\n\nВместе учимся новому."
     result = build_production_package("Урок дружбы", script, 90)
     assert result["status"] == "ready_for_external_production"
     assert result["generation_status"] == "not_generated"
