@@ -1,4 +1,6 @@
 import secrets
+import hmac
+import json
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, JSONResponse
@@ -82,5 +84,26 @@ def upload_review_video(file_path: str, title: str, description: str,
     """Upload a server-side media file as PRIVATE for human review; never publishes publicly."""
     return upload_private(file_path, title, description, tags, made_for_kids)
 
-api.mount("/mcp", mcp.streamable_http_app())
+class ProtectedMCP:
+    """Fail-closed bearer-token gate for the MCP transport."""
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.application(scope, receive, send)
+        expected = settings.mcp_bearer_token
+        headers = dict(scope.get("headers", []))
+        supplied = headers.get(b"authorization", b"").decode("latin1")
+        valid = bool(expected) and supplied.startswith("Bearer ") and hmac.compare_digest(supplied[7:], expected)
+        if not valid:
+            body = json.dumps({"error": "Unauthorized"}).encode("utf-8")
+            await send({"type": "http.response.start", "status": 401,
+                        "headers": [(b"content-type", b"application/json"),
+                                    (b"content-length", str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.application(scope, receive, send)
+
+api.mount("/mcp", ProtectedMCP(mcp.streamable_http_app()))
 app = api
