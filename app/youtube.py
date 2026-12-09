@@ -1,5 +1,7 @@
+from pathlib import Path
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from .config import settings
 from .security import load_credentials
 
 def client():
@@ -9,9 +11,7 @@ def client():
     return build("youtube", "v3", credentials=credentials, cache_discovery=False)
 
 def channel_overview():
-    response = client().channels().list(
-        part="snippet,statistics,status", mine=True
-    ).execute()
+    response = client().channels().list(part="snippet,statistics,status", mine=True).execute()
     if not response.get("items"):
         return {"connected": True, "channel_found": False}
     channel = response["items"][0]
@@ -31,38 +31,30 @@ def recent_videos(limit=10):
         return []
     playlist_id = channels["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
     response = youtube.playlistItems().list(
-        part="snippet,contentDetails",
-        playlistId=playlist_id,
-        maxResults=max(1, min(limit, 50)),
+        part="snippet,contentDetails", playlistId=playlist_id,
+        maxResults=max(1, min(int(limit), 50)),
     ).execute()
-    return [
-        {
-            "video_id": item["contentDetails"]["videoId"],
-            "title": item["snippet"]["title"],
-            "published_at": item["snippet"]["publishedAt"],
-        }
-        for item in response.get("items", [])
-    ]
+    return [{
+        "video_id": item["contentDetails"]["videoId"],
+        "title": item["snippet"]["title"],
+        "published_at": item["snippet"]["publishedAt"],
+    } for item in response.get("items", [])]
 
 def upload_private(path, title, description, tags=None, made_for_kids=True):
-    youtube = client()
+    media_path = Path(path).expanduser().resolve()
+    if not media_path.is_file():
+        raise FileNotFoundError("The media file does not exist on the server.")
+    size = media_path.stat().st_size
+    if size <= 0 or size > settings.max_upload_bytes:
+        raise ValueError(f"Media size must be between 1 byte and {settings.max_upload_bytes} bytes.")
+    if not title.strip():
+        raise ValueError("Video title cannot be empty.")
     body = {
-        "snippet": {
-            "title": title[:100],
-            "description": description[:5000],
-            "tags": (tags or [])[:500],
-        },
-        "status": {
-            "privacyStatus": "private",
-            "selfDeclaredMadeForKids": made_for_kids,
-        },
+        "snippet": {"title": title.strip()[:100], "description": description[:5000],
+                    "tags": (tags or [])[:500]},
+        "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": bool(made_for_kids)},
     }
-    media = MediaFileUpload(path, chunksize=-1, resumable=True)
-    result = youtube.videos().insert(
-        part="snippet,status", body=body, media_body=media
-    ).execute()
-    return {
-        "video_id": result["id"],
-        "privacy_status": "private",
-        "url": "https://youtu.be/" + result["id"],
-    }
+    media = MediaFileUpload(str(media_path), chunksize=8 * 1024 * 1024, resumable=True)
+    result = client().videos().insert(part="snippet,status", body=body, media_body=media).execute()
+    return {"video_id": result["id"], "privacy_status": "private",
+            "url": "https://youtu.be/" + result["id"]}
