@@ -1,10 +1,12 @@
 import sqlite3, uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from .config import settings
 
 STATUSES = {"idea", "script", "ready", "archived"}
 
+@contextmanager
 def connect():
     path = Path(settings.database_file)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -15,7 +17,14 @@ def connect():
         script TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea',
         target_date TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
     db.commit()
-    return db
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 def create_content_item(title, premise="", target_date=""):
     title = (title or "").strip()
