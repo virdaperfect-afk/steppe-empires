@@ -62,10 +62,10 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             list_path = Path(listing.name)
             for image, duration in zip(images, clean_durations):
                 escaped = str(image).replace("'", "'\\''")
-                listing.write(f"file '{escaped}'\\n")
-                listing.write(f"duration {duration:.3f}\\n")
+                listing.write(f"file '{escaped}'\n")
+                listing.write(f"duration {duration:.3f}\n")
             escaped = str(images[-1]).replace("'", "'\\''")
-            listing.write(f"file '{escaped}'\\n")
+            listing.write(f"file '{escaped}'\n")
 
         command = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
