@@ -58,3 +58,27 @@ def upload_private(path, title, description, tags=None, made_for_kids=True):
     result = client().videos().insert(part="snippet,status", body=body, media_body=media).execute()
     return {"video_id": result["id"], "privacy_status": "private",
             "url": "https://youtu.be/" + result["id"]}
+
+def channel_analytics(days=28):
+    from datetime import date, timedelta
+    days = max(7, min(int(days), 90))
+    end_date = date.today() - timedelta(days=2)
+    start_date = end_date - timedelta(days=days - 1)
+    credentials = load_credentials()
+    if not credentials:
+        raise RuntimeError("Google not connected. Open /oauth/start.")
+    analytics = build("youtubeAnalytics", "v2", credentials=credentials, cache_discovery=False)
+    result = analytics.reports().query(
+        ids="channel==MINE",
+        startDate=start_date.isoformat(),
+        endDate=end_date.isoformat(),
+        metrics="views,estimatedMinutesWatched,averageViewDuration,subscribersGained",
+        dimensions="day",
+        sort="day",
+    ).execute()
+    return {
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "column_headers": result.get("columnHeaders", []),
+        "rows": result.get("rows", []),
+    }
