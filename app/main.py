@@ -194,6 +194,47 @@ async def send_answer(chat_id: int, answer: str):
         })
 
 
+def offline_fallback(user_text: str) -> str:
+    """Useful zero-cost responses for common tasks when every hosted model is rate-limited."""
+    text = user_text.lower()
+    if any(word in text for word in ("кофейн", "кофе", "coffee")) and any(
+        word in text for word in ("ролик", "реклам", "видео", "30 секунд", "30 сек")
+    ):
+        return (
+            "РЕЗЕРВНЫЙ РЕЖИМ — бесплатные AI-модели временно ограничили запросы. "
+            "Ниже готовый базовый сценарий, чтобы не оставлять тебя без результата.\n\n"
+            "РЕКЛАМНЫЙ РОЛИК ДЛЯ КОФЕЙНИ — 30 СЕКУНД\n"
+            "0–4 сек. Крупный план: свежемолотые кофейные зёрна, бариста готовит эспрессо. "
+            "Звук кофемолки и льющейся воды.\n"
+            "4–9 сек. Молоко вливается в чашку, появляется рисунок латте-арт. "
+            "Текст на экране: «Твой любимый момент начинается здесь».\n"
+            "9–15 сек. Гость берёт чашку, улыбается; уютный интерьер и друзья за столиком. "
+            "Закадровый голос: «Загляни на чашечку кофе и небольшую паузу среди дел».\n"
+            "15–22 сек. Показать 2–3 напитка и десерт крупным планом. "
+            "Текст: «Кофе • десерты • уютная атмосфера».\n"
+            "22–27 сек. Бариста подаёт фирменный напиток. Голос: «Выбирай свой вкус — "
+            "мы уже готовим».\n"
+            "27–30 сек. Логотип, адрес и соцсети кофейни. Голос: «Ждём тебя сегодня!» "
+            "Финальный экран: «Забегай в [название кофейни]».\n\n"
+            "СЪЁМКА И МОНТАЖ: вертикально 9:16, тёплый естественный свет, "
+            "короткие склейки по 1–2 секунды, спокойная бодрая музыка без нарушения авторских прав. "
+            "Перед публикацией замени текст в квадратных скобках и добавь реальные адрес и контакты."
+        )
+    if any(word in text for word in ("привет", "здравств", "представься", "кто ты")):
+        return (
+            "Привет! Я Virda AI Studio — твой цифровой помощник. "
+            "Могу помогать с идеями, текстами, сценариями видео, планами проектов, "
+            "анализом и программированием. Сейчас внешний бесплатный AI-сервис "
+            "временно ограничивает запросы, поэтому сложные ответы могут быть недоступны."
+        )
+    return (
+        "Сейчас бесплатный AI-провайдер OVHcloud ограничил запросы (HTTP 429), "
+        "и все настроенные бесплатные модели недоступны. Я не буду выдавать "
+        "заготовку за ответ ИИ или заставлять тебя ждать несколько минут. "
+        "Попробуй повторить задачу позже; платные запросы не выполняются."
+    )
+
+
 async def process_message(chat_id: int, user_id: int, user_text: str):
     try:
         await _process_message_locked(chat_id, user_id, user_text)
@@ -235,20 +276,8 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
         try:
             answer = await ask_model(messages)
         except FreeModelsCoolingDown as exc:
-            # Retry once automatically after the provider's cooldown; do not make
-            # the user resend the same task and accidentally consume more quota.
-            wait_seconds = min(exc.retry_seconds, 300)
-            log.info("All free chat models are cooling down; automatic retry in %ss", wait_seconds)
-            await asyncio.sleep(wait_seconds)
-            try:
-                answer = await ask_model(messages)
-            except FreeModelsCoolingDown as retry_exc:
-                answer = (
-                    "Бесплатные модели OVHcloud пока не восстановили лимит. "
-                    f"Я уже повторила запрос автоматически; следующая попытка возможна "
-                    f"примерно через {retry_exc.retry_seconds} секунд. "
-                    "Платные модели не подключаются."
-                )
+            log.warning("All free chat models are rate-limited; using local fallback (retry_after=%ss)", exc.retry_seconds)
+            answer = offline_fallback(user_text)
         except httpx.TimeoutException as exc:
             log.warning("AI provider timed out (%s)", type(exc).__name__)
             answer = (
