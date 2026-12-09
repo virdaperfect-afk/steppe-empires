@@ -31,6 +31,9 @@ OVH_FREE_MODELS = [
 if OVH_MODEL not in OVH_FREE_MODELS:
     OVH_FREE_MODELS.insert(0, OVH_MODEL)
 OVH_API_KEY = os.getenv("OVH_API_KEY", "").strip()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-5.4-mini").strip()
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвечай на русском языке.
 Помогай искать и оценивать заказы, готовить предложения, писать сценарии,
@@ -125,7 +128,41 @@ async def telegram(method: str, payload: dict):
     raise RuntimeError(f"Telegram request {method} failed after retries")
 
 
+async def ask_openai(messages: list[dict[str, str]]) -> str:
+    """Use the official OpenAI API when a project API key is configured."""
+    async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
+        response = await client.post(
+            f"{OPENAI_BASE_URL}/chat/completions",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {OPENAI_API_KEY}",
+            },
+            json={
+                "model": OPENAI_MODEL,
+                "messages": messages,
+                "max_completion_tokens": 900,
+                "store": False,
+            },
+        )
+    response.raise_for_status()
+    body = response.json()
+    answer = body["choices"][0]["message"]["content"]
+    if isinstance(answer, list):
+        answer = "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in answer
+        )
+    answer = str(answer or "").strip()
+    if not answer:
+        raise ValueError("OpenAI returned an empty answer")
+    log.info("AI response generated successfully (provider=OpenAI, model=%s)", OPENAI_MODEL)
+    return answer
+
+
 async def ask_model(messages: list[dict[str, str]]) -> str:
+    # Prefer OpenAI when its project API key is configured; otherwise keep OVH as fallback.
+    if OPENAI_API_KEY:
+        return await ask_openai(messages)
     if not OVH_FREE_MODELS:
         raise RuntimeError("No free OVH models configured")
 
@@ -350,9 +387,11 @@ def status_text(current_user_id: int | None = None, current_update_id: int | Non
         f"Telegram webhook: {'подтверждён' if webhook_configured else 'не подтверждён'}.",
         f"Другие активные задачи: {max(0, other_updates)}; другие пользователи в обработке: {max(0, other_users)}.",
         "История диалога: только в памяти; после перезапуска не сохраняется.",
+        f"AI-провайдер: OpenAI ({OPENAI_MODEL})." if OPENAI_API_KEY else
         f"AI-провайдер: OVHcloud; моделей чата: {len(OVH_FREE_MODELS)}.",
-        "Авторизация: API-ключ настроен." if OVH_API_KEY else
-        "Авторизация: без API-ключа; действует анонимный лимит провайдера.",
+        "Авторизация OpenAI: API-ключ настроен." if OPENAI_API_KEY else
+        ("Авторизация OVHcloud: API-ключ настроен." if OVH_API_KEY else
+        "Авторизация OVHcloud: без API-ключа; действует анонимный лимит провайдера."),
     ]
     for model in OVH_FREE_MODELS:
         until = max(
@@ -487,7 +526,9 @@ async def health():
         "models": OVH_FREE_MODELS,
         "telegram_webhook_configured": webhook_configured,
         "admin_allowlist_configured": bool(ADMIN_IDS),
-        "provider_auth_configured": bool(OVH_API_KEY),
+        "provider": "openai" if OPENAI_API_KEY else "ovhcloud",
+        "model": OPENAI_MODEL if OPENAI_API_KEY else OVH_MODEL,
+        "provider_auth_configured": bool(OPENAI_API_KEY or OVH_API_KEY),
     }
 
 
