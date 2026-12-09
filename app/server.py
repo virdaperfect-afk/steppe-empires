@@ -78,6 +78,11 @@ def get_recent_videos(max_results: int = 10) -> list[dict]:
     return recent_videos(max_results)
 
 @mcp.tool()
+def get_channel_analytics(days: int = 28) -> dict:
+    """Read daily YouTube Analytics for the last 7 to 90 days."""
+    return channel_analytics(days)
+
+@mcp.tool()
 def upload_review_video(file_path: str, title: str, description: str,
                         tags: list[str] | None = None,
                         made_for_kids: bool = True) -> dict:
