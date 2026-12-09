@@ -342,3 +342,30 @@ def test_fal_video_duration_is_bounded():
     from app.fal_provider import submit_video
     with pytest.raises(ValueError, match="between 2 and 8"):
         submit_video("A cartoon fox", 20)
+
+
+def test_fal_generated_asset_download_is_host_and_type_restricted(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.fal_provider import download_generated_asset
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    with pytest.raises(ValueError, match="fal.media"):
+        download_generated_asset("https://example.com/image.png")
+
+
+def test_fal_generated_asset_download_saves_file(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from app.config import settings
+    from app.fal_provider import download_generated_asset
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    class FakeResponse:
+        headers = {"content-type": "image/png", "content-length": "7"}
+        def raise_for_status(self): pass
+        def iter_bytes(self, chunk_size): yield b"pngdata"
+    @contextmanager
+    def fake_stream(*args, **kwargs):
+        yield FakeResponse()
+    monkeypatch.setattr("app.fal_provider.httpx.stream", fake_stream)
+    result = download_generated_asset("https://v3.fal.media/files/sample.png")
+    assert result["downloaded"] is True
+    assert result["media_type"] == "image/png"
+    assert Path(result["file_path"]).read_bytes() == b"pngdata"
