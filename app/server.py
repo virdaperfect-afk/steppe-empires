@@ -11,6 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from .config import settings
 from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
+from .content import create_content_item, list_content_items, update_content_item
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -117,6 +118,26 @@ async def media_upload(file: UploadFile = File(...), authorization: str = Header
         await file.close()
     return {"uploaded": True, "file_path": str(destination), "size_bytes": total,
             "note": "Use this server file_path with upload_review_video; upload remains private."}
+
+
+@mcp.tool()
+def create_content_plan(title: str, premise: str = "", target_date: str = "") -> dict:
+    """Save a children's channel video idea to the persistent content planner."""
+    return create_content_item(title, premise, target_date)
+
+
+@mcp.tool()
+def list_content_plans(status: str = "", limit: int = 30) -> list[dict]:
+    """List saved ideas and scripts. Status: idea, script, ready, archived."""
+    return list_content_items(status or None, limit)
+
+
+@mcp.tool()
+def update_content_plan(item_id: str, status: str | None = None,
+                        script: str | None = None, title: str | None = None,
+                        premise: str | None = None, target_date: str | None = None) -> dict:
+    """Update an idea or script. Ready status does not publish or upload anything."""
+    return update_content_item(item_id, status, script, title, premise, target_date)
 
 
 @mcp.tool()
