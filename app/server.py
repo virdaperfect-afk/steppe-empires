@@ -14,16 +14,24 @@ from .youtube import channel_overview, recent_videos, upload_private, channel_an
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
 
+
 def state_serializer():
     if not settings.oauth_state_secret:
         raise RuntimeError("OAUTH_STATE_SECRET must be configured.")
     return URLSafeTimedSerializer(settings.oauth_state_secret, salt="google-oauth-state")
 
+
 @api.get("/health")
 def health():
-    return {"ok": True, "service": settings.app_name, "mcp": "/mcp",
-            "google_oauth_configured": bool(settings.google_client_id and settings.google_client_secret),
-            "token_encryption_configured": bool(settings.token_encryption_key)}
+    return {
+        "ok": True,
+        "service": settings.app_name,
+        "mcp": "/mcp",
+        "google_oauth_configured": bool(settings.google_client_id and settings.google_client_secret),
+        "token_encryption_configured": bool(settings.token_encryption_key),
+        "mcp_auth_configured": bool(settings.mcp_bearer_token),
+    }
+
 
 def create_oauth_flow(state=None):
     oauth = Flow.from_client_config(
@@ -37,6 +45,7 @@ def create_oauth_flow(state=None):
     oauth.redirect_uri = settings.google_redirect_uri
     return oauth
 
+
 @api.get("/oauth/start")
 def oauth_start():
     if not settings.google_client_id or not settings.google_client_secret or not settings.oauth_state_secret:
@@ -47,10 +56,20 @@ def oauth_start():
         state=signed_state, access_type="offline",
         include_granted_scopes="true", prompt="consent"
     )
-    return RedirectResponse(url)
+    response = RedirectResponse(url)
+    response.set_cookie(
+        "virda_oauth_state", signed_state, max_age=600, httponly=True,
+        secure=settings.google_redirect_uri.startswith("https://"),
+        samesite="lax", path="/oauth",
+    )
+    return response
+
 
 @api.get("/oauth/callback")
-def oauth_callback(code: str, state: str):
+def oauth_callback(request: Request, code: str, state: str):
+    cookie_state = request.cookies.get("virda_oauth_state", "")
+    if not cookie_state or not hmac.compare_digest(cookie_state, state):
+        raise HTTPException(400, "OAuth browser session mismatch. Start the connection again.")
     try:
         state_serializer().loads(state, max_age=600)
     except SignatureExpired:
@@ -60,27 +79,34 @@ def oauth_callback(code: str, state: str):
     oauth = create_oauth_flow(state)
     oauth.fetch_token(code=code, state=state)
     save_credentials(oauth.credentials)
-    return JSONResponse({"connected": True, "message": "Google authorization saved securely."})
+    response = JSONResponse({"connected": True, "message": "Google authorization saved securely."})
+    response.delete_cookie("virda_oauth_state", path="/oauth")
+    return response
+
 
 @mcp.tool()
 def connection_status() -> dict:
     """Check whether Google OAuth credentials are stored and valid."""
     return {"google_connected": load_credentials() is not None}
 
+
 @mcp.tool()
 def get_channel_overview() -> dict:
     """Read the connected YouTube channel overview and statistics."""
     return channel_overview()
+
 
 @mcp.tool()
 def get_recent_videos(max_results: int = 10) -> list[dict]:
     """List recent videos uploaded to the connected channel."""
     return recent_videos(max_results)
 
+
 @mcp.tool()
 def get_channel_analytics(days: int = 28) -> dict:
     """Read daily YouTube Analytics for the last 7 to 90 days."""
     return channel_analytics(days)
+
 
 @mcp.tool()
 def upload_review_video(file_path: str, title: str, description: str,
@@ -88,6 +114,7 @@ def upload_review_video(file_path: str, title: str, description: str,
                         made_for_kids: bool = True) -> dict:
     """Upload a server-side media file as PRIVATE for human review; never publishes publicly."""
     return upload_private(file_path, title, description, tags, made_for_kids)
+
 
 class ProtectedMCP:
     """Fail-closed bearer-token gate for the MCP transport."""
@@ -109,6 +136,7 @@ class ProtectedMCP:
             await send({"type": "http.response.body", "body": body})
             return
         await self.application(scope, receive, send)
+
 
 api.mount("/mcp", ProtectedMCP(mcp.streamable_http_app()))
 app = api
