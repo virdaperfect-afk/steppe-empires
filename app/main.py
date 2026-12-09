@@ -336,13 +336,19 @@ async def process_message(chat_id: int, user_id: int, user_text: str, update_id:
         active_users.discard(user_id)
 
 
-def status_text() -> str:
-    """Expose safe operational status without revealing credentials or secrets."""
+def status_text(current_user_id: int | None = None, current_update_id: int | None = None) -> str:
+    """Expose operational status, excluding the /status request itself from activity counts."""
     now = time.monotonic()
+    other_updates = len(inflight_updates) - int(
+        current_update_id is not None and current_update_id in inflight_updates
+    )
+    other_users = len(active_users) - int(
+        current_user_id is not None and current_user_id in active_users
+    )
     lines = [
         "СТАТУС VIRDA AI STUDIO",
         f"Telegram webhook: {'подтверждён' if webhook_configured else 'не подтверждён'}.",
-        f"Активные задачи: {len(inflight_updates)}; обработка: {len(active_users)}.",
+        f"Другие активные задачи: {max(0, other_updates)}; другие пользователи в обработке: {max(0, other_users)}.",
         "История диалога: только в памяти; после перезапуска не сохраняется.",
         f"AI-провайдер: OVHcloud; моделей чата: {len(OVH_FREE_MODELS)}.",
         "Авторизация: API-ключ настроен." if OVH_API_KEY else
@@ -378,7 +384,7 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str, up
         if user_text == "/status":
             await telegram("sendMessage", {
                 "chat_id": chat_id,
-                "text": status_text(),
+                "text": status_text(current_user_id=user_id, current_update_id=update_id),
             })
             return
 
