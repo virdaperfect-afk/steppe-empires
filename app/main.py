@@ -9,6 +9,10 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+# httpx logs full request URLs at INFO; Telegram Bot API URLs contain the bot token.
+# Suppress client-level request logs to prevent credential leakage into Render logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 log = logging.getLogger("virda")
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
