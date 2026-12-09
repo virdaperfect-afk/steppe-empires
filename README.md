@@ -43,7 +43,7 @@ Run the second command separately for `OAUTH_STATE_SECRET` and `MCP_BEARER_TOKEN
 
 The fal adapter uses these configured model defaults:
 - Images: `google/nano-banana-3`.
-- Short clips: `alibaba/happy-wan/text-to-video`, limited to 2–8 seconds, 720p, silent.
+- Short clips: `alibaba/happy-wan/text-to-video`, limited by this adapter to 2–45 seconds, 720p, silent (the model also supports 480p/1080p, but the adapter currently fixes 720p).
 - Narration: `elevenlabs/tts/eleven-v4`, Russian or English.
 
 Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED=false` until the account owner reviews current provider prices and intentionally enables generation. Each call to a generation MCP tool can incur a charge. Status checks do not contact fal or spend credits. Job submission returns queue handles; use `get_generation_job_status` to retrieve completion and output metadata. Generated files can be downloaded from the fal.media CDN into local storage. Multi-scene AI clip assembly and automatic soundtrack synchronization remain future work.
