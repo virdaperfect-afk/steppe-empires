@@ -27,3 +27,5 @@ services:
         value: /var/data/google-token.enc
       - key: UPLOAD_DIR
         value: /var/data/uploads
+      - key: DATABASE_FILE
+        value: /var/data/virda.sqlite3
