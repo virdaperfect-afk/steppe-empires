@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     video_api_key: str = ""
     tts_provider: str = "none"
     tts_api_key: str = ""
+    fal_api_key: str = ""
+    fal_generation_enabled: bool = False
+    fal_image_endpoint: str = "google/nano-banana-3"
+    fal_video_endpoint: str = "alibaba/happy-wan/text-to-video"
+    fal_tts_endpoint: str = "elevenlabs/tts/eleven-v4"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
