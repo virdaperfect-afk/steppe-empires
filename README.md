@@ -6,8 +6,8 @@ FastAPI + MCP Streamable HTTP starter for managing one YouTube channel.
 - Health endpoint at `/health`.
 - Google OAuth start/callback with signed, expiring state bound to an HttpOnly browser cookie.
 - Google OAuth tokens encrypted at rest using Fernet.
-- MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`.
-- Persistent SQLite content planner: ideas, scripts, target dates, and workflow statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it.
+- MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `get_video_processing_status`, `get_channel_analytics`, `upload_review_video`, `create_content_plan`, `list_content_plans`, `update_content_plan`, `review_child_video_script`, `build_episode_scene_plan`.
+- Persistent SQLite content planner: ideas, scripts, target dates, and workflow statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it.\n- Script review flags length and selected potentially sensitive terms; it is a helper, not a child-safety certification.\n- Scene-plan tool splits a saved script into timed narration blocks and a production checklist; it does not render video or audio.
 - Protected MCP transport using a required Bearer token.
 - Authenticated remote video upload endpoint at `POST /media/upload`; accepts video MIME types only, streams in bounded chunks, enforces the configured size limit, and stores files under the configured upload directory.
 - Uploaded file response includes a server-side `file_path` that can be passed to `upload_review_video`.
