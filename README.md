@@ -6,7 +6,7 @@ FastAPI + MCP Streamable HTTP starter for a single YouTube channel.
 - Health endpoint at `/health`.
 - Google OAuth start/callback with signed, expiring state.
 - Encrypted Google OAuth token file using Fernet.
-- MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `upload_review_video`.
+- MCP tools: `connection_status`, `get_channel_overview`, `get_recent_videos`, `get_channel_analytics`, `upload_review_video`.
 - Uploads are hard-coded to **private** for human review; no public publishing tool exists.
 - File existence and size validation before upload.
 - Made-for-kids flag is explicit in the upload tool and defaults to true. Set it accurately for each video.
