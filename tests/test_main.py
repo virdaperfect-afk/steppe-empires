@@ -44,6 +44,21 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Приняла задачу", sent[0][1]["text"])
         self.assertIn("Virda AI Studio", sent[-1][1]["text"])
 
+    async def test_status_command_does_not_expose_secrets(self):
+        sent = []
+
+        async def fake_telegram(method, payload):
+            sent.append(payload["text"])
+            return {}
+
+        with patch.object(main, "telegram", new=AsyncMock(side_effect=fake_telegram)):
+            await main.process_message(100, 12345, "/status")
+
+        self.assertEqual(len(sent), 1)
+        self.assertIn("СТАТУС VIRDA AI STUDIO", sent[0])
+        self.assertNotIn("test-token", sent[0])
+        self.assertNotIn("Bearer", sent[0])
+
     async def test_send_answer_splits_long_messages(self):
         calls = []
 
