@@ -31,7 +31,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 The included `render.yaml` defines a persistent disk for encrypted tokens. Set all environment variables in Render. Set `GOOGLE_REDIRECT_URI` to the exact public callback URL and add that same URL to Google Cloud OAuth client configuration.
 
 ## Safety and remaining work
-This is not yet a production-ready public service. The MCP endpoint still needs an authentication design compatible with the target ChatGPT connector. Do not expose it publicly until that is implemented. OAuth token encryption protects stored tokens at rest, but secrets must be stored in the host's secret manager and backups protected.
+This is not yet a production-ready public service. The MCP endpoint is protected by a fail-closed static Bearer token. Set a long random `MCP_BEARER_TOKEN` before using it. Confirm that the target ChatGPT connector supports the configured authentication method before attempting to connect; if it requires OAuth-based MCP authorization, implement that provider instead of weakening this gate. OAuth token encryption protects stored tokens at rest, but secrets must be stored in the host's secret manager and backups protected.
 
 The upload tool currently accepts a file path on the server filesystem; a remote deployment still needs a secure media upload/storage workflow. Video generation, editing/rendering pipeline, scheduling, analytics reporting, approval dashboard, Android client, and background job runner are not implemented yet.
 
