@@ -384,13 +384,23 @@ def api_publish_status(video_id: str, authorization: str = Header(default="")):
 @api.post("/api/publish/private")
 def api_publish_private(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
-    file_path = str(payload.get("file_path", ""))
-    title = str(payload.get("title", "")).strip()
-    description = str(payload.get("description", ""))
-    if not file_path or not title:
-        raise HTTPException(400, "Нужны загруженный файл и название видео.")
+    file_path = payload.get("file_path", "")
+    title = payload.get("title", "")
+    description = payload.get("description", "")
+    tags = payload.get("tags", [])
+    made_for_kids = payload.get("made_for_kids", True)
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise HTTPException(400, "Нужен путь к загруженному видео.")
+    if not isinstance(title, str) or not title.strip():
+        raise HTTPException(400, "Нужно название видео.")
+    if not isinstance(description, str):
+        raise HTTPException(400, "Описание должно быть строкой.")
+    if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+        raise HTTPException(400, "tags должен быть списком строк.")
+    if not isinstance(made_for_kids, bool):
+        raise HTTPException(400, "made_for_kids должен быть логическим значением true или false.")
     try:
-        result = upload_private(file_path, title, description, payload.get("tags") or [], bool(payload.get("made_for_kids", True)))
+        result = upload_private(file_path, title.strip(), description, tags, made_for_kids)
         return {"uploaded": True, **result}
     except (ValueError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(400, str(exc))
