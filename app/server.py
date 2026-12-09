@@ -386,6 +386,37 @@ def api_production_package(payload: dict, authorization: str = Header(default=""
         raise HTTPException(400, str(exc))
 
 
+@api.post("/api/production/review")
+def api_review_script(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    item_id = str(payload.get("item_id", ""))
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "Выпуск не найден.")
+    if not item["script"].strip():
+        raise HTTPException(400, "Сначала добавь сценарий.")
+    try:
+        return review_child_script(item["title"], item["script"])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@api.post("/api/production/scene-plan")
+def api_scene_plan(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    item_id = str(payload.get("item_id", ""))
+    duration = payload.get("target_duration_seconds", 120)
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "Выпуск не найден.")
+    if not item["script"].strip():
+        raise HTTPException(400, "Сначала добавь сценарий.")
+    try:
+        return build_scene_plan(item["title"], item["script"], int(duration))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+
+
 @api.get("/api/channel")
 def api_channel(authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
