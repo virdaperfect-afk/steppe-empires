@@ -1,0 +1,87 @@
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse, JSONResponse
+from google_auth_oauthlib.flow import Flow
+from mcp.server.fastmcp import FastMCP
+
+from .config import settings
+from .security import SCOPES, save_credentials, load_credentials
+from .youtube import channel_overview, recent_videos, upload_private
+
+mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
+api = FastAPI(title=settings.app_name)
+
+@api.get("/health")
+def health():
+    return {"ok": True, "service": settings.app_name, "mcp": "/mcp"}
+
+def create_oauth_flow(state=None):
+    oauth = Flow.from_client_config(
+        {
+            "web": {
+                "client_id": settings.google_client_id,
+                "client_secret": settings.google_client_secret,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "redirect_uris": [settings.google_redirect_uri],
+            }
+        },
+        scopes=SCOPES,
+        state=state,
+    )
+    oauth.redirect_uri = settings.google_redirect_uri
+    return oauth
+
+@api.get("/oauth/start")
+def oauth_start():
+    if not settings.google_client_id or not settings.google_client_secret:
+        raise HTTPException(503, "Configure Google OAuth environment variables first.")
+    oauth = create_oauth_flow()
+    url, state = oauth.authorization_url(
+        access_type="offline", include_granted_scopes="true", prompt="consent"
+    )
+    Path("data").mkdir(exist_ok=True)
+    Path("data/oauth-state").write_text(state, encoding="utf-8")
+    return RedirectResponse(url)
+
+@api.get("/oauth/callback")
+def oauth_callback(code: str, state: str):
+    state_file = Path("data/oauth-state")
+    if not state_file.exists() or state_file.read_text(encoding="utf-8") != state:
+        raise HTTPException(400, "OAuth state mismatch.")
+    oauth = create_oauth_flow(state)
+    oauth.fetch_token(code=code)
+    save_credentials(oauth.credentials)
+    state_file.unlink(missing_ok=True)
+    return JSONResponse({"connected": True, "message": "Google authorization saved."})
+
+@mcp.tool()
+def connection_status() -> dict:
+    """Check whether Google OAuth credentials are stored and valid."""
+    return {"google_connected": load_credentials() is not None}
+
+@mcp.tool()
+def get_channel_overview() -> dict:
+    """Read the connected YouTube channel overview and statistics."""
+    return channel_overview()
+
+@mcp.tool()
+def get_recent_videos(max_results: int = 10) -> list[dict]:
+    """List recent videos uploaded to the connected channel."""
+    return recent_videos(max_results)
+
+@mcp.tool()
+def upload_review_video(
+    file_path: str,
+    title: str,
+    description: str,
+    tags: list[str] | None = None,
+    made_for_kids: bool = True,
+) -> dict:
+    """Upload a video as PRIVATE for human review; never publishes publicly."""
+    return upload_private(file_path, title, description, tags, made_for_kids)
+
+# Mount the MCP Streamable HTTP application at the documented /mcp path.
+api.mount("/mcp", mcp.streamable_http_app())
+app = api
