@@ -577,3 +577,25 @@ def test_render_slideshow_api_rejects_invalid_payload(monkeypatch):
         json={"image_paths": "not-a-list", "scene_durations": [4, 5]}
     )
     assert response.status_code == 400
+
+
+def test_render_download_is_authenticated_and_confined_to_rendered_directory(monkeypatch, tmp_path):
+    from app.config import settings
+    upload_root = tmp_path / "uploads"
+    rendered = upload_root / "rendered"
+    rendered.mkdir(parents=True)
+    video = rendered / "episode.mp4"
+    video.write_bytes(b"fake-mp4")
+    outside = tmp_path / "outside.mp4"
+    outside.write_bytes(b"not-allowed")
+    monkeypatch.setattr(settings, "mcp_bearer_token", "download-test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    client = TestClient(app)
+    denied = client.get("/api/render/download", params={"file_path": str(video)})
+    assert denied.status_code == 401
+    headers = {"Authorization": "Bearer download-test-token"}
+    downloaded = client.get("/api/render/download", params={"file_path": str(video)}, headers=headers)
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"fake-mp4"
+    rejected = client.get("/api/render/download", params={"file_path": str(outside)}, headers=headers)
+    assert rejected.status_code == 400
