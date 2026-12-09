@@ -15,6 +15,7 @@ from .content import create_content_item, list_content_items, update_content_ite
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
 from .renderer import render_slideshow
+from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -174,7 +175,45 @@ def export_episode_production_package(item_id: str, target_duration_seconds: int
 @mcp.tool()
 def get_media_provider_status() -> dict:
     """Report video and voice provider readiness without contacting providers or starting paid jobs."""
-    return media_provider_status()
+    status = media_provider_status()
+    status["fal"] = provider_status()
+    return status
+
+
+@mcp.tool()
+def generate_mascot_image(prompt: str, aspect_ratio: str = "16:9") -> dict:
+    """Submit one paid fal image-generation job. Requires explicit server-side enablement."""
+    try:
+        return submit_image(prompt, aspect_ratio)
+    except (ValueError, RuntimeError) as exc:
+        return {"submitted": False, "error": str(exc)}
+
+
+@mcp.tool()
+def generate_cartoon_clip(prompt: str, duration_seconds: int = 8) -> dict:
+    """Submit a short paid fal cartoon-video job. Requires explicit server-side enablement."""
+    try:
+        return submit_video(prompt, duration_seconds)
+    except (ValueError, RuntimeError) as exc:
+        return {"submitted": False, "error": str(exc)}
+
+
+@mcp.tool()
+def generate_narration(text: str, language_code: str = "ru") -> dict:
+    """Submit a paid fal text-to-speech job. Requires explicit server-side enablement."""
+    try:
+        return submit_narration(text, language_code)
+    except (ValueError, RuntimeError) as exc:
+        return {"submitted": False, "error": str(exc)}
+
+
+@mcp.tool()
+def get_generation_job_status(status_url: str, response_url: str = "") -> dict:
+    """Read the status/result for a previously submitted fal job."""
+    try:
+        return get_job_status(status_url, response_url)
+    except (ValueError, RuntimeError) as exc:
+        return {"retrieved": False, "error": str(exc)}
 
 
 @mcp.tool()
