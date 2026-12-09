@@ -25,3 +25,5 @@ services:
         sync: false
       - key: TOKEN_FILE
         value: /var/data/google-token.enc
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
