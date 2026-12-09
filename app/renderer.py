@@ -72,10 +72,12 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             "-f", "concat", "-safe", "0", "-i", str(list_path),
         ]
         if audio:
-            command += ["-i", str(audio), "-map", "0:v:0", "-map", "1:a:0",
-                        "-c:a", "aac", "-shortest"]
+            # Loop short narration/music so it cannot truncate the visual sequence.
+            command += ["-stream_loop", "-1", "-i", str(audio),
+                        "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac",
+                        "-t", f"{total_duration:.3f}"]
         else:
-            command += ["-map", "0:v:0", "-an"]
+            command += ["-map", "0:v:0", "-an", "-t", f"{total_duration:.3f}"]
         command += [
             "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,"
                    "pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
