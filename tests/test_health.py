@@ -194,3 +194,28 @@ def test_production_package_contains_storyboards_voiceover_and_srt():
     assert len(result["storyboards"]) == 2
     assert " --> " in result["subtitles_srt"]
     assert result["storyboards"][0]["voiceover_text"].startswith("Друзья")
+
+
+def test_media_provider_status_is_safe_and_disabled_by_default(monkeypatch):
+    from app.config import settings
+    from app.providers import media_provider_status
+    monkeypatch.setattr(settings, "video_provider", "none")
+    monkeypatch.setattr(settings, "tts_provider", "none")
+    monkeypatch.setattr(settings, "video_api_key", "")
+    monkeypatch.setattr(settings, "tts_api_key", "")
+    result = media_provider_status()
+    assert result["video"]["status"] == "disabled"
+    assert result["text_to_speech"]["status"] == "disabled"
+    assert result["generation_enabled"] is False
+    assert result["billable_jobs_started"] is False
+
+
+def test_unknown_provider_is_not_reported_ready(monkeypatch):
+    from app.config import settings
+    from app.providers import media_provider_status
+    monkeypatch.setattr(settings, "video_provider", "unknown-provider")
+    monkeypatch.setattr(settings, "video_api_key", "test-key")
+    result = media_provider_status()
+    assert result["video"]["status"] == "adapter_not_implemented"
+    assert result["video"]["ready"] is False
+    assert result["billable_jobs_started"] is False
