@@ -15,6 +15,12 @@ services:
         generateValue: true
       - key: OVH_API_KEY
         sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-5.4-mini
+      - key: OPENAI_BASE_URL
+        value: https://api.openai.com/v1
       - key: OVH_MODEL
         value: Olala-v1.0-mini-7A1B
       - key: OVH_BASE_URL
