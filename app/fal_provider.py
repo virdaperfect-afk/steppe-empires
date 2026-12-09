@@ -132,3 +132,49 @@ def get_job_status(status_url: str, response_url: str = "") -> dict:
     except httpx.HTTPError as exc:
         raise RuntimeError("Could not retrieve fal job status.") from exc
     return {"provider": "fal", "status": status, "result": result}
+
+
+def download_generated_asset(url: str) -> dict:
+    """Download a generated file from fal's media CDN into the protected upload directory."""
+    from pathlib import Path
+    import secrets
+    from .config import settings
+
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (host == "fal.media" or host.endswith(".fal.media")):
+        raise ValueError("Only HTTPS files hosted on fal.media are accepted.")
+    allowed_types = {
+        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+        "video/mp4": ".mp4", "audio/mpeg": ".mp3", "audio/wav": ".wav",
+        "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/ogg": ".ogg",
+    }
+    upload_dir = Path(settings.upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    destination = None
+    total = 0
+    try:
+        with httpx.stream("GET", url, timeout=60.0, follow_redirects=False) as response:
+            response.raise_for_status()
+            media_type = response.headers.get("content-type", "").split(";")[0].lower()
+            suffix = allowed_types.get(media_type)
+            if not suffix:
+                raise ValueError("fal file type is not an allowed image, video or audio format.")
+            length = response.headers.get("content-length")
+            if length and int(length) > settings.max_upload_bytes:
+                raise ValueError("Generated asset exceeds the configured upload limit.")
+            destination = upload_dir / (secrets.token_urlsafe(24) + suffix)
+            with destination.open("xb") as target:
+                for chunk in response.iter_bytes(1024 * 1024):
+                    total += len(chunk)
+                    if total > settings.max_upload_bytes:
+                        raise ValueError("Generated asset exceeds the configured upload limit.")
+                    target.write(chunk)
+        if total == 0:
+            raise ValueError("Generated asset is empty.")
+        return {"downloaded": True, "file_path": str(destination),
+                "size_bytes": total, "media_type": media_type}
+    except Exception:
+        if destination:
+            destination.unlink(missing_ok=True)
+        raise
