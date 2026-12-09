@@ -1,5 +1,7 @@
 import os
 import logging
+import asyncio
+import time
 from contextlib import asynccontextmanager
 
 import httpx
@@ -27,6 +29,10 @@ SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвеч�
 # Lightweight in-memory conversation context. It resets when the free host restarts.
 history: dict[int, list[dict[str, str]]] = {}
 MAX_TURNS = 8
+# OVHcloud anonymous quota: 2 requests/minute/IP/model.
+MODEL_MIN_INTERVAL_SECONDS = 35
+_model_lock = asyncio.Lock()
+_last_model_call = 0.0
 
 async def telegram(method: str, payload: dict):
     async with httpx.AsyncClient(timeout=25) as client:
@@ -40,22 +46,27 @@ async def telegram(method: str, payload: dict):
         return data.get("result")
 
 async def ask_model(messages: list[dict[str, str]]) -> str:
-    # OVHcloud anonymous inference is used without an API key.
-    # Provider limits apply; on 429/5xx the user receives a retry message.
-    async with httpx.AsyncClient(timeout=90) as client:
-        response = await client.post(
-            f"{OVH_BASE_URL.rstrip('/')}/chat/completions",
-            headers={"Content-Type": "application/json"},
-            json={
-                "model": OVH_MODEL,
-                "messages": messages,
-                "temperature": 0.6,
-                "max_tokens": 900,
-            },
-        )
-        response.raise_for_status()
-        body = response.json()
-        return body["choices"][0]["message"]["content"].strip()
+    # Serialize calls and keep a safety margin under OVHcloud's anonymous quota.
+    global _last_model_call
+    async with _model_lock:
+        wait = MODEL_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_model_call)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _last_model_call = time.monotonic()
+        async with httpx.AsyncClient(timeout=90) as client:
+            response = await client.post(
+                f"{OVH_BASE_URL.rstrip('/')}/chat/completions",
+                headers={"Content-Type": "application/json"},
+                json={
+                    "model": OVH_MODEL,
+                    "messages": messages,
+                    "temperature": 0.6,
+                    "max_tokens": 900,
+                },
+            )
+            response.raise_for_status()
+            body = response.json()
+            return body["choices"][0]["message"]["content"].strip()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -144,7 +155,9 @@ async def telegram_webhook(request: Request):
         detail = exc.response.text[:600]
         log.warning("Model provider returned HTTP %s: %s", status, detail)
         if status == 429:
-            answer = "Сервис ИИ временно ограничил частоту запросов (HTTP 429). Подожди 60 секунд и попробуй снова."
+            reset = exc.response.headers.get("ratelimit-reset") or exc.response.headers.get("x-ratelimit-reset")
+            wait_text = f" Примерно через {reset} секунд попробуй снова." if reset and reset.isdigit() else " Подожди около минуты и попробуй снова."
+            answer = "OVHcloud временно ограничил бесплатные запросы (HTTP 429): лимит общий для IP-адреса и модели." + wait_text
         elif status in (401, 403):
             answer = "Сервис ИИ отклонил доступ (HTTP %s). Проверь настройки доступа провайдера." % status
         elif status == 404:
