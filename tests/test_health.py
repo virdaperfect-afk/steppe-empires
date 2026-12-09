@@ -50,3 +50,46 @@ def test_mcp_accepts_configured_bearer_token(monkeypatch):
     monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
     response = TestClient(app).get("/mcp/", headers={"Authorization": "Bearer test-token"})
     assert response.status_code != 401
+
+
+def test_media_upload_requires_auth(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
+    response = TestClient(app).post(
+        "/media/upload", files={"file": ("sample.mp4", b"video", "video/mp4")}
+    )
+    assert response.status_code == 401
+
+
+def test_media_upload_saves_video_safely(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "max_upload_bytes", 100)
+    response = TestClient(app).post(
+        "/media/upload",
+        headers={"Authorization": "Bearer test-token"},
+        files={"file": ("../../unsafe.mp4", b"video-data", "video/mp4")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["uploaded"] is True
+    assert data["size_bytes"] == 10
+    from pathlib import Path
+    saved = Path(data["file_path"])
+    assert saved.parent == tmp_path
+    assert saved.is_file()
+
+
+def test_media_upload_rejects_oversize(monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "max_upload_bytes", 4)
+    response = TestClient(app).post(
+        "/media/upload",
+        headers={"Authorization": "Bearer test-token"},
+        files={"file": ("sample.mp4", b"12345", "video/mp4")},
+    )
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
