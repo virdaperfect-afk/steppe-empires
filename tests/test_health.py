@@ -93,3 +93,31 @@ def test_media_upload_rejects_oversize(monkeypatch, tmp_path):
     )
     assert response.status_code == 413
     assert list(tmp_path.iterdir()) == []
+
+
+def test_video_processing_status_returns_youtube_state(monkeypatch):
+    from app.youtube import video_processing_status
+    class Request:
+        def execute(self):
+            return {"items": [{"id": "abcdefghijk", "snippet": {"title": "Test upload"},
+                "status": {"privacyStatus": "private", "uploadStatus": "processed"},
+                "processingDetails": {"processingStatus": "succeeded",
+                                      "processingProgress": {"partsProcessed": "10", "partsTotal": "10"}}}]}
+    class Videos:
+        def list(self, **kwargs):
+            assert kwargs["id"] == "abcdefghijk"
+            return Request()
+    class YouTube:
+        def videos(self):
+            return Videos()
+    monkeypatch.setattr("app.youtube.client", lambda: YouTube())
+    result = video_processing_status("abcdefghijk")
+    assert result["found"] is True
+    assert result["privacy_status"] == "private"
+    assert result["processing_status"] == "succeeded"
+
+
+def test_video_processing_status_rejects_invalid_id():
+    from app.youtube import video_processing_status
+    with pytest.raises(ValueError):
+        video_processing_status("not-a-valid-id")
