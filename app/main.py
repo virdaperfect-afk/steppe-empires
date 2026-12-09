@@ -304,7 +304,7 @@ def status_text() -> str:
         lines.append(f"• {model}: {state}")
     lines.append("Фактическая доступность моделей проверяется при отправке задачи.")
     lines.append("Платные запросы автоматически не включаются.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
