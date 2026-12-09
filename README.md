@@ -65,3 +65,25 @@ This is a functioning development foundation, not a fully launched channel-manag
 - Confirm the correct Made for Kids audience classification for each upload.
 
 Never send Google passwords or 2FA codes in chat. Authorize only on Google's official consent page.
+
+
+## Cyberpunk web dashboard
+
+The FastAPI service now serves a responsive Russian-language cyberpunk dashboard at `/`:
+- Neon cyan/violet studio overview and system status.
+- Content planner: create ideas, list saved items, edit scripts and mark them for human review.
+- Production workspace: export a timed storyboard, voiceover text and SRT subtitles for a saved script.
+- Media library upload for supported image/audio files.
+- YouTube analytics view (requires Google OAuth and the YouTube Analytics API).
+- Google OAuth connection shortcut.
+- Dashboard JSON APIs are protected by the same configured MCP Bearer token. The browser keeps the token in session storage only; use the settings gear to enter or replace it. Do not share the token or put it in a public browser profile.
+
+Dashboard API routes:
+- `GET /api/dashboard`
+- `GET|POST /api/content`
+- `PATCH /api/content/{item_id}`
+- `POST /api/production/package`
+- `GET /api/channel`
+- `GET /api/analytics?days=28`
+
+The UI does not bypass the production safeguards: paid generation stays disabled unless explicitly enabled server-side, and YouTube uploads remain private.
