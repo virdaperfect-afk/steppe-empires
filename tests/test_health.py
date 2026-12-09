@@ -121,3 +121,31 @@ def test_video_processing_status_rejects_invalid_id():
     from app.youtube import video_processing_status
     with pytest.raises(ValueError):
         video_processing_status("not-a-valid-id")
+
+
+def test_content_plan_create_list_update(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item, list_content_items, update_content_item
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    created = create_content_item("Почему у жирафа длинная шея?", "Познавательный ролик")
+    assert created["status"] == "idea"
+    assert list_content_items()[0]["id"] == created["id"]
+    updated = update_content_item(created["id"], status="ready", script="Привет, друзья!")
+    assert updated["updated"] is True
+    assert updated["item"]["status"] == "ready"
+    assert updated["item"]["script"] == "Привет, друзья!"
+
+
+def test_content_plan_validates_status_and_title(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item, list_content_items
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    with pytest.raises(ValueError): create_content_item(" ")
+    with pytest.raises(ValueError): list_content_items("published")
+
+
+def test_content_plan_missing_item(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import update_content_item
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    assert update_content_item("missing", status="ready")["updated"] is False
