@@ -98,8 +98,8 @@ def submit_video(prompt: str, duration_seconds: int = 8) -> dict:
     prompt = (prompt or "").strip()
     if not 3 <= len(prompt) <= 25000:
         raise ValueError("Video prompt must contain 3 to 25000 characters.")
-    if not 2 <= int(duration_seconds) <= 8:
-        raise ValueError("Video duration must be between 2 and 8 seconds for the configured model.")
+    if not 2 <= int(duration_seconds) <= 45:
+        raise ValueError("Video duration must be between 2 and 45 seconds for the configured model.")
     return _submit(settings.fal_video_endpoint, {
         "prompt": prompt, "duration": int(duration_seconds),
         "resolution": "720p", "aspect_ratio": "16:9",
