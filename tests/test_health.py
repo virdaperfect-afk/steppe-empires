@@ -291,3 +291,54 @@ def test_asset_upload_rejects_unsupported_type(monkeypatch, tmp_path):
     )
     assert response.status_code == 415
     assert list(tmp_path.iterdir()) == []
+
+
+def test_fal_generation_is_disabled_by_default(monkeypatch):
+    from app.config import settings
+    from app.fal_provider import submit_image, provider_status
+    monkeypatch.setattr(settings, "fal_generation_enabled", False)
+    monkeypatch.setattr(settings, "fal_api_key", "test-key")
+    status = provider_status()
+    assert status["generation_enabled"] is False
+    assert status["billable_jobs_started"] is False
+    with pytest.raises(RuntimeError, match="disabled"):
+        submit_image("A friendly fox mascot")
+
+
+def test_fal_image_submission_uses_configured_model_and_auth(monkeypatch):
+    from app.config import settings
+    from app.fal_provider import submit_image
+    monkeypatch.setattr(settings, "fal_generation_enabled", True)
+    monkeypatch.setattr(settings, "fal_api_key", "secret-test-key")
+    monkeypatch.setattr(settings, "fal_image_endpoint", "google/nano-banana-3")
+    captured = {}
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"request_id": "job-123",
+                    "status_url": "https://queue.fal.run/google/nano-banana-3/requests/job-123/status",
+                    "response_url": "https://queue.fal.run/google/nano-banana-3/requests/job-123"}
+    def fake_post(url, **kwargs):
+        captured.update(url=url, **kwargs)
+        return Response()
+    monkeypatch.setattr("app.fal_provider.httpx.post", fake_post)
+    result = submit_image("A friendly fox mascot", "16:9")
+    assert result["submitted"] is True
+    assert result["request_id"] == "job-123"
+    assert captured["headers"]["Authorization"] == "Key secret-test-key"
+    assert captured["json"]["num_images"] == 1
+
+
+def test_fal_job_status_rejects_external_url(monkeypatch):
+    from app.config import settings
+    from app.fal_provider import get_job_status
+    monkeypatch.setattr(settings, "fal_generation_enabled", True)
+    monkeypatch.setattr(settings, "fal_api_key", "test-key")
+    with pytest.raises(ValueError, match="unsafe"):
+        get_job_status("https://attacker.example/status")
+
+
+def test_fal_video_duration_is_bounded():
+    from app.fal_provider import submit_video
+    with pytest.raises(ValueError, match="between 2 and 8"):
+        submit_video("A cartoon fox", 20)
