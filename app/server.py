@@ -370,6 +370,17 @@ def api_update_content(item_id: str, payload: dict, authorization: str = Header(
 
 
 
+@api.get("/api/publish/status")
+def api_publish_status(video_id: str, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    try:
+        return video_processing_status(video_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
 @api.post("/api/publish/private")
 def api_publish_private(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
