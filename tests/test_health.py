@@ -161,7 +161,7 @@ def test_script_review_flags_and_word_count():
 
 def test_scene_plan_splits_script_and_allocates_duration():
     from app.production import build_scene_plan
-    result = build_scene_plan("Урок дружбы", "Друзья помогают друг другу.\\n\\nВместе учимся новому.", 90)
+    result = build_scene_plan("Урок дружбы", "Друзья помогают друг другу.\n\nВместе учимся новому.", 90)
     assert result["scene_count"] == 2
     assert sum(scene["estimated_seconds"] for scene in result["scenes"]) == 90
     assert result["status"] == "planning_only"
