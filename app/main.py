@@ -207,6 +207,11 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    log.info("Startup config: admin_allowlist_entries=%d, ovh_api_key_configured=%s, webhook_secret_configured=%s, model=%s", len(ADMIN_IDS), bool(OVH_API_KEY), bool(WEBHOOK_SECRET), OVH_MODEL)
+    if not ADMIN_IDS:
+        log.error("ADMIN_USER_IDS is empty: incoming Telegram messages will be rejected")
+    if not OVH_API_KEY:
+        log.warning("OVH_API_KEY is not configured: anonymous free-tier quota applies")
     if public_url:
         try:
             await telegram("setWebhook", {
