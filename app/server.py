@@ -3,7 +3,7 @@ import hmac
 import json
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
-from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.responses import RedirectResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from google_auth_oauthlib.flow import Flow
@@ -394,6 +394,20 @@ def api_publish_private(payload: dict, authorization: str = Header(default="")):
         return {"uploaded": True, **result}
     except (ValueError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(400, str(exc))
+
+@api.get("/api/render/download")
+def api_render_download(file_path: str, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    upload_root = Path(settings.upload_dir).resolve()
+    rendered_root = (upload_root / "rendered").resolve()
+    requested = Path(file_path).resolve()
+    if not requested.is_relative_to(rendered_root) or requested.suffix.lower() != ".mp4":
+        raise HTTPException(400, "Недопустимый путь к готовому MP4.")
+    if not requested.is_file():
+        raise HTTPException(404, "Готовый MP4 не найден.")
+    return FileResponse(requested, media_type="video/mp4",
+                        filename="virda-episode.mp4")
+
 
 @api.post("/api/render/slideshow")
 def api_render_slideshow(payload: dict, authorization: str = Header(default="")):
