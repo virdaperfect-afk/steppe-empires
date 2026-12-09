@@ -19,6 +19,16 @@ BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ADMIN_IDS = {x.strip() for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip()}
 OVH_BASE_URL = os.getenv("OVH_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1")
 OVH_MODEL = os.getenv("OVH_MODEL", "Olala-v1.0-mini-7A1B")
+# All entries below are listed as Free in OVHcloud's official AI Endpoints catalogue.
+# The primary model is tried first; the other free text models are fallbacks.
+OVH_FREE_MODELS = [
+    x.strip() for x in os.getenv(
+        "OVH_FREE_MODELS",
+        "Olala-v1.0-mini-7A1B,Olala-v1.0-summarise,Olala-v1.0-translate"
+    ).split(",") if x.strip()
+]
+if OVH_MODEL not in OVH_FREE_MODELS:
+    OVH_FREE_MODELS.insert(0, OVH_MODEL)
 OVH_API_KEY = os.getenv("OVH_API_KEY", "").strip()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвечай на русском языке.
@@ -34,9 +44,16 @@ SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвеч�
 history: dict[int, list[dict[str, str]]] = {}
 MAX_TURNS = 8
 MODEL_MIN_INTERVAL_SECONDS = 65 if not OVH_API_KEY else 1
-MODEL_TIMEOUT = httpx.Timeout(connect=20, read=240, write=30, pool=20)
+MODEL_TIMEOUT = httpx.Timeout(connect=15, read=90, write=20, pool=15)
 _model_lock = asyncio.Lock()
-_last_model_call = 0.0
+_model_next_allowed: dict[str, float] = {}
+_model_unavailable_until: dict[str, float] = {}
+
+
+class FreeModelsCoolingDown(Exception):
+    def __init__(self, retry_seconds: int):
+        self.retry_seconds = max(1, retry_seconds)
+        super().__init__(f"All free models are rate-limited; retry in {self.retry_seconds}s")
 _user_locks: dict[int, asyncio.Lock] = {}
 processed_updates: set[int] = set()
 processed_update_order: deque[int] = deque(maxlen=5000)
@@ -64,55 +81,114 @@ async def telegram(method: str, payload: dict):
 
 
 async def ask_model(messages: list[dict[str, str]]) -> str:
-    global _last_model_call
+    if not OVH_FREE_MODELS:
+        raise RuntimeError("No free OVH models configured")
+
+    now = time.monotonic()
+    candidates = []
+    earliest_retry = None
+
+    # Select a free model whose anonymous per-model quota is not cooling down.
+    for model in OVH_FREE_MODELS:
+        unavailable = _model_unavailable_until.get(model, 0.0)
+        next_allowed = max(unavailable, _model_next_allowed.get(model, 0.0))
+        if next_allowed > now:
+            remaining = int(next_allowed - now) + 1
+            earliest_retry = remaining if earliest_retry is None else min(earliest_retry, remaining)
+            continue
+        candidates.append(model)
+
+    if not candidates:
+        raise FreeModelsCoolingDown(earliest_retry or MODEL_MIN_INTERVAL_SECONDS)
+
     async with _model_lock:
-        wait = MODEL_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_model_call)
-        if wait > 0:
-            log.info("Provider rate-limit pacing: waiting %.1fs", wait)
-            await asyncio.sleep(wait)
-
-        for attempt in range(2):
-            _last_model_call = time.monotonic()
-            async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
-                response = await client.post(
-                    f"{OVH_BASE_URL.rstrip('/')}/chat/completions",
-                    headers={
-                        "Content-Type": "application/json",
-                        **({"Authorization": f"Bearer {OVH_API_KEY}"} if OVH_API_KEY else {}),
-                    },
-                    json={
-                        "model": OVH_MODEL,
-                        "messages": messages,
-                        "temperature": 0.6,
-                        "max_tokens": 900,
-                    },
-                )
-
-            if response.status_code == 429 and attempt == 0:
-                retry_after = response.headers.get("Retry-After", "")
-                try:
-                    delay = max(65 if not OVH_API_KEY else 15, min(180, int(float(retry_after))))
-                except (TypeError, ValueError):
-                    delay = 65 if not OVH_API_KEY else 30
-                log.warning("AI provider returned HTTP 429; one retry in %ss", delay)
-                await asyncio.sleep(delay)
+        # Re-check after acquiring the lock: another user's request may have used a model.
+        for model in candidates:
+            now = time.monotonic()
+            next_allowed = max(
+                _model_unavailable_until.get(model, 0.0),
+                _model_next_allowed.get(model, 0.0),
+            )
+            if next_allowed > now:
+                remaining = int(next_allowed - now) + 1
+                earliest_retry = remaining if earliest_retry is None else min(earliest_retry, remaining)
                 continue
 
-            response.raise_for_status()
-            body = response.json()
-            answer = body["choices"][0]["message"]["content"]
-            if isinstance(answer, list):
-                answer = "".join(
-                    part.get("text", "") if isinstance(part, dict) else str(part)
-                    for part in answer
-                )
-            answer = str(answer or "").strip()
-            if not answer:
-                raise RuntimeError("AI provider returned an empty answer")
-            log.info("AI response generated successfully (model=%s)", OVH_MODEL)
-            return answer
+            _model_next_allowed[model] = now + MODEL_MIN_INTERVAL_SECONDS
+            try:
+                async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as client:
+                    response = await client.post(
+                        f"{OVH_BASE_URL.rstrip('/')}/chat/completions",
+                        headers={
+                            "Content-Type": "application/json",
+                            **({"Authorization": f"Bearer {OVH_API_KEY}"} if OVH_API_KEY else {}),
+                        },
+                        json={
+                            "model": model,
+                            "messages": messages,
+                            "temperature": 0.6,
+                            "max_tokens": 900,
+                        },
+                    )
 
-    raise RuntimeError("AI provider rate limit remained active after retry")
+                if response.status_code == 429:
+                    retry_after = response.headers.get("Retry-After", "")
+                    try:
+                        delay = max(MODEL_MIN_INTERVAL_SECONDS, min(300, int(float(retry_after))))
+                    except (TypeError, ValueError):
+                        delay = MODEL_MIN_INTERVAL_SECONDS
+                    _model_next_allowed[model] = time.monotonic() + delay
+                    log.warning("Free model %s rate-limited; cooling down %ss and trying another free model", model, delay)
+                    remaining = delay
+                    earliest_retry = remaining if earliest_retry is None else min(earliest_retry, remaining)
+                    continue
+
+                if response.status_code == 404:
+                    _model_unavailable_until[model] = time.monotonic() + 3600
+                    log.warning("Free model %s is unavailable (404); skipping for one hour", model)
+                    continue
+
+                response.raise_for_status()
+                body = response.json()
+                answer = body["choices"][0]["message"]["content"]
+                if isinstance(answer, list):
+                    answer = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in answer
+                    )
+                answer = str(answer or "").strip()
+                if not answer:
+                    log.warning("Free model %s returned an empty answer; trying next free model", model)
+                    continue
+
+                log.info("AI response generated successfully (free model=%s)", model)
+                return answer
+
+            except FreeModelsCoolingDown as exc:
+            answer = (
+                "Сейчас все доступные бесплатные модели OVHcloud заняты или ограничены. "
+                f"Новая попытка будет доступна примерно через {exc.retry_seconds} секунд. "
+                "Платные модели не подключаются."
+            )
+        except httpx.TimeoutException as exc:
+                _model_next_allowed[model] = time.monotonic() + 30
+                log.warning("Free model %s timed out (%s); trying next free model", model, type(exc).__name__)
+                continue
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                log.warning("Free model %s returned HTTP %s: %s", model, status, exc.response.text[:300])
+                if status in (401, 403):
+                    raise
+                _model_next_allowed[model] = time.monotonic() + 30
+                continue
+            except httpx.RequestError as exc:
+                _model_next_allowed[model] = time.monotonic() + 30
+                log.warning("Free model %s connection failed (%s); trying next free model", model, type(exc).__name__)
+                continue
+
+    if earliest_retry is None:
+        earliest_retry = MODEL_MIN_INTERVAL_SECONDS
+    raise FreeModelsCoolingDown(earliest_retry)
 
 
 async def send_answer(chat_id: int, answer: str):
@@ -207,7 +283,7 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
-    log.info("Startup config: admin_allowlist_entries=%d, ovh_api_key_configured=%s, webhook_secret_configured=%s, model=%s", len(ADMIN_IDS), bool(OVH_API_KEY), bool(WEBHOOK_SECRET), OVH_MODEL)
+    log.info("Startup config: admin_allowlist_entries=%d, ovh_api_key_configured=%s, webhook_secret_configured=%s, free_models=%s", len(ADMIN_IDS), bool(OVH_API_KEY), bool(WEBHOOK_SECRET), OVH_FREE_MODELS)
     if not ADMIN_IDS:
         log.error("ADMIN_USER_IDS is empty: incoming Telegram messages will be rejected")
     if not OVH_API_KEY:
@@ -243,7 +319,7 @@ async def health():
     return {
         "ok": True,
         "service": "Virda AI Studio Bot",
-        "model": OVH_MODEL,
+        "models": OVH_FREE_MODELS,
         "telegram_webhook_configured": bool(os.getenv("RENDER_EXTERNAL_URL")),
         "admin_allowlist_configured": bool(ADMIN_IDS),
         "provider_auth_configured": bool(OVH_API_KEY),
@@ -289,12 +365,6 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
         return {"ok": True}
 
     # Acknowledge Telegram immediately; avoid stacking requests against the free model.
-    if user_id in active_users:
-        background_tasks.add_task(
-            telegram, "sendMessage",
-            {"chat_id": chat_id, "text": "Я уже обрабатываю твоё предыдущее сообщение. Дождись ответа, затем отправляй следующее."}
-        )
-        return {"ok": True}
-    active_users.add(user_id)
+    # Accept every message; the per-user lock queues them in order instead of dropping them.
     background_tasks.add_task(process_message, chat_id, user_id, user_text)
     return {"ok": True}
