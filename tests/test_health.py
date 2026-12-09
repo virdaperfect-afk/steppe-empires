@@ -266,6 +266,33 @@ def test_renderer_builds_mp4_from_uploaded_assets(monkeypatch, tmp_path):
     assert Path(result["file_path"]).is_file()
 
 
+def test_renderer_loops_short_audio_and_caps_output_duration(monkeypatch, tmp_path):
+    import subprocess
+    from app.config import settings
+    from app.renderer import render_slideshow
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    images = [upload_root / "one.png", upload_root / "two.png"]
+    audio = upload_root / "voice.mp3"
+    for path in images + [audio]:
+        path.write_bytes(b"test")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    monkeypatch.setattr("app.renderer.shutil.which", lambda _: "/usr/bin/ffmpeg")
+    captured = {}
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"fake-mp4")
+        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.setattr("app.renderer.subprocess.run", fake_run)
+    result = render_slideshow([str(p) for p in images], [4, 5], str(audio))
+    command = captured["command"]
+    assert command[command.index("-stream_loop") + 1] == "-1"
+    assert command[command.index("-t") + 1] == "9.000"
+    assert "-shortest" not in command
+    assert result["duration_seconds"] == 9
+    assert result["audio_included"] is True
+
+
 def test_asset_upload_accepts_image_and_authenticates(monkeypatch, tmp_path):
     from app.config import settings
     monkeypatch.setattr(settings, "mcp_bearer_token", "test-token")
