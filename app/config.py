@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     mcp_bearer_token: str = ""
     max_upload_bytes: int = 2_000_000_000
     upload_dir: str = "data/uploads"
+    database_file: str = "data/virda.sqlite3"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
