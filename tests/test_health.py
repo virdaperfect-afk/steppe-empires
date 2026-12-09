@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 from app.server import app, state_serializer
+from itsdangerous import BadSignature
+import pytest
 
 def test_health():
     response = TestClient(app).get("/health")
@@ -17,11 +19,8 @@ def test_oauth_state_is_signed_and_expires(monkeypatch):
     serializer = state_serializer()
     signed = serializer.dumps("test-state")
     assert serializer.loads(signed, max_age=600) == "test-state"
-    try:
+    with pytest.raises(BadSignature):
         serializer.loads(signed + "tampered", max_age=600)
-        assert False, "Tampered state should fail"
-    except Exception:
-        pass
 
 def test_mcp_requires_bearer_token():
     response = TestClient(app).get("/mcp/")
