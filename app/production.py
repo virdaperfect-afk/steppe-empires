@@ -38,3 +38,35 @@ def build_scene_plan(title,script,target_duration_seconds=120):
   elapsed+=seconds
  scenes[-1]["estimated_seconds"]+=duration-elapsed
  return {"title":title,"target_duration_seconds":duration,"scene_count":len(scenes),"scenes":scenes,"production_checklist":["Use original or properly licensed visuals, music, and sound effects.","Check narration pronunciation and captions.","Review every scene for age-appropriate imagery and safe behavior.","Confirm the correct Made for Kids audience setting before upload.","Watch the complete exported video before approval."],"status":"planning_only","note":"Text production plan only; no footage, audio, or finished video is generated."}
+
+
+def _srt_time(seconds):
+    millis = max(0, round(seconds * 1000))
+    hours, remainder = divmod(millis, 3600000)
+    minutes, remainder = divmod(remainder, 60000)
+    secs, millis = divmod(remainder, 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+
+
+def build_production_package(title, script, target_duration_seconds=120):
+    """Build portable text assets for editing: storyboard prompts, SRT captions and checklist."""
+    plan = build_scene_plan(title, script, target_duration_seconds)
+    elapsed, captions, prompt_rows = 0, [], []
+    for scene in plan["scenes"]:
+        start, end = elapsed, elapsed + scene["estimated_seconds"]
+        captions.append(f"{scene['scene']}\\n{_srt_time(start)} --> {_srt_time(end)}\\n{scene['narration']}")
+        prompt_rows.append({
+            "scene": scene["scene"],
+            "duration_seconds": scene["estimated_seconds"],
+            "prompt": "Original friendly 3D children's animation, bright readable composition. " + scene["visual_direction"] + " Show this story beat: " + scene["narration"],
+            "voiceover_text": scene["narration"],
+            "sound_direction": scene["audio_direction"],
+        })
+        elapsed = end
+    return {
+        "title": plan["title"], "status": "ready_for_external_production",
+        "storyboards": prompt_rows, "subtitles_srt": "\\n\\n".join(captions) + "\\n",
+        "production_checklist": plan["production_checklist"],
+        "generation_status": "not_generated",
+        "note": "Prompts, narration text and subtitles only. Configure a video/audio generation provider to render media."
+    }
