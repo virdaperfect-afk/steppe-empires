@@ -545,3 +545,35 @@ def test_publish_status_api_rejects_invalid_video_id(monkeypatch):
     response = TestClient(app).get("/api/publish/status", params={"video_id": "bad"},
                                   headers={"Authorization": "Bearer test-token"})
     assert response.status_code == 400
+
+
+def test_render_slideshow_api_requires_auth_and_returns_output(monkeypatch):
+    from app.config import settings
+    import app.server as server_module
+    monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
+    monkeypatch.setattr(server_module, "render_slideshow", lambda images, durations, audio: {
+        "rendered": True, "file_path": "/uploads/rendered/test.mp4",
+        "scene_count": len(images), "duration_seconds": sum(durations)
+    })
+    client = TestClient(app)
+    payload = {"image_paths": ["/uploads/a.png", "/uploads/b.png"],
+               "scene_durations": [4, 5]}
+    denied = client.post("/api/render/slideshow", json=payload)
+    assert denied.status_code == 401
+    response = client.post("/api/render/slideshow",
+                           headers={"Authorization": "Bearer render-test-token"},
+                           json=payload)
+    assert response.status_code == 200
+    assert response.json()["rendered"] is True
+    assert response.json()["duration_seconds"] == 9
+
+
+def test_render_slideshow_api_rejects_invalid_payload(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
+    response = TestClient(app).post(
+        "/api/render/slideshow",
+        headers={"Authorization": "Bearer render-test-token"},
+        json={"image_paths": "not-a-list", "scene_durations": [4, 5]}
+    )
+    assert response.status_code == 400
