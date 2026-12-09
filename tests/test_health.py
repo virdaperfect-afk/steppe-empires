@@ -371,3 +371,27 @@ def test_fal_generated_asset_download_saves_file(monkeypatch, tmp_path):
     assert result["downloaded"] is True
     assert result["media_type"] == "image/png"
     assert Path(result["file_path"]).read_bytes() == b"pngdata"
+
+
+
+def test_content_plan_rejects_impossible_calendar_dates(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item, update_content_item
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    with pytest.raises(ValueError, match="real calendar date"):
+        create_content_item("Bad date", target_date="2026-02-30")
+    item = create_content_item("Valid date", target_date="2028-02-29")
+    with pytest.raises(ValueError, match="real calendar date"):
+        update_content_item(item["id"], target_date="2027-02-29")
+
+
+def test_content_plan_cannot_be_marked_ready_without_script(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item, update_content_item
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    item = create_content_item("План без сценария")
+    with pytest.raises(ValueError, match="non-empty script"):
+        update_content_item(item["id"], status="ready")
+    result = update_content_item(item["id"], status="ready", script="Готовый сценарий для проверки.")
+    assert result["updated"] is True
+    assert result["item"]["status"] == "ready"
