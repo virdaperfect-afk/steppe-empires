@@ -49,6 +49,9 @@ def video_processing_status(video_id):
 
 def upload_private(path, title, description, tags=None, made_for_kids=True):
     media_path = Path(path).expanduser().resolve()
+    upload_root = Path(settings.upload_dir).expanduser().resolve()
+    if not media_path.is_relative_to(upload_root):
+        raise ValueError("Only files received through the authenticated media upload endpoint can be sent to YouTube.")
     if not media_path.is_file():
         raise FileNotFoundError("The media file does not exist on the server.")
     size = media_path.stat().st_size
