@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
 from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from google_auth_oauthlib.flow import Flow
 from mcp.server.fastmcp import FastMCP
@@ -308,6 +309,84 @@ def render_episode_slideshow(image_paths: list[str], scene_durations: list[float
         return {"rendered": False, "error": str(exc)}
 
 
+
+def require_dashboard_auth(authorization: str = Header(default="")):
+    if not valid_bearer(authorization):
+        raise HTTPException(401, "Нужен действующий ключ доступа.")
+    return True
+
+
+@api.get("/api/dashboard")
+def dashboard_data(authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    plans = list_content_items(limit=100)
+    return {
+        "service": settings.app_name,
+        "google_connected": load_credentials() is not None,
+        "generation": provider_status(),
+        "media": media_provider_status(),
+        "plans": {"total": len(plans),
+                  "ideas": sum(x["status"] == "idea" for x in plans),
+                  "scripts": sum(x["status"] == "script" for x in plans),
+                  "ready": sum(x["status"] == "ready" for x in plans)},
+    }
+
+
+@api.get("/api/content")
+def api_list_content(authorization: str = Header(default=""), status: str = ""):
+    require_dashboard_auth(authorization)
+    try:
+        return list_content_items(status or None, 100)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@api.post("/api/content")
+def api_create_content(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    try:
+        return create_content_item(
+            str(payload.get("title", "")),
+            str(payload.get("premise", "")),
+            str(payload.get("target_date", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@api.patch("/api/content/{item_id}")
+def api_update_content(item_id: str, payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    allowed = {"status", "script", "title", "premise", "target_date"}
+    if not payload or set(payload) - allowed:
+        raise HTTPException(400, "Недопустимые поля обновления.")
+    try:
+        result = update_content_item(item_id, **payload)
+        if result.get("updated") is False:
+            raise HTTPException(404, "План не найден.")
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@api.get("/api/channel")
+def api_channel(authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    try:
+        return channel_overview()
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@api.get("/api/analytics")
+def api_analytics(authorization: str = Header(default=""), days: int = 28):
+    require_dashboard_auth(authorization)
+    try:
+        return channel_analytics(days)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
 class ProtectedMCP:
     """Fail-closed bearer-token gate for the MCP transport."""
     def __init__(self, application):
@@ -329,4 +408,5 @@ class ProtectedMCP:
 
 
 api.mount("/mcp", ProtectedMCP(mcp.streamable_http_app()))
+api.mount("/", StaticFiles(directory=str(Path(__file__).parent / "static"), html=True), name="dashboard")
 app = api
