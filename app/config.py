@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     app_name: str = "Virda YouTube Manager"
     google_client_id: str = ""
@@ -10,6 +11,8 @@ class Settings(BaseSettings):
     oauth_state_secret: str = ""
     mcp_bearer_token: str = ""
     max_upload_bytes: int = 2_000_000_000
+    upload_dir: str = "data/uploads"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
 
 settings = Settings()
