@@ -6,12 +6,16 @@ from .config import settings
 BASE_URL = "https://queue.fal.run"
 
 
+def _credentials():
+    if not settings.fal_api_key:
+        raise RuntimeError("FAL_API_KEY is not configured.")
+
+
 def _enabled():
     if not settings.fal_generation_enabled:
         raise RuntimeError("Generation is disabled. Set FAL_GENERATION_ENABLED=true after reviewing provider costs.")
-    if not settings.fal_api_key:
-        raise RuntimeError("FAL_API_KEY is not configured.")
-    
+    _credentials()
+
 
 def _endpoint(value: str) -> str:
     value = (value or "").strip().strip("/")
@@ -116,7 +120,7 @@ def submit_narration(text: str, language_code: str = "ru") -> dict:
 
 
 def get_job_status(status_url: str, response_url: str = "") -> dict:
-    _enabled()
+    _credentials()
     status_url = _safe_queue_url(status_url)
     headers = {"Authorization": f"Key {settings.fal_api_key}"}
     try:
