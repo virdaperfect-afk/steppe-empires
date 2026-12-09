@@ -59,6 +59,61 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("test-token", sent[0])
         self.assertNotIn("Bearer", sent[0])
 
+    async def test_process_update_retries_before_marking_complete(self):
+        main.processed_updates.clear()
+        main.processed_update_order.clear()
+        main.inflight_updates.clear()
+        with patch.object(main, "process_message", new=AsyncMock(
+            side_effect=[RuntimeError("temporary Telegram failure"), None]
+        )) as process, patch.object(main.asyncio, "sleep", new=AsyncMock()):
+            main.inflight_updates.add(501)
+            await main.process_update(501, 100, 12345, "Привет")
+        self.assertEqual(process.await_count, 2)
+        self.assertIn(501, main.processed_updates)
+        self.assertNotIn(501, main.inflight_updates)
+
+    async def test_failed_update_is_not_marked_processed(self):
+        main.processed_updates.clear()
+        main.inflight_updates.clear()
+        with patch.object(main, "process_message", new=AsyncMock(
+            side_effect=RuntimeError("temporary failure")
+        )), patch.object(main.asyncio, "sleep", new=AsyncMock()):
+            main.inflight_updates.add(502)
+            with self.assertRaises(RuntimeError):
+                await main.process_update(502, 100, 12345, "Привет")
+        self.assertNotIn(502, main.processed_updates)
+        self.assertNotIn(502, main.inflight_updates)
+
+    async def test_webhook_deduplicates_only_after_success(self):
+        import httpx as httpx_client
+        main.processed_updates.clear()
+        main.processed_update_order.clear()
+        main.inflight_updates.clear()
+        payload = {
+            "update_id": 9001,
+            "message": {
+                "text": "Привет",
+                "chat": {"id": 100},
+                "from": {"id": 12345},
+            },
+        }
+        with patch.object(main, "WEBHOOK_SECRET", "test-secret"), \
+             patch.object(main, "process_message", new=AsyncMock()) as process:
+            transport = httpx_client.ASGITransport(app=main.app)
+            async with httpx_client.AsyncClient(transport=transport, base_url="http://test") as client:
+                first = await client.post(
+                    "/telegram", json=payload,
+                    headers={"X-Telegram-Bot-Api-Secret-Token": "test-secret"},
+                )
+                second = await client.post(
+                    "/telegram", json=payload,
+                    headers={"X-Telegram-Bot-Api-Secret-Token": "test-secret"},
+                )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(process.await_count, 1)
+        self.assertIn(9001, main.processed_updates)
+
     async def test_send_answer_splits_long_messages(self):
         calls = []
 
