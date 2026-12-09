@@ -59,15 +59,29 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # A Telegram webhook error must not crash the whole web service.
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     if public_url:
-        await telegram("setWebhook", {
-            "url": f"{public_url}/telegram",
-            "secret_token": WEBHOOK_SECRET,
-            "allowed_updates": ["message"],
-            "drop_pending_updates": False,
-        })
-        log.info("Telegram webhook configured")
+        try:
+            await telegram("setWebhook", {
+                "url": f"{public_url}/telegram",
+                "secret_token": WEBHOOK_SECRET,
+                "allowed_updates": ["message"],
+                "drop_pending_updates": False,
+            })
+            log.info("Telegram webhook configured")
+        except httpx.HTTPStatusError as exc:
+            # Telegram's response body contains the useful reason (e.g. invalid token/URL).
+            # Do not log request headers or the bot token.
+            log.error(
+                "Telegram setWebhook failed: HTTP %s; response: %s",
+                exc.response.status_code,
+                exc.response.text[:1000],
+            )
+        except Exception:
+            log.exception("Telegram setWebhook failed unexpectedly; web service will stay online")
+    else:
+        log.warning("RENDER_EXTERNAL_URL is missing; Telegram webhook was not configured")
     yield
 
 app = FastAPI(title="Virda AI Studio Bot", lifespan=lifespan)
