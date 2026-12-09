@@ -164,13 +164,7 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
                 log.info("AI response generated successfully (free model=%s)", model)
                 return answer
 
-            except FreeModelsCoolingDown as exc:
-            answer = (
-                "Сейчас все доступные бесплатные модели OVHcloud заняты или ограничены. "
-                f"Новая попытка будет доступна примерно через {exc.retry_seconds} секунд. "
-                "Платные модели не подключаются."
-            )
-        except httpx.TimeoutException as exc:
+            except httpx.TimeoutException as exc:
                 _model_next_allowed[model] = time.monotonic() + 30
                 log.warning("Free model %s timed out (%s); trying next free model", model, type(exc).__name__)
                 continue
@@ -239,6 +233,12 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
 
         try:
             answer = await ask_model(messages)
+        except FreeModelsCoolingDown as exc:
+            answer = (
+                "Сейчас все доступные бесплатные модели OVHcloud заняты или ограничены. "
+                f"Новая попытка будет доступна примерно через {exc.retry_seconds} секунд. "
+                "Платные модели не подключаются."
+            )
         except httpx.TimeoutException as exc:
             log.warning("AI provider timed out (%s)", type(exc).__name__)
             answer = (
