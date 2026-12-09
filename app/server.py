@@ -215,6 +215,51 @@ def upload_review_video(file_path: str, title: str, description: str,
     return upload_private(file_path, title, description, tags, made_for_kids)
 
 
+
+@api.post("/assets/upload")
+async def asset_upload(file: UploadFile = File(...), authorization: str = Header(default="")):
+    if not valid_bearer(authorization):
+        raise HTTPException(401, "Unauthorized")
+    allowed = {
+        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+        "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav",
+        "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/ogg": ".ogg",
+    }
+    suffix = allowed.get(file.content_type or "")
+    if not suffix:
+        raise HTTPException(415, "Only PNG, JPEG, WebP images and supported audio files are accepted.")
+    upload_dir = Path(settings.upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    destination = upload_dir / (secrets.token_urlsafe(24) + suffix)
+    total = 0
+    try:
+        with destination.open("xb") as target:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > settings.max_upload_bytes:
+                    raise HTTPException(413, "Asset exceeds the configured upload limit.")
+                target.write(chunk)
+        if total == 0:
+            raise HTTPException(400, "Uploaded asset is empty.")
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()
+    return {"uploaded": True, "file_path": str(destination),
+            "size_bytes": total, "media_type": file.content_type}
+
+
+@mcp.tool()
+def render_episode_slideshow(image_paths: list[str], scene_durations: list[float],
+                             audio_path: str = "") -> dict:
+    """Render a 1280x720 MP4 slideshow from uploaded images and optional uploaded audio."""
+    try:
+        return render_slideshow(image_paths, scene_durations, audio_path or None)
+    except (ValueError, RuntimeError) as exc:
+        return {"rendered": False, "error": str(exc)}
+
+
 class ProtectedMCP:
     """Fail-closed bearer-token gate for the MCP transport."""
     def __init__(self, application):
