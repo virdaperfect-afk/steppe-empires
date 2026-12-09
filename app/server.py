@@ -369,6 +369,23 @@ def api_update_content(item_id: str, payload: dict, authorization: str = Header(
         raise HTTPException(400, str(exc))
 
 
+
+@api.post("/api/production/package")
+def api_production_package(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    item_id = str(payload.get("item_id", ""))
+    duration = payload.get("target_duration_seconds", 120)
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "Выпуск не найден.")
+    if not item["script"].strip():
+        raise HTTPException(400, "Сначала добавь сценарий.")
+    try:
+        return build_production_package(item["title"], item["script"], int(duration))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+
+
 @api.get("/api/channel")
 def api_channel(authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
