@@ -82,6 +82,7 @@ Dashboard API routes:
 - `GET /api/dashboard`
 - `GET|POST /api/content`
 - `PATCH /api/content/{item_id}`
+- `GET /api/publish/status?video_id=VIDEO_ID` (authenticated YouTube processing status)
 - `POST /api/production/package`
 - `GET /api/channel`
 - `GET /api/analytics?days=28`
