@@ -58,7 +58,11 @@ class FreeModelsCoolingDown(Exception):
 _user_locks: dict[int, asyncio.Lock] = {}
 processed_updates: set[int] = set()
 processed_update_order: deque[int] = deque(maxlen=5000)
+inflight_updates: set[int] = set()
+pending_answers: dict[int, str] = {}
+MAX_INFLIGHT_UPDATES = 100
 active_users: set[int] = set()
+webhook_configured = False
 
 
 def user_lock(user_id: int) -> asyncio.Lock:
@@ -277,9 +281,57 @@ def offline_fallback(user_text: str) -> str:
     )
 
 
-async def process_message(chat_id: int, user_id: int, user_text: str):
+def remember_processed_update(update_id: int | None):
+    if update_id is None or update_id in processed_updates:
+        return
+    if len(processed_update_order) == processed_update_order.maxlen:
+        processed_updates.discard(processed_update_order[0])
+    processed_update_order.append(update_id)
+    processed_updates.add(update_id)
+
+
+async def process_update(update_id: int | None, chat_id: int, user_id: int, user_text: str):
+    """Retry transient processing/delivery failures; deduplicate only after success."""
     try:
-        await _process_message_locked(chat_id, user_id, user_text)
+        for attempt in range(4):
+            try:
+                await process_message(chat_id, user_id, user_text, update_id=update_id)
+                remember_processed_update(update_id)
+                return
+            except Exception:
+                log.exception("Update processing failed (attempt %s/4)", attempt + 1)
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(min(2 ** attempt, 8))
+    finally:
+        if update_id is not None:
+            inflight_updates.discard(update_id)
+
+
+async def process_unauthorized_update(update_id: int | None, chat_id: int):
+    try:
+        for attempt in range(4):
+            try:
+                await telegram("sendMessage", {
+                    "chat_id": chat_id,
+                    "text": "Этот бот пока доступен только владельцу. Попроси администратора добавить твой Telegram ID.",
+                })
+                remember_processed_update(update_id)
+                return
+            except Exception:
+                log.exception("Unauthorized-user notice failed (attempt %s/4)", attempt + 1)
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(min(2 ** attempt, 8))
+    finally:
+        if update_id is not None:
+            inflight_updates.discard(update_id)
+
+
+async def process_message(chat_id: int, user_id: int, user_text: str, update_id: int | None = None):
+    active_users.add(user_id)
+    try:
+        await _process_message_locked(chat_id, user_id, user_text, update_id=update_id)
     finally:
         active_users.discard(user_id)
 
@@ -289,7 +341,9 @@ def status_text() -> str:
     now = time.monotonic()
     lines = [
         "СТАТУС VIRDA AI STUDIO",
-        "Telegram: webhook настроен; сервер запущен.",
+        f"Telegram webhook: {'подтверждён' if webhook_configured else 'не подтверждён'}.",
+        f"Активные задачи: {len(inflight_updates)}; обработка: {len(active_users)}.",
+        "История диалога: только в памяти; после перезапуска не сохраняется.",
         f"AI-провайдер: OVHcloud; моделей чата: {len(OVH_FREE_MODELS)}.",
         "Авторизация: API-ключ настроен." if OVH_API_KEY else
         "Авторизация: без API-ключа; действует анонимный лимит провайдера.",
@@ -307,7 +361,7 @@ def status_text() -> str:
     return "\n".join(lines)
 
 
-async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
+async def _process_message_locked(chat_id: int, user_id: int, user_text: str, update_id: int | None = None):
     # Serialize messages from the same user so history remains in the right order.
     async with user_lock(user_id):
         if user_text in ("/start", "/help"):
@@ -341,54 +395,51 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
             "text": "Приняла задачу. Готовлю ответ…",
         })
 
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-        messages.extend(history.get(user_id, []))
-        messages.append({"role": "user", "content": user_text})
+        # Reuse a generated answer if Telegram delivery failed on an earlier retry.
+        answer = pending_answers.get(update_id) if update_id is not None else None
+        if answer is None:
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+            messages.extend(history.get(user_id, []))
+            messages.append({"role": "user", "content": user_text})
 
-        try:
-            answer = await ask_model(messages)
-        except FreeModelsCoolingDown as exc:
-            log.warning("All free chat models are rate-limited; using local fallback (retry_after=%ss)", exc.retry_seconds)
-            answer = offline_fallback(user_text)
-        except httpx.TimeoutException as exc:
-            log.warning("AI provider timed out (%s); using local fallback", type(exc).__name__)
-            answer = offline_fallback(user_text)
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            # Keep provider response snippets in logs only; never expose keys or raw payloads.
-            log.warning("AI provider returned HTTP %s: %s", status, exc.response.text[:400])
-            if status == 429:
-                answer = (
-                    "Бесплатный AI-сервис временно ограничил запросы (HTTP 429). "
-                    "Повторная попытка уже выполнена. Дождись восстановления лимита и отправь задачу снова."
-                )
-            elif status in (401, 403):
+            try:
+                answer = await ask_model(messages)
+            except FreeModelsCoolingDown as exc:
+                log.warning("All free chat models are rate-limited; using local fallback (retry_after=%ss)", exc.retry_seconds)
                 answer = offline_fallback(user_text)
-            elif status == 404:
-                answer = "AI-модель или адрес API не найдены (HTTP 404). Проверь настройки модели."
-            else:
-                answer = "AI-сервис вернул ошибку HTTP %s. Подробности записаны в лог Render." % status
-        except (httpx.RequestError, ValueError, KeyError) as exc:
-            log.exception("AI request failed (%s); using local fallback", type(exc).__name__)
-            answer = offline_fallback(user_text)
-        except Exception:
-            log.exception("Unexpected AI processing failure; using local fallback")
-            answer = offline_fallback(user_text)
+            except httpx.TimeoutException as exc:
+                log.warning("AI provider timed out (%s); using local fallback", type(exc).__name__)
+                answer = offline_fallback(user_text)
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                log.warning("AI provider returned HTTP %s: %s", status, exc.response.text[:400])
+                answer = offline_fallback(user_text)
+            except (httpx.RequestError, ValueError, KeyError) as exc:
+                log.exception("AI request failed (%s); using local fallback", type(exc).__name__)
+                answer = offline_fallback(user_text)
+            except Exception:
+                log.exception("Unexpected AI processing failure; using local fallback")
+                answer = offline_fallback(user_text)
+
+            if update_id is not None:
+                pending_answers[update_id] = answer
+
+        # Do not mark the update complete or mutate history until Telegram confirms delivery.
+        await send_answer(chat_id, answer)
 
         previous = history.get(user_id, [])
         history[user_id] = (previous + [
             {"role": "user", "content": user_text},
             {"role": "assistant", "content": answer},
         ])[-MAX_TURNS * 2:]
-
-        try:
-            await send_answer(chat_id, answer)
-        except Exception:
-            log.exception("Failed to deliver AI answer to Telegram chat")
+        if update_id is not None:
+            pending_answers.pop(update_id, None)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global webhook_configured
+    webhook_configured = False
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     log.info("Startup config: admin_allowlist_entries=%d, ovh_api_key_configured=%s, webhook_secret_configured=%s, free_models=%s", len(ADMIN_IDS), bool(OVH_API_KEY), bool(WEBHOOK_SECRET), OVH_FREE_MODELS)
     if not ADMIN_IDS:
@@ -403,6 +454,7 @@ async def lifespan(app: FastAPI):
                 "allowed_updates": ["message"],
                 "drop_pending_updates": False,
             })
+            webhook_configured = True
             log.info("Telegram webhook configured")
         except httpx.HTTPStatusError as exc:
             log.error(
@@ -427,7 +479,7 @@ async def health():
         "ok": True,
         "service": "Virda AI Studio Bot",
         "models": OVH_FREE_MODELS,
-        "telegram_webhook_configured": bool(os.getenv("RENDER_EXTERNAL_URL")),
+        "telegram_webhook_configured": webhook_configured,
         "admin_allowlist_configured": bool(ADMIN_IDS),
         "provider_auth_configured": bool(OVH_API_KEY),
     }
@@ -442,13 +494,8 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
 
     update = await request.json()
     update_id = update.get("update_id")
-    if update_id is not None:
-        if update_id in processed_updates:
-            return {"ok": True}
-        if len(processed_update_order) == processed_update_order.maxlen:
-            processed_updates.discard(processed_update_order[0])
-        processed_update_order.append(update_id)
-        processed_updates.add(update_id)
+    if update_id is not None and (update_id in processed_updates or update_id in inflight_updates):
+        return {"ok": True}
 
     message = update.get("message") or {}
     chat = message.get("chat") or {}
@@ -458,20 +505,21 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
     user_id = user.get("id")
 
     if not chat_id or not user_id or not user_text:
+        remember_processed_update(update_id)
         return JSONResponse({"ok": True})
 
+    # Do not acknowledge new work when the in-memory queue is saturated.
+    # Telegram will retry a 503 delivery; the cap protects a small free instance.
+    if len(inflight_updates) >= MAX_INFLIGHT_UPDATES:
+        raise HTTPException(status_code=503, detail="Virda queue is temporarily full")
+
+    if update_id is not None:
+        inflight_updates.add(update_id)
+
     if not ADMIN_IDS or str(user_id) not in ADMIN_IDS:
-        background_tasks.add_task(
-            telegram,
-            "sendMessage",
-            {
-                "chat_id": chat_id,
-                "text": "Этот бот пока доступен только владельцу. Попроси администратора добавить твой Telegram ID.",
-            },
-        )
+        background_tasks.add_task(process_unauthorized_update, update_id, chat_id)
         return {"ok": True}
 
-    # Acknowledge Telegram immediately; avoid stacking requests against the free model.
-    # Accept every message; the per-user lock queues them in order instead of dropping them.
-    background_tasks.add_task(process_message, chat_id, user_id, user_text)
+    # Acknowledge Telegram only after the update has been accepted into the bounded queue.
+    background_tasks.add_task(process_update, update_id, chat_id, user_id, user_text)
     return {"ok": True}
