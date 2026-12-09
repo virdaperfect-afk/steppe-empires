@@ -70,15 +70,55 @@ def user_lock(user_id: int) -> asyncio.Lock:
 
 
 async def telegram(method: str, payload: dict):
+    """Call Telegram with bounded retries for rate limits and transient server errors."""
+    last_error = None
     async with httpx.AsyncClient(timeout=25) as client:
-        response = await client.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", json=payload
-        )
-        response.raise_for_status()
-        data = response.json()
-        if not data.get("ok"):
-            raise RuntimeError(f"Telegram API error: {data}")
-        return data.get("result")
+        for attempt in range(4):
+            try:
+                response = await client.post(
+                    f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", json=payload
+                )
+                try:
+                    data = response.json()
+                except ValueError:
+                    data = {}
+
+                error_code = data.get("error_code", response.status_code)
+                if response.status_code == 429 or error_code == 429:
+                    retry_after = (data.get("parameters") or {}).get("retry_after")
+                    try:
+                        delay = max(1, min(60, int(retry_after)))
+                    except (TypeError, ValueError):
+                        delay = min(2 ** attempt, 8)
+                    log.warning("Telegram rate limit on %s; retrying in %ss", method, delay)
+                    if attempt < 3:
+                        await asyncio.sleep(delay)
+                        continue
+
+                if response.status_code >= 500 and attempt < 3:
+                    delay = min(2 ** attempt, 8)
+                    log.warning("Telegram server error on %s; retrying in %ss", method, delay)
+                    await asyncio.sleep(delay)
+                    continue
+
+                response.raise_for_status()
+                if not data.get("ok"):
+                    raise RuntimeError(
+                        f"Telegram API error {error_code}: {data.get('description', 'unknown error')}"
+                    )
+                return data.get("result")
+            except httpx.RequestError as exc:
+                last_error = exc
+                if attempt >= 3:
+                    raise
+                delay = min(2 ** attempt, 8)
+                log.warning("Telegram connection failed on %s (%s); retrying in %ss",
+                            method, type(exc).__name__, delay)
+                await asyncio.sleep(delay)
+
+    if last_error:
+        raise last_error
+    raise RuntimeError(f"Telegram request {method} failed after retries")
 
 
 async def ask_model(messages: list[dict[str, str]]) -> str:
@@ -173,7 +213,9 @@ async def ask_model(messages: list[dict[str, str]]) -> str:
                 status = exc.response.status_code
                 log.warning("Free model %s returned HTTP %s: %s", model, status, exc.response.text[:300])
                 if status in (401, 403):
-                    raise
+                    _model_unavailable_until[model] = time.monotonic() + 3600
+                    log.error("Free model %s rejected access (HTTP %s); skipping for one hour", model, status)
+                    continue
                 _model_next_allowed[model] = time.monotonic() + 30
                 continue
             except httpx.RequestError as exc:
@@ -279,12 +321,8 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
             log.warning("All free chat models are rate-limited; using local fallback (retry_after=%ss)", exc.retry_seconds)
             answer = offline_fallback(user_text)
         except httpx.TimeoutException as exc:
-            log.warning("AI provider timed out (%s)", type(exc).__name__)
-            answer = (
-                "Модель не успела ответить за 4 минуты. Это задержка на стороне "
-                "поставщика ИИ, а не ошибка Telegram. Попробуй отправить задачу ещё раз "
-                "чуть позже. Я не буду запускать повторные платные запросы."
-            )
+            log.warning("AI provider timed out (%s); using local fallback", type(exc).__name__)
+            answer = offline_fallback(user_text)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             # Keep provider response snippets in logs only; never expose keys or raw payloads.
@@ -295,17 +333,17 @@ async def _process_message_locked(chat_id: int, user_id: int, user_text: str):
                     "Повторная попытка уже выполнена. Дождись восстановления лимита и отправь задачу снова."
                 )
             elif status in (401, 403):
-                answer = "AI-сервис отклонил доступ (HTTP %s). Проверь авторизацию и доступность модели." % status
+                answer = offline_fallback(user_text)
             elif status == 404:
                 answer = "AI-модель или адрес API не найдены (HTTP 404). Проверь настройки модели."
             else:
                 answer = "AI-сервис вернул ошибку HTTP %s. Подробности записаны в лог Render." % status
         except (httpx.RequestError, ValueError, KeyError) as exc:
-            log.exception("AI request failed (%s)", type(exc).__name__)
-            answer = "Не удалось связаться с AI-сервисом. Подробности записаны в лог Render."
+            log.exception("AI request failed (%s); using local fallback", type(exc).__name__)
+            answer = offline_fallback(user_text)
         except Exception:
-            log.exception("Unexpected AI processing failure")
-            answer = "Произошла внутренняя ошибка Virda. Подробности записаны в лог Render."
+            log.exception("Unexpected AI processing failure; using local fallback")
+            answer = offline_fallback(user_text)
 
         previous = history.get(user_id, [])
         history[user_id] = (previous + [
