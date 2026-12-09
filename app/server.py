@@ -12,7 +12,7 @@ from .config import settings
 from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 from .content import create_content_item, list_content_items, update_content_item
-from .production import review_child_script, build_scene_plan
+from .production import review_child_script, build_scene_plan, build_production_package
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -156,6 +156,17 @@ def build_episode_scene_plan(item_id: str, target_duration_seconds: int = 120) -
     if not item["script"].strip():
         return {"created": False, "reason": "script_missing", "item_id": item_id}
     return build_scene_plan(item["title"], item["script"], target_duration_seconds)
+
+
+@mcp.tool()
+def export_episode_production_package(item_id: str, target_duration_seconds: int = 120) -> dict:
+    """Create storyboard prompts, voiceover text, SRT captions and a human review checklist."""
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        return {"created": False, "reason": "not_found", "item_id": item_id}
+    if not item["script"].strip():
+        return {"created": False, "reason": "script_missing", "item_id": item_id}
+    return build_production_package(item["title"], item["script"], target_duration_seconds)
 
 
 @mcp.tool()
