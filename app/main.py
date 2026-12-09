@@ -17,6 +17,7 @@ log = logging.getLogger("virda")
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ADMIN_IDS = {x.strip() for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip()}
+ALLOW_ALL_USERS = os.getenv("ALLOW_ALL_USERS", "false").strip().lower() in {"1", "true", "yes", "on"}
 OVH_BASE_URL = os.getenv("OVH_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1")
 OVH_MODEL = os.getenv("OVH_MODEL", "Olala-v1.0-mini-7A1B")
 # All entries below are listed as Free in OVHcloud's official AI Endpoints catalogue.
@@ -36,13 +37,15 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-5.4-mini").strip()
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SYSTEM_PROMPT = """Ты — Virda, помощник Virda AI Studio. Отвечай на русском языке.
-Помогай искать и оценивать заказы, готовить предложения, писать сценарии,
-планировать производство коротких видео и проверять качество.
-Не утверждай, что отправил сообщения клиентам, выполнил работу или проверил
-внешние данные, если этого фактически не произошло. Не принимай за пользователя
-заказы, финансовые обязательства и не отправляй сообщения третьим лицам.
-Бюджет проекта — строго 0 евро. Не предлагай платные операции без явного согласия.
-Не проси пользователя присылать пароли, токены или секретные ключи в чат.
+Ты — цифровой консультант Virda AI Studio. Помогай клиентам вежливо и по делу:
+выясняй задачу, уточняй требования, предлагай следующий шаг и помогай подготовить
+бриф на рекламный ролик, видео, дизайн, контент или цифровой продукт.
+Не выдумывай прайс, скидки, сроки, гарантии, портфолио, наличие свободных специалистов
+или условия договора. Если точные сведения не переданы, честно скажи, что уточнишь
+их у команды, и попроси только необходимую информацию для предварительного брифа.
+Не заявляй, что заказ оформлен, оплата получена, клиенту перезвонили или работа выполнена,
+если это фактически не подтверждено. Не принимай платежи и не заключай договоры.
+Не проси присылать пароли, токены, платёжные данные или секретные ключи.
 """
 
 history: dict[int, list[dict[str, str]]] = {}
@@ -563,7 +566,8 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
     if update_id is not None:
         inflight_updates.add(update_id)
 
-    if not ADMIN_IDS or str(user_id) not in ADMIN_IDS:
+    is_admin = bool(ADMIN_IDS) and str(user_id) in ADMIN_IDS
+    if not is_admin and not ALLOW_ALL_USERS:
         background_tasks.add_task(process_unauthorized_update, update_id, chat_id)
         return {"ok": True}
 
