@@ -59,6 +59,28 @@ class AsyncBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("test-token", sent[0])
         self.assertNotIn("Bearer", sent[0])
 
+    async def test_status_excludes_its_own_request_but_keeps_other_work(self):
+        sent = []
+
+        async def fake_telegram(method, payload):
+            sent.append(payload["text"])
+            return {}
+
+        main.inflight_updates.clear()
+        main.active_users.clear()
+        main.inflight_updates.update({701, 702})
+        main.active_users.update({12345, 67890})
+        try:
+            with patch.object(main, "telegram", new=AsyncMock(side_effect=fake_telegram)):
+                await main.process_message(100, 12345, "/status", update_id=701)
+
+            self.assertEqual(len(sent), 1)
+            self.assertIn("Другие активные задачи: 1", sent[0])
+            self.assertIn("другие пользователи в обработке: 1", sent[0])
+        finally:
+            main.inflight_updates.clear()
+            main.active_users.clear()
+
     async def test_process_update_retries_before_marking_complete(self):
         main.processed_updates.clear()
         main.processed_update_order.clear()
