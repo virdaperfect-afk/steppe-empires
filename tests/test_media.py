@@ -174,3 +174,56 @@ def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
     assert len(assets) == 1
     assert assets[0]["file_path"] == str(output)
     assert assets[0]["name"] == "episode.mp4"
+
+
+def test_renderer_burns_srt_into_mp4_and_cleans_temporary_file(monkeypatch, tmp_path):
+    import subprocess
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(renderer.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        subtitle_filter = next(arg for arg in command if "subtitles=filename=" in arg)
+        subtitle_name = subtitle_filter.split("subtitles=filename='", 1)[1].split("':", 1)[0]
+        captured["subtitle_path"] = Path(subtitle_name.replace("\\:", ":").replace("\\\\", "\\"))
+        captured["subtitle_text"] = captured["subtitle_path"].read_text(encoding="utf-8")
+        Path(command[-1]).write_bytes(b"mp4-data")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(renderer.subprocess, "run", fake_run)
+    srt = "1\n00:00:00,000 --> 00:00:05,000\nПривет, мир!\n"
+    result = renderer.render_slideshow(
+        [str(image) for image in images], [5, 5], subtitles_srt=srt
+    )
+
+    assert result["rendered"] is True
+    assert "subtitles=filename=" in next(arg for arg in captured["command"] if "subtitles=filename=" in arg)
+    assert captured["subtitle_text"] == srt
+    assert not captured["subtitle_path"].exists()
+    assert Path(result["file_path"]).read_bytes() == b"mp4-data"
+
+
+def test_renderer_rejects_malformed_srt_before_ffmpeg(monkeypatch, tmp_path):
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    with pytest.raises(ValueError, match="valid SRT"):
+        renderer.render_slideshow(
+            [str(image) for image in images], [5, 5],
+            subtitles_srt="This is not an SRT subtitle file",
+        )
