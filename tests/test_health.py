@@ -624,6 +624,23 @@ def test_render_slideshow_api_rejects_invalid_payload(monkeypatch):
     assert response.status_code == 400
 
 
+@pytest.mark.parametrize("payload", [
+    {"image_paths": ["/uploads/a.png", 4], "scene_durations": [4, 5]},
+    {"image_paths": ["/uploads/a.png", "/uploads/b.png"], "scene_durations": [4, "5"]},
+    {"image_paths": ["/uploads/a.png", "/uploads/b.png"], "scene_durations": [4, True]},
+    {"image_paths": ["/uploads/a.png", "/uploads/b.png"], "scene_durations": [4, 5], "audio_path": 7},
+])
+def test_render_slideshow_api_rejects_malformed_item_types(monkeypatch, payload):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
+    response = TestClient(app).post(
+        "/api/render/slideshow",
+        headers={"Authorization": "Bearer render-test-token"},
+        json=payload,
+    )
+    assert response.status_code == 400
+
+
 def test_render_download_is_authenticated_and_confined_to_rendered_directory(monkeypatch, tmp_path):
     from app.config import settings
     upload_root = tmp_path / "uploads"
