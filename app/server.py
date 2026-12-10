@@ -310,6 +310,20 @@ def api_list_assets(authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
     return list_assets()
 
+@api.get("/api/assets/download")
+def api_download_asset(file_path: str, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    requested = Path(file_path).resolve()
+    assets = {item["file_path"]: item for item in list_assets()}
+    asset = assets.get(str(requested))
+    if asset is None or not requested.is_file():
+        raise HTTPException(404, "Медиафайл не найден в библиотеке.")
+    return FileResponse(
+        requested, media_type=asset["media_type"],
+        filename=Path(asset["name"]).name,
+    )
+
+
 @api.delete("/api/assets")
 def api_delete_asset(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)

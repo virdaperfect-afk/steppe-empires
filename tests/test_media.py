@@ -87,3 +87,39 @@ def test_downloaded_generated_media_is_registered_in_library(monkeypatch, tmp_pa
     assert len(assets) == 1
     assert assets[0]["file_path"] == result["file_path"]
     assert assets[0]["name"].startswith("fal-generated-")
+
+
+def test_assets_api_download_requires_auth_and_only_serves_indexed_files(monkeypatch, tmp_path):
+    from app.config import settings
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "mcp_bearer_token", "download-test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    client = TestClient(app)
+    uploaded = client.post(
+        "/assets/upload",
+        headers={"Authorization": "Bearer download-test-token"},
+        files={"file": ("scene.png", b"image-bytes", "image/png")},
+    )
+    assert uploaded.status_code == 200
+    file_path = uploaded.json()["file_path"]
+
+    assert client.get("/api/assets/download", params={"file_path": file_path}).status_code == 401
+    response = client.get(
+        "/api/assets/download",
+        params={"file_path": file_path},
+        headers={"Authorization": "Bearer download-test-token"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"image-bytes"
+    assert response.headers["content-type"].startswith("image/png")
+
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(b"private")
+    rejected = client.get(
+        "/api/assets/download",
+        params={"file_path": str(outside)},
+        headers={"Authorization": "Bearer download-test-token"},
+    )
+    assert rejected.status_code == 404
