@@ -596,7 +596,7 @@ def test_render_slideshow_api_requires_auth_and_returns_output(monkeypatch):
     from app.config import settings
     import app.server as server_module
     monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
-    monkeypatch.setattr(server_module, "render_and_register_slideshow", lambda images, durations, audio, subtitles_srt=None, transition="cut": {
+    monkeypatch.setattr(server_module, "render_and_register_slideshow", lambda images, durations, audio, subtitles_srt=None, transition="cut", aspect_ratio="landscape": {
         "rendered": True, "file_path": "/uploads/rendered/test.mp4",
         "scene_count": len(images), "duration_seconds": sum(durations)
     })
@@ -752,3 +752,14 @@ def test_production_package_download_returns_complete_zip(monkeypatch, tmp_path)
         }
         assert " --> " in archive.read("subtitles.srt").decode("utf-8")
         assert "Друзья помогают" in archive.read("voiceover.txt").decode("utf-8")
+
+
+def test_render_slideshow_api_rejects_unknown_aspect_ratio(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
+    response = TestClient(app).post(
+        "/api/render/slideshow",
+        headers={"Authorization": "Bearer render-test-token"},
+        json={"image_paths": [], "scene_durations": [], "aspect_ratio": "ultrawide"},
+    )
+    assert response.status_code == 400
