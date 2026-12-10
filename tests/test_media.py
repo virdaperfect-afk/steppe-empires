@@ -247,6 +247,32 @@ def test_renderer_fades_background_audio_in_and_out(monkeypatch, tmp_path):
     assert "afade=t=out:st=8.000:d=2.000" in audio_filter
 
 
+def test_renderer_rejects_invalid_srt_timestamps_and_cues(monkeypatch, tmp_path):
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+
+    invalid_documents = [
+        "1\n00:00:08,000 --> 00:00:05,000\nBackwards cue\n",
+        "1\n00:00:60,000 --> 00:00:61,000\nInvalid seconds\n",
+        "1\n00:00:00,000 --> 00:00:11,000\nBeyond ten-second video\n",
+        "1\n00:00:00,000 --> 00:00:01,000\nFirst cue\n\n3\n00:00:01,000 --> 00:00:02,000\nSkipped index\n",
+        "1\n00:00:00,000 --> 00:00:01,000\n   \n",
+    ]
+    for document in invalid_documents:
+        with pytest.raises(ValueError):
+            renderer.render_slideshow(
+                [str(image) for image in images], [5, 5],
+                subtitles_srt=document,
+            )
+
+
 def test_renderer_rejects_malformed_srt_before_ffmpeg(monkeypatch, tmp_path):
     import app.renderer as renderer
     from app.config import settings
