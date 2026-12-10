@@ -338,12 +338,22 @@ def api_delete_asset(payload: dict, authorization: str = Header(default="")):
         raise HTTPException(404, str(exc))
 
 
+def render_and_register_slideshow(image_paths, durations, audio_path=None):
+    """Render an MP4 and persist it in the authenticated media library index."""
+    result = render_slideshow(image_paths, durations, audio_path)
+    output = Path(result["file_path"])
+    result["asset"] = register_asset(
+        str(output), output.name, "video/mp4", output.stat().st_size
+    )
+    return result
+
+
 @mcp.tool()
 def render_episode_slideshow(image_paths: list[str], scene_durations: list[float],
                              audio_path: str = "") -> dict:
     """Render a 1280x720 MP4 slideshow from uploaded images and optional uploaded audio."""
     try:
-        return render_slideshow(image_paths, scene_durations, audio_path or None)
+        return render_and_register_slideshow(image_paths, scene_durations, audio_path or None)
     except (ValueError, RuntimeError) as exc:
         return {"rendered": False, "error": str(exc)}
 
@@ -473,7 +483,7 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     if audio_path is not None and not isinstance(audio_path, str):
         raise HTTPException(400, "audio_path должен быть строкой или null.")
     try:
-        return render_slideshow(image_paths, durations, audio_path or None)
+        return render_and_register_slideshow(image_paths, durations, audio_path or None)
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     except RuntimeError as exc:

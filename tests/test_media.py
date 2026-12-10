@@ -123,3 +123,50 @@ def test_assets_api_download_requires_auth_and_only_serves_indexed_files(monkeyp
         headers={"Authorization": "Bearer download-test-token"},
     )
     assert rejected.status_code == 404
+
+
+
+def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.media import list_assets
+    import app.server as server_module
+
+    uploads = tmp_path / "uploads"
+    rendered = uploads / "rendered"
+    rendered.mkdir(parents=True)
+    monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+
+    first = uploads / "one.png"
+    second = uploads / "two.png"
+    first.write_bytes(b"image-one")
+    second.write_bytes(b"image-two")
+    output = rendered / "episode.mp4"
+
+    def fake_render(image_paths, durations, audio_path=None):
+        output.write_bytes(b"rendered-mp4")
+        return {
+            "rendered": True, "file_path": str(output),
+            "duration_seconds": 10, "scene_count": 2,
+            "resolution": "1280x720", "format": "mp4",
+            "audio_included": False,
+        }
+
+    monkeypatch.setattr(server_module, "render_slideshow", fake_render)
+    response = TestClient(app).post(
+        "/api/render/slideshow",
+        headers={"Authorization": "Bearer render-test-token"},
+        json={
+            "image_paths": [str(first), str(second)],
+            "scene_durations": [5, 5],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["asset"]["media_type"] == "video/mp4"
+    assert response.json()["asset"]["size_bytes"] == len(b"rendered-mp4")
+    assets = list_assets()
+    assert len(assets) == 1
+    assert assets[0]["file_path"] == str(output)
+    assert assets[0]["name"] == "episode.mp4"
