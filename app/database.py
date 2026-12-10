@@ -53,6 +53,10 @@ def connection():
         db.close()
 
 
+def database_backend():
+    return "postgresql" if settings.database_url else "sqlite"
+
+
 def save_secret(key, value, updated_at):
     with connection() as db:
         execute(
