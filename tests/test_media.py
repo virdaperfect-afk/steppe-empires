@@ -469,3 +469,5 @@ def test_renderer_uses_bundled_ffmpeg_when_system_binary_is_missing(monkeypatch,
 
     assert captured["command"][0] == str(bundled)
     assert result["rendered"] is True
+
+# Regression coverage is run by the repository CI on every main-branch push.
