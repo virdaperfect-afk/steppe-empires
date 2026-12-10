@@ -45,7 +45,7 @@ def _validate_srt_document(document: str, max_duration: float) -> None:
     for index, block in enumerate(blocks, start=1):
         lines = block.splitlines()
         if len(lines) < 3 or lines[0].strip() != str(index):
-            raise ValueError("SRT cues must have sequential numeric indexes, timestamps and caption text.")
+            raise ValueError("Invalid SRT: cues must have sequential numeric indexes, timestamps and caption text.")
         match = pattern.fullmatch(lines[1].strip())
         if not match:
             raise ValueError("Subtitles must use valid SRT timecode lines.")
