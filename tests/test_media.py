@@ -301,6 +301,7 @@ def test_renderer_fade_transition_builds_xfade_graph_and_adjusts_duration(monkey
 
     graph = command_graph = captured["command"][captured["command"].index("-filter_complex") + 1]
     assert graph.count("xfade=transition=fade") == 2
+    assert "settb=AVTB,setpts=PTS-STARTPTS,fps=30" in graph
     assert "offset=4.400" in graph
     assert "offset=9.800" in graph
     assert result["duration_seconds"] == 16.8
