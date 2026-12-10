@@ -564,3 +564,42 @@ def test_r2_media_assets_persist_and_materialize_for_local_tools(monkeypatch, tm
     assert delete_asset(asset["file_path"])["deleted"] is True
     assert list_assets() == []
     assert objects == {}
+
+
+def test_remote_asset_download_streams_from_r2_with_auth(monkeypatch, tmp_path):
+    import app.server as server
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "mcp_bearer_token", "r2-download-token")
+    remote_path = "r2://virda-test/virda/media/scene.png"
+    monkeypatch.setattr(server, "list_assets", lambda: [{
+        "file_path": remote_path, "name": "сцена.png",
+        "media_type": "image/png", "size_bytes": 10,
+        "created_at": "2026-12-10T00:00:00+00:00",
+    }])
+
+    class FakeBody:
+        def __init__(self):
+            self.parts = [b"scene-", b"bytes"]
+            self.closed = False
+
+        def read(self, size):
+            return self.parts.pop(0) if self.parts else b""
+
+        def close(self):
+            self.closed = True
+
+    body = FakeBody()
+    monkeypatch.setattr(server, "open_remote", lambda path: body)
+    client = TestClient(app)
+
+    assert client.get("/api/assets/download", params={"file_path": remote_path}).status_code == 401
+    response = client.get(
+        "/api/assets/download",
+        params={"file_path": remote_path},
+        headers={"Authorization": "Bearer r2-download-token"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"scene-bytes"
+    assert response.headers["content-type"].startswith("image/png")
+    assert body.closed
