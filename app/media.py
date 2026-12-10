@@ -53,8 +53,8 @@ def delete_asset(file_path):
             row = execute(db, "SELECT file_path FROM media_assets WHERE file_path=?", (file_path,)).fetchone()
             if row is None:
                 raise FileNotFoundError("Asset not found in library.")
+            delete_file(file_path)
             execute(db, "DELETE FROM media_assets WHERE file_path=?", (file_path,))
-        delete_file(file_path)
         return {"deleted": True, "file_path": file_path}
     root = Path(settings.upload_dir).resolve()
     path = Path(file_path).resolve()
