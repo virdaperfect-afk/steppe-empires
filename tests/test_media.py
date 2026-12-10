@@ -496,3 +496,25 @@ def test_content_and_media_databases_use_wal_and_wait_for_short_locks(monkeypatc
     # A second connection can read committed planner data while the app uses WAL.
     with sqlite3.connect(database) as check:
         assert check.execute("SELECT COUNT(*) FROM content_items").fetchone()[0] == 0
+
+
+
+def test_database_adapter_persists_secrets_in_sqlite(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.database import database_backend, load_secret, save_secret
+
+    monkeypatch.setattr(settings, "database_url", "")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+
+    assert database_backend() == "sqlite"
+    save_secret("google_oauth_credentials", "encrypted-token-value", "2026-12-10T00:00:00+00:00")
+    assert load_secret("google_oauth_credentials") == "encrypted-token-value"
+    assert load_secret("missing") is None
+
+
+def test_database_adapter_uses_postgresql_mode_when_configured(monkeypatch):
+    from app.config import settings
+    from app.database import database_backend
+
+    monkeypatch.setattr(settings, "database_url", "postgresql://user:pass@example.test/db")
+    assert database_backend() == "postgresql"
