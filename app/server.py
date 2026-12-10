@@ -340,9 +340,9 @@ def api_delete_asset(payload: dict, authorization: str = Header(default="")):
         raise HTTPException(404, str(exc))
 
 
-def render_and_register_slideshow(image_paths, durations, audio_path=None):
+def render_and_register_slideshow(image_paths, durations, audio_path=None, subtitles_srt=None):
     """Render an MP4 and persist it in the authenticated media library index."""
-    result = render_slideshow(image_paths, durations, audio_path)
+    result = render_slideshow(image_paths, durations, audio_path, subtitles_srt)
     output = Path(result["file_path"])
     result["asset"] = register_asset(
         str(output), output.name, "video/mp4", output.stat().st_size
@@ -352,10 +352,10 @@ def render_and_register_slideshow(image_paths, durations, audio_path=None):
 
 @mcp.tool()
 def render_episode_slideshow(image_paths: list[str], scene_durations: list[float],
-                             audio_path: str = "") -> dict:
+                             audio_path: str = "", subtitles_srt: str = "") -> dict:
     """Render a 1280x720 MP4 slideshow from uploaded images and optional uploaded audio."""
     try:
-        return render_and_register_slideshow(image_paths, scene_durations, audio_path or None)
+        return render_and_register_slideshow(image_paths, scene_durations, audio_path or None, subtitles_srt or None)
     except (ValueError, RuntimeError) as exc:
         return {"rendered": False, "error": str(exc)}
 
@@ -476,6 +476,9 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     image_paths = payload.get("image_paths")
     durations = payload.get("scene_durations")
     audio_path = payload.get("audio_path") or ""
+    subtitles_srt = payload.get("subtitles_srt")
+    if subtitles_srt is not None and not isinstance(subtitles_srt, str):
+        raise HTTPException(400, "subtitles_srt должен быть строкой.")
     if not isinstance(image_paths, list) or not isinstance(durations, list):
         raise HTTPException(400, "Нужны списки image_paths и scene_durations.")
     if any(not isinstance(path, str) or not path.strip() for path in image_paths):
@@ -485,7 +488,7 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     if audio_path is not None and not isinstance(audio_path, str):
         raise HTTPException(400, "audio_path должен быть строкой или null.")
     try:
-        return render_and_register_slideshow(image_paths, durations, audio_path or None)
+        return render_and_register_slideshow(image_paths, durations, audio_path or None, subtitles_srt)
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     except RuntimeError as exc:

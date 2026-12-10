@@ -21,7 +21,8 @@ def _inside(path: Path, root: Path) -> Path:
 
 
 def render_slideshow(image_paths: list[str], durations: list[float],
-                     audio_path: str | None = None) -> dict:
+                     audio_path: str | None = None,
+                     subtitles_srt: str | None = None) -> dict:
     if not 2 <= len(image_paths) <= 30:
         raise ValueError("Provide between 2 and 30 scene images.")
     if len(durations) != len(image_paths):
@@ -53,6 +54,17 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         if audio.suffix.lower() not in AUDIO_SUFFIXES or not audio.is_file():
             raise ValueError("Audio must be an existing MP3, WAV, M4A, AAC or OGG file.")
 
+    if subtitles_srt is not None:
+        if not isinstance(subtitles_srt, str) or not subtitles_srt.strip():
+            raise ValueError("Subtitle text must be a non-empty SRT document.")
+        if len(subtitles_srt.encode("utf-8")) > 200_000:
+            raise ValueError("Subtitle file exceeds 200 KB.")
+        if "-->" not in subtitles_srt or not __import__("re").search(
+            r"(?m)^\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}$",
+            subtitles_srt,
+        ):
+            raise ValueError("Subtitles must use valid SRT timecode lines.")
+
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is not installed on this server.")
@@ -61,6 +73,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
     output_dir.mkdir(parents=True, exist_ok=True)
     output = output_dir / (secrets.token_urlsafe(18) + ".mp4")
     list_path = None
+    subtitle_path = None
     try:
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
                                          dir=output_dir, delete=False) as listing:
@@ -83,9 +96,23 @@ def render_slideshow(image_paths: list[str], durations: list[float],
                         "-t", f"{total_duration:.3f}"]
         else:
             command += ["-map", "0:v:0", "-an", "-t", f"{total_duration:.3f}"]
+        video_filter = (
+            "scale=1280:720:force_original_aspect_ratio=decrease,"
+            "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+        )
+        if subtitles_srt is not None:
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".srt",
+                                             dir=output_dir, delete=False) as subtitle_file:
+                subtitle_path = Path(subtitle_file.name)
+                subtitle_file.write(subtitles_srt)
+            subtitle_filter_path = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+            video_filter += (
+                f",subtitles=filename='{subtitle_filter_path}':"
+                "force_style='FontName=Arial,FontSize=24,Outline=2,Shadow=1,Alignment=2'"
+            )
+        video_filter += ",format=yuv420p"
         command += [
-            "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,"
-                   "pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+            "-vf", video_filter,
             "-r", "30", "-c:v", "libx264", "-preset", "veryfast",
             "-movflags", "+faststart", str(output),
         ]
@@ -108,3 +135,5 @@ def render_slideshow(image_paths: list[str], durations: list[float],
     finally:
         if list_path:
             list_path.unlink(missing_ok=True)
+        if subtitle_path:
+            subtitle_path.unlink(missing_ok=True)
