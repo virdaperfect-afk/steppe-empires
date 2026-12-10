@@ -26,7 +26,12 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         raise ValueError("Provide between 2 and 30 scene images.")
     if len(durations) != len(image_paths):
         raise ValueError("Each image must have one matching duration.")
-    clean_durations = [float(value) for value in durations]
+    try:
+        clean_durations = [float(value) for value in durations]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Scene durations must be finite numbers.") from exc
+    if any(not __import__("math").isfinite(value) for value in clean_durations):
+        raise ValueError("Scene durations must be finite numbers.")
     if any(value < 1 or value > 60 for value in clean_durations):
         raise ValueError("Each scene duration must be between 1 and 60 seconds.")
     total_duration = sum(clean_durations)

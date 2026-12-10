@@ -28,8 +28,19 @@ def _endpoint(value: str) -> str:
 
 
 def _safe_queue_url(value: str) -> str:
-    parsed = urlparse(value)
-    if parsed.scheme != "https" or parsed.hostname != "queue.fal.run" or parsed.username or parsed.password:
+    try:
+        parsed = urlparse(value or "")
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Provider returned an unsafe queue URL.") from exc
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "queue.fal.run"
+        or parsed.username
+        or parsed.password
+        or port not in (None, 443)
+        or parsed.fragment
+    ):
         raise ValueError("Provider returned an unsafe queue URL.")
     return value
 
@@ -144,9 +155,20 @@ def download_generated_asset(url: str) -> dict:
     import secrets
     from .config import settings
 
-    parsed = urlparse(url or "")
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not (host == "fal.media" or host.endswith(".fal.media")):
+    try:
+        parsed = urlparse(url or "")
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Only HTTPS files hosted on fal.media are accepted.") from exc
+    if (
+        parsed.scheme != "https"
+        or not (host == "fal.media" or host.endswith(".fal.media"))
+        or parsed.username
+        or parsed.password
+        or port not in (None, 443)
+        or parsed.fragment
+    ):
         raise ValueError("Only HTTPS files hosted on fal.media are accepted.")
     allowed_types = {
         "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
