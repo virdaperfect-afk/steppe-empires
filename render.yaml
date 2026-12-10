@@ -1,9 +1,10 @@
 services:
   - type: web
     name: virda-youtube-manager
-    runtime: docker
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: GOOGLE_CLIENT_ID
@@ -18,9 +19,3 @@ services:
         sync: false
       - key: MCP_BEARER_TOKEN
         sync: false
-      - key: TOKEN_FILE
-        value: /var/data/google-token.enc
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
-      - key: DATABASE_FILE
-        value: /var/data/virda.sqlite3

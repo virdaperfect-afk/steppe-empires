@@ -78,7 +78,13 @@ def render_slideshow(image_paths: list[str], durations: list[float],
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise RuntimeError("FFmpeg is not installed on this server.")
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except (ImportError, RuntimeError) as exc:
+            raise RuntimeError(
+                "FFmpeg is unavailable. Install system FFmpeg or the imageio-ffmpeg package."
+            ) from exc
 
     output_dir = upload_root / "rendered"
     output_dir.mkdir(parents=True, exist_ok=True)
