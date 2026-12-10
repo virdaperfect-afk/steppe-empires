@@ -661,3 +661,56 @@ def test_render_download_is_authenticated_and_confined_to_rendered_directory(mon
     assert downloaded.content == b"fake-mp4"
     rejected = client.get("/api/render/download", params={"file_path": str(outside)}, headers=headers)
     assert rejected.status_code == 400
+
+
+def test_media_asset_delete_removes_file_and_index(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.media import register_asset, list_assets, delete_asset
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "media.sqlite3"))
+    asset = upload_root / "scene.png"
+    asset.write_bytes(b"image-data")
+    register_asset(str(asset), "scene.png", "image/png", asset.stat().st_size)
+    result = delete_asset(str(asset))
+    assert result["deleted"] is True
+    assert not asset.exists()
+    assert list_assets() == []
+
+
+def test_media_asset_delete_rejects_path_outside_upload_root(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.media import delete_asset
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    outside = tmp_path / "private.txt"
+    outside.write_text("keep")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    with pytest.raises(ValueError, match="inside the upload directory"):
+        delete_asset(str(outside))
+    assert outside.read_text() == "keep"
+
+
+def test_media_asset_delete_api_requires_auth_and_deletes(monkeypatch, tmp_path):
+    from app.config import settings
+    upload_root = tmp_path / "uploads"
+    upload_root.mkdir()
+    asset = upload_root / "scene.png"
+    asset.write_bytes(b"image-data")
+    monkeypatch.setattr(settings, "upload_dir", str(upload_root))
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "media.sqlite3"))
+    monkeypatch.setattr(settings, "mcp_bearer_token", "asset-delete-token")
+    from app.media import register_asset
+    register_asset(str(asset), "scene.png", "image/png", asset.stat().st_size)
+    client = TestClient(app)
+    denied = client.request("DELETE", "/api/assets", json={"file_path": str(asset)})
+    assert denied.status_code == 401
+    response = client.request(
+        "DELETE", "/api/assets",
+        headers={"Authorization": "Bearer asset-delete-token"},
+        json={"file_path": str(asset)},
+    )
+    assert response.status_code == 200
+    assert response.json()["deleted"] is True
+    assert not asset.exists()
