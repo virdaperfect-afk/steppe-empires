@@ -1,9 +1,11 @@
 import secrets
 import hmac
 import json
+import io
+import zipfile
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
-from fastapi.responses import RedirectResponse, JSONResponse, FileResponse
+from fastapi.responses import RedirectResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from google_auth_oauthlib.flow import Flow
@@ -488,6 +490,40 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
         raise HTTPException(400, str(exc))
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
+
+
+@api.post("/api/production/package/download")
+def api_download_production_package(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    item_id = str(payload.get("item_id", ""))
+    duration = payload.get("target_duration_seconds", 120)
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "Выпуск не найден.")
+    if not item["script"].strip():
+        raise HTTPException(400, "Сначала добавь сценарий.")
+    try:
+        package = build_production_package(item["title"], item["script"], int(duration))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("production-package.json",
+                        json.dumps(package, ensure_ascii=False, indent=2))
+        bundle.writestr("storyboards.json",
+                        json.dumps(package["storyboards"], ensure_ascii=False, indent=2))
+        bundle.writestr("subtitles.srt", package["subtitles_srt"])
+        bundle.writestr("voiceover.txt", "\n\n".join(
+            row["voiceover_text"] for row in package["storyboards"]
+        ) + "\n")
+        bundle.writestr("production-checklist.txt", "\n".join(
+            "- " + entry for entry in package["production_checklist"]
+        ) + "\n")
+    return Response(
+        content=archive.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="virda-production-package.zip"'},
+    )
 
 
 @api.post("/api/production/package")
