@@ -21,5 +21,6 @@ jobs:
         with:
           node-version: "22"
       - run: node --check app/static/app.js
+      - run: node --check app/static/sw.js
       - run: python -m compileall -q app tests
       - run: pytest -q
