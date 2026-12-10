@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from .config import settings
 from .database import connection as db_connection, execute
+from .object_storage import enabled as object_storage_enabled, is_remote, store_file, delete_file
 
 
 @contextmanager
@@ -24,14 +25,22 @@ def register_asset(file_path, name, media_type, size_bytes):
     if not isinstance(size_bytes, int) or size_bytes <= 0:
         raise ValueError("Invalid asset size.")
     created = datetime.now(timezone.utc).isoformat()
-    with _connect() as db:
-        execute(db, 
-            """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET
-               name=excluded.name, media_type=excluded.media_type,
-               size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
-            (str(path), name.strip(), media_type, size_bytes, created),
-        )
-    return {"file_path": str(path), "name": name.strip(),
+    stored_path = store_file(str(path), prefix="media") if object_storage_enabled() else str(path)
+    try:
+        with _connect() as db:
+            execute(db,
+                """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET
+                   name=excluded.name, media_type=excluded.media_type,
+                   size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
+                (stored_path, name.strip(), media_type, size_bytes, created),
+            )
+    except Exception:
+        if is_remote(stored_path):
+            delete_file(stored_path)
+        raise
+    if is_remote(stored_path):
+        path.unlink(missing_ok=True)
+    return {"file_path": stored_path, "name": name.strip(),
             "media_type": media_type, "size_bytes": size_bytes,
             "created_at": created}
 
@@ -39,6 +48,14 @@ def register_asset(file_path, name, media_type, size_bytes):
 def delete_asset(file_path):
     if not isinstance(file_path, str) or not file_path.strip():
         raise ValueError("Asset file path is required.")
+    if is_remote(file_path):
+        with _connect() as db:
+            row = execute(db, "SELECT file_path FROM media_assets WHERE file_path=?", (file_path,)).fetchone()
+            if row is None:
+                raise FileNotFoundError("Asset not found in library.")
+            execute(db, "DELETE FROM media_assets WHERE file_path=?", (file_path,))
+        delete_file(file_path)
+        return {"deleted": True, "file_path": file_path}
     root = Path(settings.upload_dir).resolve()
     path = Path(file_path).resolve()
     if not path.is_relative_to(root) or path == root:
@@ -46,7 +63,7 @@ def delete_asset(file_path):
     if not path.is_file():
         raise FileNotFoundError("Asset not found.")
     with _connect() as db:
-        execute(db, "DELETE FROM media_assets WHERE file_path = ?", (str(path),))
+        execute(db, "DELETE FROM media_assets WHERE file_path=?", (str(path),))
     path.unlink()
     return {"deleted": True, "file_path": str(path)}
 
@@ -60,8 +77,11 @@ def list_assets():
         ).fetchall()
     result = []
     for row in rows:
-        path = Path(row["file_path"]).resolve()
+        identifier = row["file_path"]
+        if is_remote(identifier):
+            result.append(dict(row))
+            continue
+        path = Path(identifier).resolve()
         if path.is_relative_to(root) and path.is_file():
-            item = dict(row)
-            result.append(item)
+            result.append(dict(row))
     return result
