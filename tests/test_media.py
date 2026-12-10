@@ -145,8 +145,9 @@ def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
     output = rendered / "episode.mp4"
 
     captured = {}
-    def fake_render(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut"):
+    def fake_render(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut", aspect_ratio="landscape"):
         captured["subtitles_srt"] = subtitles_srt
+        captured["aspect_ratio"] = aspect_ratio
         captured["transition"] = transition
         output.write_bytes(b"rendered-mp4")
         return {
@@ -320,3 +321,40 @@ def test_renderer_rejects_unknown_transition_and_server_validates_transition(mon
         json={"image_paths": [], "scene_durations": [], "transition": "wipe"},
     )
     assert response.status_code == 400
+
+
+def test_renderer_supports_portrait_and_square_aspect_ratios(monkeypatch, tmp_path):
+    import subprocess
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(renderer.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"mp4-data")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(renderer.subprocess, "run", fake_run)
+    result = renderer.render_slideshow(
+        [str(image) for image in images], [5, 5], aspect_ratio="portrait"
+    )
+
+    graph = captured["command"][captured["command"].index("-vf") + 1]
+    assert "scale=720:1280" in graph
+    assert "pad=720:1280" in graph
+    assert result["resolution"] == "720x1280"
+    assert result["aspect_ratio"] == "portrait"
+
+
+def test_renderer_rejects_unknown_aspect_ratio():
+    import app.renderer as renderer
+    with pytest.raises(ValueError, match="Aspect ratio"):
+        renderer.render_slideshow([], [], aspect_ratio="ultrawide")
