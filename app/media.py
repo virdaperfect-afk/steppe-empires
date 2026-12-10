@@ -1,38 +1,15 @@
 """Persistent metadata index for uploaded image and audio assets."""
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from .config import settings
+from .database import connection as db_connection, execute
 
 
 @contextmanager
 def _connect():
-    path = Path(settings.database_file)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=15)
-    # Match the content planner's database settings: concurrent readers can
-    # proceed during writes, and SQLite waits briefly for transient write locks.
-    db.execute("PRAGMA busy_timeout=15000")
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA synchronous=FULL")
-    db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS media_assets (
-        file_path TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        media_type TEXT NOT NULL,
-        size_bytes INTEGER NOT NULL,
-        created_at TEXT NOT NULL
-    )""")
-    db.commit()
-    try:
+    with db_connection() as db:
         yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 def register_asset(file_path, name, media_type, size_bytes):
@@ -48,8 +25,10 @@ def register_asset(file_path, name, media_type, size_bytes):
         raise ValueError("Invalid asset size.")
     created = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
-        db.execute(
-            "INSERT OR REPLACE INTO media_assets VALUES(?,?,?,?,?)",
+        execute(db, 
+            """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET
+               name=excluded.name, media_type=excluded.media_type,
+               size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
             (str(path), name.strip(), media_type, size_bytes, created),
         )
     return {"file_path": str(path), "name": name.strip(),
@@ -67,7 +46,7 @@ def delete_asset(file_path):
     if not path.is_file():
         raise FileNotFoundError("Asset not found.")
     with _connect() as db:
-        db.execute("DELETE FROM media_assets WHERE file_path = ?", (str(path),))
+        execute(db, "DELETE FROM media_assets WHERE file_path = ?", (str(path),))
     path.unlink()
     return {"deleted": True, "file_path": str(path)}
 
@@ -75,7 +54,7 @@ def delete_asset(file_path):
 def list_assets():
     root = Path(settings.upload_dir).resolve()
     with _connect() as db:
-        rows = db.execute(
+        rows = execute(db, 
             "SELECT file_path,name,media_type,size_bytes,created_at "
             "FROM media_assets ORDER BY created_at DESC"
         ).fetchall()

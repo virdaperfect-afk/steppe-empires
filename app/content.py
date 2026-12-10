@@ -1,8 +1,9 @@
-import sqlite3, uuid
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from .config import settings
+from .database import connection as db_connection, execute
 
 STATUSES = {"idea", "script", "ready", "archived"}
 
@@ -20,28 +21,8 @@ def validate_target_date(value):
 
 @contextmanager
 def connect():
-    path = Path(settings.database_file)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=15)
-    # WAL allows dashboard reads while another request writes. FULL keeps
-    # committed transactions durable; busy_timeout makes brief write bursts wait.
-    db.execute("PRAGMA busy_timeout=15000")
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA synchronous=FULL")
-    db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS content_items (
-        id TEXT PRIMARY KEY, title TEXT NOT NULL, premise TEXT NOT NULL DEFAULT '',
-        script TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea',
-        target_date TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
-    db.commit()
-    try:
+    with db_connection() as db:
         yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 def create_content_item(title, premise="", target_date=""):
@@ -53,9 +34,9 @@ def create_content_item(title, premise="", target_date=""):
     validate_target_date(target_date)
     now, item_id = datetime.now(timezone.utc).isoformat(), uuid.uuid4().hex[:12]
     with connect() as db:
-        db.execute("INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?)",
+        execute(db, "INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?)",
                    (item_id, title, premise, "", "idea", target_date, now, now))
-        return dict(db.execute("SELECT * FROM content_items WHERE id=?", (item_id,)).fetchone())
+        return dict(execute(db, "SELECT * FROM content_items WHERE id=?", (item_id,)).fetchone())
 
 
 def list_content_items(status=None, limit=30):
@@ -68,7 +49,7 @@ def list_content_items(status=None, limit=30):
             if status else
             ("SELECT * FROM content_items ORDER BY updated_at DESC LIMIT ?", (limit,))
         )
-        return [dict(row) for row in db.execute(sql, args).fetchall()]
+        return [dict(row) for row in execute(db, sql, args).fetchall()]
 
 
 def update_content_item(item_id, status=None, script=None, title=None, premise=None, target_date=None):
@@ -99,18 +80,18 @@ def update_content_item(item_id, status=None, script=None, title=None, premise=N
         raise ValueError("At least one field must be provided.")
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
     with connect() as db:
-        existing = db.execute("SELECT script FROM content_items WHERE id=?", (item_id,)).fetchone()
+        existing = execute(db, "SELECT script FROM content_items WHERE id=?", (item_id,)).fetchone()
         if existing is None:
             return {"updated": False, "reason": "not_found", "id": item_id}
         effective_script = changes.get("script", existing["script"])
         if changes.get("status") == "ready" and not effective_script.strip():
             raise ValueError("A non-empty script is required before marking a plan ready for human review.")
-        cur = db.execute(
+        cur = execute(db, 
             "UPDATE content_items SET " + ", ".join(k + "=?" for k in changes) + " WHERE id=?",
             list(changes.values()) + [item_id],
         )
         if not cur.rowcount:
             return {"updated": False, "reason": "not_found", "id": item_id}
-        return {"updated": True, "item": dict(db.execute(
+        return {"updated": True, "item": dict(execute(db, 
             "SELECT * FROM content_items WHERE id=?", (item_id,)
         ).fetchone())}

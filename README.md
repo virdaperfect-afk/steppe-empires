@@ -10,7 +10,7 @@ FastAPI + MCP Streamable HTTP service for planning and managing a children's You
 - Protected MCP transport using a required static Bearer token.
 - YouTube channel overview, recent videos, Analytics and upload-processing status.
 - Private-only YouTube upload for human review; no public publishing tool exists.
-- SQLite content planner: ideas, scripts, target dates and statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it. On Render Free, local database files are ephemeral and can be lost after a restart or deploy.
+- Content planner: ideas, scripts, target dates and statuses (`idea`, `script`, `ready`, `archived`). Uses SQLite locally by default or managed PostgreSQL when `DATABASE_URL` is configured. Marking an item ready never publishes it. PostgreSQL also stores the encrypted Google OAuth token, so that token survives Render restarts when the database is configured.
 - Basic child-script review and scene planning. This is a keyword/length helper, not child-safety certification.
 - Production package export: storyboard prompts, voiceover text, SRT subtitles and human review checklist.
 - Authenticated uploads: `POST /media/upload` for video and `POST /assets/upload` for PNG/JPEG/WebP images and supported audio.
@@ -48,9 +48,13 @@ The fal adapter uses these configured model defaults:
 
 Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED=false` until the account owner reviews current provider prices and intentionally enables generation. Each call to a generation MCP tool can incur a charge. Status checks do not contact fal or spend credits. Job submission returns queue handles; use `get_generation_job_status` to retrieve completion and output metadata. Generated files can be downloaded from the fal.media CDN into local storage. Multi-scene AI clip assembly and automatic soundtrack synchronization remain future work.
 
-## Render deployment
+## Render deployment and durable database
 
-The current Render service uses the Free plan and `render.yaml` does **not** attach a persistent disk. SQLite data, encrypted Google tokens and uploaded media stored on the instance can be lost after a restart or deploy. Do not treat this configuration as durable storage. For durable operation, attach a paid persistent disk mounted at `/var/data` and set `TOKEN_FILE`, `DATABASE_FILE` and `UPLOAD_DIR` to that mount, or migrate the database and media to managed external storage. The service is configured to auto-deploy commits to `main`; the operator must still configure secrets and the exact public OAuth callback URI.
+The Render Free filesystem is ephemeral. Set `DATABASE_URL` to a managed PostgreSQL connection string to persist the content planner, media index and encrypted Google OAuth token outside Render. Without it, the app uses local SQLite and an encrypted token file, both of which can disappear after a restart, spin-down or deploy. The app creates its three required tables automatically on first connection. Set `DATABASE_URL` in Render's environment settings and keep `TOKEN_ENCRYPTION_KEY` unchanged: changing that key makes previously stored Google credentials unreadable.
+
+A Supabase Free PostgreSQL project is one possible $0 starting point: currently 500 MB per project, but projects with too little database activity for a week can pause. Pausing retains data, but the app will be unavailable until the project is resumed. Render also warns that unusually high outbound traffic to external databases can suspend Free web services. Keep usage modest and monitor both providers. This configuration persists database records and OAuth credentials; uploaded media files and rendered MP4s are still local and require object storage or a persistent disk before they are durable.
+
+The service is configured to auto-deploy commits to `main`; the operator must configure `DATABASE_URL`, all existing OAuth/MCP secrets and the exact public OAuth callback URI in Render.
 
 ## Important limitations / remaining production work
 
@@ -59,6 +63,8 @@ This is a functioning development foundation, not a fully launched channel-manag
 - HTTPS hosting and a confirmed ChatGPT MCP connection method; the current transport uses static Bearer auth and may not match every connector's authentication requirements.
 - Actual generated-media download, asset persistence, multi-scene video assembly and final preview workflow.
 - A human approval dashboard, scheduling, retry/background job worker and robust analytics reports.
+- Configure `DATABASE_URL` with a managed PostgreSQL database before relying on planner records or Google OAuth across Render restarts. Free database tiers can pause and may not include backups.
+- Move uploaded originals and rendered MP4s to durable object storage; these media files still use Render's ephemeral local filesystem.
 - Operational monitoring, backups, rate limits and production security review.
 - PWA shell assets are cached for offline opening; authenticated API actions, YouTube, generation and uploads still require an internet connection.
 - A separate Android client is not included.

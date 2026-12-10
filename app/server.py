@@ -12,6 +12,7 @@ from google_auth_oauthlib.flow import Flow
 from mcp.server.fastmcp import FastMCP
 
 from .config import settings
+from .database import database_backend
 from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 from .content import create_content_item, list_content_items, update_content_item
@@ -49,6 +50,8 @@ def health():
         "google_oauth_configured": bool(settings.google_client_id and settings.google_client_secret),
         "token_encryption_configured": bool(settings.token_encryption_key),
         "mcp_auth_configured": bool(settings.mcp_bearer_token),
+        "database_backend": database_backend(),
+        "oauth_token_storage": "postgresql" if settings.database_url else "local_file",
     }
 
 
