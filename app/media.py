@@ -1,4 +1,4 @@
-"Persistent metadata index for uploaded image and audio assets."
+"""Persistent metadata index for uploaded image and audio assets."""
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
