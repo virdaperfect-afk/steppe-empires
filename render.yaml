@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: virda-youtube-manager
+    name: virda-ai-studio-bot
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
