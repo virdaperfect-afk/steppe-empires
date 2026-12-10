@@ -1,10 +1,12 @@
 """Persistent metadata index for uploaded image and audio assets."""
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from .config import settings
 
 
+@contextmanager
 def _connect():
     path = Path(settings.database_file)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -18,7 +20,14 @@ def _connect():
         created_at TEXT NOT NULL
     )""")
     db.commit()
-    return db
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def register_asset(file_path, name, media_type, size_bytes):
