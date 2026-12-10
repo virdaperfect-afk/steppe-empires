@@ -36,7 +36,7 @@ def create_content_item(title, premise="", target_date=""):
     with connect() as db:
         execute(db, "INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?)",
                    (item_id, title, premise, "", "idea", target_date, now, now))
-        return dict(db.execute("SELECT * FROM content_items WHERE id=?", (item_id,)).fetchone())
+        return dict(execute(db, "SELECT * FROM content_items WHERE id=?", (item_id,)).fetchone())
 
 
 def list_content_items(status=None, limit=30):
@@ -49,7 +49,7 @@ def list_content_items(status=None, limit=30):
             if status else
             ("SELECT * FROM content_items ORDER BY updated_at DESC LIMIT ?", (limit,))
         )
-        return [dict(row) for row in db.execute(sql, args).fetchall()]
+        return [dict(row) for row in execute(db, sql, args).fetchall()]
 
 
 def update_content_item(item_id, status=None, script=None, title=None, premise=None, target_date=None):
@@ -80,18 +80,18 @@ def update_content_item(item_id, status=None, script=None, title=None, premise=N
         raise ValueError("At least one field must be provided.")
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
     with connect() as db:
-        existing = db.execute("SELECT script FROM content_items WHERE id=?", (item_id,)).fetchone()
+        existing = execute(db, "SELECT script FROM content_items WHERE id=?", (item_id,)).fetchone()
         if existing is None:
             return {"updated": False, "reason": "not_found", "id": item_id}
         effective_script = changes.get("script", existing["script"])
         if changes.get("status") == "ready" and not effective_script.strip():
             raise ValueError("A non-empty script is required before marking a plan ready for human review.")
-        cur = db.execute(
+        cur = execute(db, 
             "UPDATE content_items SET " + ", ".join(k + "=?" for k in changes) + " WHERE id=?",
             list(changes.values()) + [item_id],
         )
         if not cur.rowcount:
             return {"updated": False, "reason": "not_found", "id": item_id}
-        return {"updated": True, "item": dict(db.execute(
+        return {"updated": True, "item": dict(execute(db, 
             "SELECT * FROM content_items WHERE id=?", (item_id,)
         ).fetchone())}
