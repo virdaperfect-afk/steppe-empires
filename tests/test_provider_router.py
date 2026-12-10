@@ -1,10 +1,9 @@
-import pytest
+import asyncio
 
 from app.provider_router import ProviderRouter, ProviderRateLimited, ProviderSpec
 
 
-@pytest.mark.asyncio
-async def test_router_falls_back_after_rate_limit(monkeypatch):
+def test_router_falls_back_after_rate_limit(monkeypatch):
     monkeypatch.setenv("A_KEY", "configured")
     monkeypatch.setenv("B_KEY", "configured")
     now = [100.0]
@@ -19,15 +18,14 @@ async def test_router_falls_back_after_rate_limit(monkeypatch):
     async def good(**kwargs):
         return "clip.mp4"
 
-    result = await router.run("video", {"a": limited, "b": good}, prompt="test")
+    result = asyncio.run(router.run("video", {"a": limited, "b": good}, prompt="test"))
     assert result["ok"] is True
     assert result["provider"] == "b"
     assert result["fallbacks_used"] == 1
     assert router.status()[0]["cooldown_seconds"] == 30
 
 
-@pytest.mark.asyncio
-async def test_router_does_not_call_unconfigured_or_wrong_capability(monkeypatch):
+def test_router_does_not_call_unconfigured_or_wrong_capability(monkeypatch):
     monkeypatch.delenv("A_KEY", raising=False)
     router = ProviderRouter((
         ProviderSpec("a", frozenset({"image"}), "free", "A_KEY"),
@@ -38,7 +36,7 @@ async def test_router_does_not_call_unconfigured_or_wrong_capability(monkeypatch
         nonlocal called
         called = True
 
-    result = await router.run("video", {"a": adapter})
+    result = asyncio.run(router.run("video", {"a": adapter}))
     assert result["ok"] is False
     assert called is False
     assert result["reason"] == "no_configured_provider_available"
