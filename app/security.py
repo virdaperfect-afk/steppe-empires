@@ -2,6 +2,8 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 from google.oauth2.credentials import Credentials
 from .config import settings
+from .database import load_secret, save_secret
+from datetime import datetime, timezone
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
@@ -20,10 +22,14 @@ def _fernet():
 
 def load_credentials():
     path = Path(settings.token_file)
-    if not path.exists():
+    stored = load_secret("google_oauth_credentials") if settings.database_url else None
+    if settings.database_url and not stored:
+        return None
+    if not settings.database_url and not path.exists():
         return None
     try:
-        payload = _fernet().decrypt(path.read_bytes()).decode("utf-8")
+        encrypted = stored.encode("ascii") if settings.database_url else path.read_bytes()
+        payload = _fernet().decrypt(encrypted).decode("utf-8")
         credentials = Credentials.from_authorized_user_info(__import__("json").loads(payload), SCOPES)
     except (InvalidToken, ValueError, OSError) as exc:
         raise RuntimeError("Stored Google credentials cannot be decrypted; reconnect Google OAuth.") from exc
@@ -35,8 +41,11 @@ def load_credentials():
 
 def save_credentials(credentials):
     path = Path(settings.token_file)
-    path.parent.mkdir(parents=True, exist_ok=True)
     encrypted = _fernet().encrypt(credentials.to_json().encode("utf-8"))
+    if settings.database_url:
+        save_secret("google_oauth_credentials", encrypted.decode("ascii"), datetime.now(timezone.utc).isoformat())
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_bytes(encrypted)
     try:
