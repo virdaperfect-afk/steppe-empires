@@ -39,8 +39,8 @@ def test_renderer_capabilities_reports_missing_subtitle_filter(monkeypatch):
 
     outputs = [
         subprocess.CompletedProcess([], 0, "ffmpeg version bundled", ""),
-        subprocess.CompletedProcess([], 0, "Filters:\\n .S. xfade VV->V Cross fade\\n", ""),
-        subprocess.CompletedProcess([], 0, "Encoders:\\n V....D libx264 H.264\\n", ""),
+        subprocess.CompletedProcess([], 0, "Filters:\n .S. xfade VV->V Cross fade\n", ""),
+        subprocess.CompletedProcess([], 0, "Encoders:\n V....D libx264 H.264\n", ""),
     ]
     monkeypatch.setattr(renderer.shutil, "which", lambda name: "/usr/bin/ffmpeg")
     monkeypatch.setattr(renderer.subprocess, "run", lambda *args, **kwargs: outputs.pop(0))
