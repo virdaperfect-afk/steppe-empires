@@ -503,11 +503,20 @@ def api_publish_private(payload: dict, authorization: str = Header(default="")):
 @api.get("/api/render/download")
 def api_render_download(file_path: str, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
-    asset = next((item for item in list_assets()
-                  if item["file_path"] == file_path and item["media_type"] == "video/mp4"), None)
-    if asset is None:
-        raise HTTPException(404, "Готовый MP4 не найден в медиатеке.")
-    return api_download_asset(file_path, authorization)
+    if is_remote(file_path):
+        asset = next((item for item in list_assets()
+                      if item["file_path"] == file_path and item["media_type"] == "video/mp4"), None)
+        if asset is None:
+            raise HTTPException(404, "Готовый MP4 не найден в медиатеке.")
+        return api_download_asset(file_path, authorization)
+    upload_root = Path(settings.upload_dir).resolve()
+    rendered_root = (upload_root / "rendered").resolve()
+    requested = Path(file_path).resolve()
+    if not requested.is_relative_to(rendered_root) or requested.suffix.lower() != ".mp4":
+        raise HTTPException(400, "Недопустимый путь к готовому MP4.")
+    if not requested.is_file():
+        raise HTTPException(404, "Готовый MP4 не найден.")
+    return FileResponse(requested, media_type="video/mp4", filename="virda-episode.mp4")
 
 
 @api.post("/api/render/slideshow")
