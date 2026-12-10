@@ -2,14 +2,9 @@ services:
   - type: web
     name: virda-youtube-manager
     runtime: docker
-    plan: starter
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    disk:
-      name: virda-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: GOOGLE_CLIENT_ID
         sync: false
