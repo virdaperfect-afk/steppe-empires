@@ -23,7 +23,12 @@ def _inside(path: Path, root: Path) -> Path:
 def render_slideshow(image_paths: list[str], durations: list[float],
                      audio_path: str | None = None,
                      subtitles_srt: str | None = None,
-                     transition: str = "cut") -> dict:
+                     transition: str = "cut",
+                     aspect_ratio: str = "landscape") -> dict:
+    if aspect_ratio not in {"landscape", "portrait", "square"}:
+        raise ValueError("Aspect ratio must be landscape, portrait or square.")
+    width, height = {"landscape": (1280, 720), "portrait": (720, 1280), "square": (1080, 1080)}[aspect_ratio]
+    resolution = f"{width}x{height}"
     if transition not in {"cut", "fade"}:
         raise ValueError("Transition must be 'cut' or 'fade'.")
     if not 2 <= len(image_paths) <= 30:
@@ -94,8 +99,8 @@ def render_slideshow(image_paths: list[str], durations: list[float],
                 listing.write(f"file '{escaped}'\n")
             command += ["-f", "concat", "-safe", "0", "-i", str(list_path)]
             video_filter = (
-                "scale=1280:720:force_original_aspect_ratio=decrease,"
-                "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
             )
             video_map = "0:v:0"
         else:
@@ -104,8 +109,8 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             filters = []
             for index in range(len(images)):
                 filters.append(
-                    f"[{index}:v]scale=1280:720:force_original_aspect_ratio=decrease,"
-                    f"pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,"
+                    f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,"
                     f"format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v{index}]"
                 )
             current = "v0"
@@ -176,7 +181,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         return {
             "rendered": True, "file_path": str(output),
             "duration_seconds": round(total_duration, 2),
-            "scene_count": len(images), "resolution": "1280x720",
+            "scene_count": len(images), "resolution": resolution, "aspect_ratio": aspect_ratio,
             "format": "mp4", "audio_included": audio is not None,
             "transition": transition,
             "note": "Rendered from supplied assets; this does not generate original artwork or narration."
