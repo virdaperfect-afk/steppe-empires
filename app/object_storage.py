@@ -63,10 +63,9 @@ def delete_file(identifier):
 def materialize(identifier):
     """Yield a local path for FFmpeg/Google APIs; remote files are temporary copies."""
     if not is_remote(identifier):
-        path = Path(identifier).resolve()
-        if not path.is_file():
-            raise FileNotFoundError("Media file not found.")
-        yield str(path)
+        # Local consumers (renderer / YouTube API) own their domain-specific
+        # validation; this adapter only resolves the path.
+        yield str(Path(identifier).resolve())
         return
     bucket, key = _parse(identifier)
     with TemporaryDirectory(prefix="virda-media-") as directory:
