@@ -1,5 +1,6 @@
 """Local FFmpeg slideshow renderer. Uses only user-supplied image/audio files."""
-import os
+import math
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,44 @@ def _inside(path: Path, root: Path) -> Path:
     if not resolved.is_relative_to(base):
         raise ValueError("Media files must be inside the configured upload directory.")
     return resolved
+
+
+def _validate_srt_document(document: str, max_duration: float) -> None:
+    """Validate cue numbering, timestamps and duration before invoking FFmpeg."""
+    if not isinstance(document, str) or not document.strip():
+        raise ValueError("Subtitle text must be a non-empty SRT document.")
+    if len(document.encode("utf-8")) > 200_000:
+        raise ValueError("Subtitle file exceeds 200 KB.")
+    normalized = document.replace("\r\n", "\n").replace("\r", "\n").strip()
+    blocks = re.split(r"\n[ \t]*\n", normalized)
+    if not blocks or len(blocks) > 2000:
+        raise ValueError("SRT must contain between 1 and 2000 subtitle cues.")
+    pattern = re.compile(
+        r"^(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> "
+        r"(\d{2}):(\d{2}):(\d{2}),(\d{3})$"
+    )
+
+    def to_seconds(groups):
+        hours, minutes, seconds, millis = map(int, groups)
+        if minutes > 59 or seconds > 59:
+            raise ValueError("SRT timestamps must use valid minute and second values.")
+        return hours * 3600 + minutes * 60 + seconds + millis / 1000
+
+    for index, block in enumerate(blocks, start=1):
+        lines = block.splitlines()
+        if len(lines) < 3 or lines[0].strip() != str(index):
+            raise ValueError("SRT cues must have sequential numeric indexes, timestamps and caption text.")
+        match = pattern.fullmatch(lines[1].strip())
+        if not match:
+            raise ValueError("Subtitles must use valid SRT timecode lines.")
+        start = to_seconds(match.groups()[:4])
+        end = to_seconds(match.groups()[4:])
+        if end <= start:
+            raise ValueError("Every SRT cue must end after it starts.")
+        if end > max_duration + 0.05:
+            raise ValueError("Subtitle timestamps cannot extend beyond the rendered video duration.")
+        if not any(line.strip() for line in lines[2:]):
+            raise ValueError("Every SRT cue must contain caption text.")
 
 
 def render_slideshow(image_paths: list[str], durations: list[float],
@@ -39,7 +78,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         clean_durations = [float(value) for value in durations]
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Scene durations must be finite numbers.") from exc
-    if any(not __import__("math").isfinite(value) for value in clean_durations):
+    if any(not math.isfinite(value) for value in clean_durations):
         raise ValueError("Scene durations must be finite numbers.")
     if any(value < 1 or value > 60 for value in clean_durations):
         raise ValueError("Each scene duration must be between 1 and 60 seconds.")
@@ -66,15 +105,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             raise ValueError("Audio must be an existing MP3, WAV, M4A, AAC or OGG file.")
 
     if subtitles_srt is not None:
-        if not isinstance(subtitles_srt, str) or not subtitles_srt.strip():
-            raise ValueError("Subtitle text must be a non-empty SRT document.")
-        if len(subtitles_srt.encode("utf-8")) > 200_000:
-            raise ValueError("Subtitle file exceeds 200 KB.")
-        if "-->" not in subtitles_srt or not __import__("re").search(
-            r"(?m)^\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}$",
-            subtitles_srt,
-        ):
-            raise ValueError("Subtitles must use valid SRT timecode lines.")
+        _validate_srt_document(subtitles_srt, total_duration)
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
