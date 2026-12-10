@@ -16,7 +16,7 @@ from .content import create_content_item, list_content_items, update_content_ite
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
 from .renderer import render_slideshow
-from .media import register_asset, list_assets
+from .media import register_asset, list_assets, delete_asset
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
@@ -309,6 +309,19 @@ async def asset_upload(file: UploadFile = File(...), authorization: str = Header
 def api_list_assets(authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
     return list_assets()
+
+@api.delete("/api/assets")
+def api_delete_asset(payload: dict, authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    file_path = payload.get("file_path")
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise HTTPException(400, "Нужен путь к медиафайлу.")
+    try:
+        return delete_asset(file_path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc))
 
 
 @mcp.tool()
