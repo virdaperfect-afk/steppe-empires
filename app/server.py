@@ -16,6 +16,7 @@ from .content import create_content_item, list_content_items, update_content_ite
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
 from .renderer import render_slideshow
+from .media import register_asset, list_assets
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
@@ -295,8 +296,19 @@ async def asset_upload(file: UploadFile = File(...), authorization: str = Header
         raise
     finally:
         await file.close()
-    return {"uploaded": True, "file_path": str(destination),
-            "size_bytes": total, "media_type": file.content_type}
+    try:
+        asset = register_asset(str(destination), file.filename or destination.name,
+                               file.content_type, total)
+    except ValueError as exc:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(400, str(exc))
+    return {"uploaded": True, **asset}
+
+
+@api.get("/api/assets")
+def api_list_assets(authorization: str = Header(default="")):
+    require_dashboard_auth(authorization)
+    return list_assets()
 
 
 @mcp.tool()
