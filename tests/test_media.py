@@ -518,3 +518,49 @@ def test_database_adapter_uses_postgresql_mode_when_configured(monkeypatch):
 
     monkeypatch.setattr(settings, "database_url", "postgresql://user:pass@example.test/db")
     assert database_backend() == "postgresql"
+
+
+def test_r2_media_assets_persist_and_materialize_for_local_tools(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.media import register_asset, list_assets, delete_asset
+    from app.object_storage import materialize, storage_backend
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(settings, "database_url", "")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    monkeypatch.setattr(settings, "object_storage_endpoint_url", "https://account.r2.cloudflarestorage.com")
+    monkeypatch.setattr(settings, "object_storage_bucket", "virda-test")
+    monkeypatch.setattr(settings, "object_storage_access_key_id", "test-access")
+    monkeypatch.setattr(settings, "object_storage_secret_access_key", "test-secret")
+
+    objects = {}
+    class FakeS3:
+        def upload_file(self, local_path, bucket, key):
+            objects[(bucket, key)] = Path(local_path).read_bytes()
+
+        def download_file(self, bucket, key, destination):
+            Path(destination).write_bytes(objects[(bucket, key)])
+
+        def delete_object(self, Bucket, Key):
+            objects.pop((Bucket, Key), None)
+
+    import app.object_storage as storage
+    monkeypatch.setattr(storage, "client", lambda: FakeS3())
+
+    source = uploads / "scene.png"
+    source.write_bytes(b"scene-data")
+    asset = register_asset(str(source), "scene.png", "image/png", source.stat().st_size)
+
+    assert storage_backend() == "cloudflare_r2"
+    assert asset["file_path"].startswith("r2://virda-test/virda/media/")
+    assert not source.exists()
+    assert list_assets()[0]["file_path"] == asset["file_path"]
+
+    with materialize(asset["file_path"]) as local_copy:
+        assert Path(local_copy).read_bytes() == b"scene-data"
+
+    assert delete_asset(asset["file_path"])["deleted"] is True
+    assert list_assets() == []
+    assert objects == {}
