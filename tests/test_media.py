@@ -145,8 +145,9 @@ def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
     output = rendered / "episode.mp4"
 
     captured = {}
-    def fake_render(image_paths, durations, audio_path=None, subtitles_srt=None):
+    def fake_render(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut"):
         captured["subtitles_srt"] = subtitles_srt
+        captured["transition"] = transition
         output.write_bytes(b"rendered-mp4")
         return {
             "rendered": True, "file_path": str(output),
