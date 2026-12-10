@@ -529,6 +529,31 @@ def api_download_production_package(payload: dict, authorization: str = Header(d
     )
 
 
+@api.post("/api/production/subtitles")
+def api_production_subtitles(payload: dict, authorization: str = Header(default="")):
+    """Generate timed SRT captions from a saved script without starting paid media jobs."""
+    require_dashboard_auth(authorization)
+    item_id = str(payload.get("item_id", ""))
+    duration = payload.get("target_duration_seconds", 120)
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "Выпуск не найден.")
+    if not item["script"].strip():
+        raise HTTPException(400, "Сначала добавь сценарий.")
+    try:
+        package = build_production_package(item["title"], item["script"], int(duration))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    return {
+        "title": package["title"],
+        "target_duration_seconds": int(duration),
+        "caption_count": len(package["storyboards"]),
+        "subtitles_srt": package["subtitles_srt"],
+        "status": "generated",
+        "note": "Субтитры рассчитаны по сценам сценария. Проверь синхронизацию с фактической озвучкой перед экспортом.",
+    }
+
+
 @api.post("/api/production/package")
 def api_production_package(payload: dict, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)

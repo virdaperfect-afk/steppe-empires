@@ -227,3 +227,47 @@ def test_renderer_rejects_malformed_srt_before_ffmpeg(monkeypatch, tmp_path):
             [str(image) for image in images], [5, 5],
             subtitles_srt="This is not an SRT subtitle file",
         )
+
+
+
+def test_production_subtitles_endpoint_generates_timed_srt(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item, update_content_item
+
+    monkeypatch.setattr(settings, "mcp_bearer_token", "subtitle-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    item = create_content_item("Урок дружбы", "История о помощи другу")
+    update_content_item(item["id"], script="Маленький лис помогает другу.\n\nВместе они узнают новое и становятся друзьями.")
+
+    client = TestClient(app)
+    unauthorized = client.post("/api/production/subtitles", json={"item_id": item["id"]})
+    assert unauthorized.status_code == 401
+
+    response = client.post(
+        "/api/production/subtitles",
+        headers={"Authorization": "Bearer subtitle-test-token"},
+        json={"item_id": item["id"], "target_duration_seconds": 60},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "generated"
+    assert result["caption_count"] == 2
+    assert result["target_duration_seconds"] == 60
+    assert "00:00:00,000 -->" in result["subtitles_srt"]
+    assert "00:01:00,000" in result["subtitles_srt"]
+    assert "Маленький лис помогает другу." in result["subtitles_srt"]
+
+
+def test_production_subtitles_endpoint_rejects_missing_script(monkeypatch, tmp_path):
+    from app.config import settings
+    from app.content import create_content_item
+
+    monkeypatch.setattr(settings, "mcp_bearer_token", "subtitle-test-token")
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+    item = create_content_item("Пустой выпуск", "Без сценария")
+    response = TestClient(app).post(
+        "/api/production/subtitles",
+        headers={"Authorization": "Bearer subtitle-test-token"},
+        json={"item_id": item["id"]},
+    )
+    assert response.status_code == 400
