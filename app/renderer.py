@@ -168,7 +168,15 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         else:
             command += ["-map", video_map]
         if audio_map:
-            command += ["-map", audio_map, "-c:a", "aac"]
+            # Smoothly fade background audio at the beginning and end instead of
+            # cutting a loop abruptly. Keep the fades short for brief episodes.
+            fade_duration = min(2.0, total_duration / 2)
+            fade_out_start = max(0.0, total_duration - fade_duration)
+            audio_filter = (
+                f"afade=t=in:st=0:d={fade_duration:.3f},"
+                f"afade=t=out:st={fade_out_start:.3f}:d={fade_duration:.3f}"
+            )
+            command += ["-map", audio_map, "-af", audio_filter, "-c:a", "aac"]
         else:
             command += ["-an"]
         if transition == "cut":
