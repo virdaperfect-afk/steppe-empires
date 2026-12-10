@@ -48,7 +48,7 @@ def build_visual_bible(title, brief, style="3d_animation", categories=None,
         raise ValueError("Неизвестный стиль визуализации.")
     if detail_level not in {"concept", "production", "ultra"}:
         raise ValueError("detail_level должен быть concept, production или ultra.")
-    selected = categories or list(ASSET_CATEGORIES)
+    selected = list(ASSET_CATEGORIES) if categories is None else categories
     if not isinstance(selected, list) or not selected:
         raise ValueError("Выбери хотя бы одну категорию ассетов.")
     unknown = [name for name in selected if name not in ASSET_CATEGORIES]
