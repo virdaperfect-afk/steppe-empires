@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     object_storage_access_key_id: str = ""
     object_storage_secret_access_key: str = ""
     object_storage_region: str = "auto"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash-lite"
     video_provider: str = "none"
     video_api_key: str = ""
     tts_provider: str = "none"
