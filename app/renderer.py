@@ -234,9 +234,9 @@ def renderer_capabilities() -> dict:
         import re
         filter_text = filters.stdout
         encoder_text = encoders.stdout
-        has_xfade = bool(re.search(r"(?m)^\\s*[A-Z.]{3}\\s+xfade\\b", filter_text))
-        has_subtitles = bool(re.search(r"(?m)^\\s*[A-Z.]{3}\\s+subtitles\\b", filter_text))
-        has_libx264 = bool(re.search(r"(?m)^\\s*[A-Z.]{6}\\s+libx264\\b", encoder_text))
+        has_xfade = bool(re.search(r"(?m)^\s*[A-Z.]{3}\s+xfade\b", filter_text))
+        has_subtitles = bool(re.search(r"(?m)^\s*[A-Z.]{3}\s+subtitles\b", filter_text))
+        has_libx264 = bool(re.search(r"(?m)^\s*[A-Z.]{6}\s+libx264\b", encoder_text))
         return {
             "available": True, "ffmpeg_source": source,
             "version": (version.stdout.splitlines() or [""])[0],
