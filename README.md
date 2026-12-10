@@ -10,7 +10,7 @@ FastAPI + MCP Streamable HTTP service for planning and managing a children's You
 - Protected MCP transport using a required static Bearer token.
 - YouTube channel overview, recent videos, Analytics and upload-processing status.
 - Private-only YouTube upload for human review; no public publishing tool exists.
-- Persistent SQLite content planner: ideas, scripts, target dates and statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it.
+- SQLite content planner: ideas, scripts, target dates and statuses (`idea`, `script`, `ready`, `archived`). Marking an item ready never publishes it. On Render Free, local database files are ephemeral and can be lost after a restart or deploy.
 - Basic child-script review and scene planning. This is a keyword/length helper, not child-safety certification.
 - Production package export: storyboard prompts, voiceover text, SRT subtitles and human review checklist.
 - Authenticated uploads: `POST /media/upload` for video and `POST /assets/upload` for PNG/JPEG/WebP images and supported audio.
@@ -50,7 +50,7 @@ Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED
 
 ## Render deployment
 
-The included `render.yaml` defines a persistent disk for encrypted tokens and uploaded media. Deployment requires the operator to configure secrets and the exact public OAuth callback URI. No deployment is performed automatically by this repository.
+The current Render service uses the Free plan and `render.yaml` does **not** attach a persistent disk. SQLite data, encrypted Google tokens and uploaded media stored on the instance can be lost after a restart or deploy. Do not treat this configuration as durable storage. For durable operation, attach a paid persistent disk mounted at `/var/data` and set `TOKEN_FILE`, `DATABASE_FILE` and `UPLOAD_DIR` to that mount, or migrate the database and media to managed external storage. The service is configured to auto-deploy commits to `main`; the operator must still configure secrets and the exact public OAuth callback URI.
 
 ## Important limitations / remaining production work
 
@@ -60,6 +60,7 @@ This is a functioning development foundation, not a fully launched channel-manag
 - Actual generated-media download, asset persistence, multi-scene video assembly and final preview workflow.
 - A human approval dashboard, scheduling, retry/background job worker and robust analytics reports.
 - Operational monitoring, backups, rate limits and production security review.
+- PWA shell assets are cached for offline opening; authenticated API actions, YouTube, generation and uploads still require an internet connection.
 - A separate Android client is not included.
 - Public publishing is intentionally absent. Uploads remain private for review.
 - Confirm the correct Made for Kids audience classification for each upload.
