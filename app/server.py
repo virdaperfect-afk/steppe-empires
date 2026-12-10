@@ -513,12 +513,12 @@ def api_download_production_package(payload: dict, authorization: str = Header(d
         bundle.writestr("storyboards.json",
                         json.dumps(package["storyboards"], ensure_ascii=False, indent=2))
         bundle.writestr("subtitles.srt", package["subtitles_srt"])
-        bundle.writestr("voiceover.txt", "\\n\\n".join(
+        bundle.writestr("voiceover.txt", "\n\n".join(
             row["voiceover_text"] for row in package["storyboards"]
-        ) + "\\n")
-        bundle.writestr("production-checklist.txt", "\\n".join(
+        ) + "\n")
+        bundle.writestr("production-checklist.txt", "\n".join(
             "- " + entry for entry in package["production_checklist"]
-        ) + "\\n")
+        ) + "\n")
     return Response(
         content=archive.getvalue(),
         media_type="application/zip",
