@@ -91,3 +91,7 @@ Dashboard API routes:
 - `GET /api/analytics?days=28`
 
 The UI does not bypass the production safeguards: paid generation stays disabled unless explicitly enabled server-side, and YouTube uploads remain private.
+
+## Install on Android / desktop
+
+The dashboard is also an installable Progressive Web App (PWA). Serve it over HTTPS, open the service URL in Chrome on Android, then use the browser menu → **Install app** / **Add to Home screen**. On desktop Chrome/Edge use the install icon in the address bar or the browser menu. The service worker caches only the static application shell; API calls, YouTube, uploads, media generation and rendering still require the backend and an internet connection. This is not a native APK and it does not run the backend in the background on a phone.
