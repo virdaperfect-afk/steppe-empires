@@ -17,7 +17,7 @@ from .youtube import channel_overview, recent_videos, upload_private, channel_an
 from .content import create_content_item, list_content_items, update_content_item
 from .production import review_child_script, build_scene_plan, build_production_package
 from .providers import media_provider_status
-from .renderer import render_slideshow
+from .renderer import render_slideshow, renderer_capabilities
 from .media import register_asset, list_assets, delete_asset
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
@@ -34,6 +34,12 @@ def state_serializer():
 def valid_bearer(value: str) -> bool:
     expected = settings.mcp_bearer_token
     return bool(expected) and value.startswith("Bearer ") and hmac.compare_digest(value[7:], expected)
+
+
+@api.get("/api/renderer/capabilities")
+def api_renderer_capabilities():
+    """Expose safe, read-only FFmpeg capability diagnostics for deployment checks."""
+    return renderer_capabilities()
 
 
 @api.get("/health")

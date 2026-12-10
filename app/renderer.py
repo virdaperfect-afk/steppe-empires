@@ -200,3 +200,52 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             list_path.unlink(missing_ok=True)
         if subtitle_path:
             subtitle_path.unlink(missing_ok=True)
+
+
+def renderer_capabilities() -> dict:
+    """Inspect the active FFmpeg binary without rendering or creating files."""
+    ffmpeg = shutil.which("ffmpeg")
+    source = "system"
+    if not ffmpeg:
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            source = "imageio-ffmpeg"
+        except (ImportError, RuntimeError) as exc:
+            return {
+                "available": False, "ffmpeg_source": None, "version": None,
+                "libx264": False, "xfade": False, "subtitles": False,
+                "error": "FFmpeg is unavailable: install system FFmpeg or imageio-ffmpeg.",
+            }
+    try:
+        version = subprocess.run(
+            [ffmpeg, "-version"], capture_output=True, text=True, timeout=10, check=False
+        )
+        filters = subprocess.run(
+            [ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True,
+            timeout=10, check=False
+        )
+        encoders = subprocess.run(
+            [ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True,
+            timeout=10, check=False
+        )
+        if version.returncode or filters.returncode or encoders.returncode:
+            raise RuntimeError("FFmpeg capability inspection returned a non-zero exit code.")
+        import re
+        filter_text = filters.stdout
+        encoder_text = encoders.stdout
+        has_xfade = bool(re.search(r"(?m)^\s*[A-Z.]{3}\s+xfade\b", filter_text))
+        has_subtitles = bool(re.search(r"(?m)^\s*[A-Z.]{3}\s+subtitles\b", filter_text))
+        has_libx264 = bool(re.search(r"(?m)^\s*[A-Z.]{6}\s+libx264\b", encoder_text))
+        return {
+            "available": True, "ffmpeg_source": source,
+            "version": (version.stdout.splitlines() or [""])[0],
+            "libx264": has_libx264, "xfade": has_xfade,
+            "subtitles": has_subtitles, "error": None,
+        }
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        return {
+            "available": False, "ffmpeg_source": source, "version": None,
+            "libx264": False, "xfade": False, "subtitles": False,
+            "error": f"Could not inspect FFmpeg capabilities: {exc}",
+        }
