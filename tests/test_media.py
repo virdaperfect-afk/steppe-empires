@@ -214,6 +214,39 @@ def test_renderer_burns_srt_into_mp4_and_cleans_temporary_file(monkeypatch, tmp_
     assert Path(result["file_path"]).read_bytes() == b"mp4-data"
 
 
+def test_renderer_fades_background_audio_in_and_out(monkeypatch, tmp_path):
+    import subprocess
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(renderer.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    audio = uploads / "music.mp3"
+    audio.write_bytes(b"audio")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"mp4-data")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(renderer.subprocess, "run", fake_run)
+    result = renderer.render_slideshow(
+        [str(image) for image in images], [5, 5], audio_path=str(audio)
+    )
+
+    assert result["rendered"] is True
+    assert "-af" in captured["command"]
+    audio_filter = captured["command"][captured["command"].index("-af") + 1]
+    assert "afade=t=in:st=0:d=2.000" in audio_filter
+    assert "afade=t=out:st=8.000:d=2.000" in audio_filter
+
+
 def test_renderer_rejects_malformed_srt_before_ffmpeg(monkeypatch, tmp_path):
     import app.renderer as renderer
     from app.config import settings
