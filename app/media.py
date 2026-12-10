@@ -52,6 +52,21 @@ def register_asset(file_path, name, media_type, size_bytes):
             "created_at": created}
 
 
+def delete_asset(file_path):
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError("Asset file path is required.")
+    root = Path(settings.upload_dir).resolve()
+    path = Path(file_path).resolve()
+    if not path.is_relative_to(root) or path == root:
+        raise ValueError("Asset must be inside the upload directory.")
+    if not path.is_file():
+        raise FileNotFoundError("Asset not found.")
+    with _connect() as db:
+        db.execute("DELETE FROM media_assets WHERE file_path = ?", (str(path),))
+    path.unlink()
+    return {"deleted": True, "file_path": str(path)}
+
+
 def list_assets():
     root = Path(settings.upload_dir).resolve()
     with _connect() as db:
