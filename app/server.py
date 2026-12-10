@@ -340,9 +340,9 @@ def api_delete_asset(payload: dict, authorization: str = Header(default="")):
         raise HTTPException(404, str(exc))
 
 
-def render_and_register_slideshow(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut"):
+def render_and_register_slideshow(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut", aspect_ratio="landscape"):
     """Render an MP4 and persist it in the authenticated media library index."""
-    result = render_slideshow(image_paths, durations, audio_path, subtitles_srt, transition)
+    result = render_slideshow(image_paths, durations, audio_path, subtitles_srt, transition, aspect_ratio)
     output = Path(result["file_path"])
     result["asset"] = register_asset(
         str(output), output.name, "video/mp4", output.stat().st_size
@@ -353,10 +353,10 @@ def render_and_register_slideshow(image_paths, durations, audio_path=None, subti
 @mcp.tool()
 def render_episode_slideshow(image_paths: list[str], scene_durations: list[float],
                              audio_path: str = "", subtitles_srt: str = "",
-                             transition: str = "cut") -> dict:
-    """Render a 1280x720 MP4 slideshow from uploaded images and optional uploaded audio."""
+                             transition: str = "cut", aspect_ratio: str = "landscape") -> dict:
+    """Render an MP4 slideshow in landscape, portrait or square format."""
     try:
-        return render_and_register_slideshow(image_paths, scene_durations, audio_path or None, subtitles_srt or None, transition)
+        return render_and_register_slideshow(image_paths, scene_durations, audio_path or None, subtitles_srt or None, transition, aspect_ratio)
     except (ValueError, RuntimeError) as exc:
         return {"rendered": False, "error": str(exc)}
 
@@ -479,8 +479,11 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     audio_path = payload.get("audio_path") or ""
     subtitles_srt = payload.get("subtitles_srt")
     transition = payload.get("transition", "cut")
+    aspect_ratio = payload.get("aspect_ratio", "landscape")
     if transition not in {"cut", "fade"}:
         raise HTTPException(400, "transition должен быть cut или fade.")
+    if aspect_ratio not in {"landscape", "portrait", "square"}:
+        raise HTTPException(400, "aspect_ratio должен быть landscape, portrait или square.")
     if subtitles_srt is not None and not isinstance(subtitles_srt, str):
         raise HTTPException(400, "subtitles_srt должен быть строкой.")
     if not isinstance(image_paths, list) or not isinstance(durations, list):
@@ -492,7 +495,7 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     if audio_path is not None and not isinstance(audio_path, str):
         raise HTTPException(400, "audio_path должен быть строкой или null.")
     try:
-        return render_and_register_slideshow(image_paths, durations, audio_path or None, subtitles_srt, transition)
+        return render_and_register_slideshow(image_paths, durations, audio_path or None, subtitles_srt, transition, aspect_ratio)
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     except RuntimeError as exc:
