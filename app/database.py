@@ -19,7 +19,7 @@ SCHEMA = (
 
 
 def execute(db, query, params=()):
-    if getattr(db, "_virda_postgres", False):
+    if not isinstance(db, sqlite3.Connection):
         query = query.replace("?", "%s")
     return db.execute(query, params)
 
@@ -32,7 +32,6 @@ def connection():
         from psycopg.rows import dict_row
         url = settings.database_url.replace("postgres://", "postgresql://", 1)
         db = psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
-        db._virda_postgres = True
     else:
         path = Path(settings.database_file)
         path.parent.mkdir(parents=True, exist_ok=True)
