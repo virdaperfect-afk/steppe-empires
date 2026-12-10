@@ -73,6 +73,7 @@ The FastAPI service now serves a responsive Russian-language cyberpunk dashboard
 - Neon cyan/violet studio overview and system status.
 - Content planner: create ideas, list saved items, edit scripts and mark them for human review.
 - Production workspace: export a timed storyboard, voiceover text and SRT subtitles for a saved script.
+- Persistent media library metadata index in SQLite; authenticated `GET /api/assets` restores the asset list after page reloads and ignores missing or out-of-root files.
 - Media library upload for supported image/audio files.
 - YouTube analytics view (requires Google OAuth and the YouTube Analytics API).
 - Google OAuth connection shortcut.
