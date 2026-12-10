@@ -1,0 +1,59 @@
+"""Persistent metadata index for uploaded image and audio assets."""
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from .config import settings
+
+
+def _connect():
+    path = Path(settings.database_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=15)
+    db.row_factory = sqlite3.Row
+    db.execute("""CREATE TABLE IF NOT EXISTS media_assets (
+        file_path TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+    )""")
+    db.commit()
+    return db
+
+
+def register_asset(file_path, name, media_type, size_bytes):
+    path = Path(file_path).resolve()
+    root = Path(settings.upload_dir).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError("Asset must be an existing file inside the upload directory.")
+    if not isinstance(name, str) or not name.strip() or len(name) > 255:
+        raise ValueError("Asset name must contain 1 to 255 characters.")
+    if not isinstance(media_type, str) or len(media_type) > 100:
+        raise ValueError("Invalid media type.")
+    if not isinstance(size_bytes, int) or size_bytes <= 0:
+        raise ValueError("Invalid asset size.")
+    created = datetime.now(timezone.utc).isoformat()
+    with _connect() as db:
+        db.execute(
+            "INSERT OR REPLACE INTO media_assets VALUES(?,?,?,?,?)",
+            (str(path), name.strip(), media_type, size_bytes, created),
+        )
+    return {"file_path": str(path), "name": name.strip(),
+            "media_type": media_type, "size_bytes": size_bytes,
+            "created_at": created}
+
+
+def list_assets():
+    root = Path(settings.upload_dir).resolve()
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT file_path,name,media_type,size_bytes,created_at "
+            "FROM media_assets ORDER BY created_at DESC"
+        ).fetchall()
+    result = []
+    for row in rows:
+        path = Path(row["file_path"]).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            item = dict(row)
+            result.append(item)
+    return result
