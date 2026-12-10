@@ -116,8 +116,8 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             for index in range(len(images)):
                 filters.append(
                     f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,"
-                    f"format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v{index}]"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,"
+                    f"settb=AVTB,setpts=PTS-STARTPTS,fps=30[v{index}]"
                 )
             current = "v0"
             elapsed = clean_durations[0]
