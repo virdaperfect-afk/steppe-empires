@@ -52,3 +52,38 @@ def test_assets_api_requires_auth_and_returns_persistent_index(monkeypatch, tmp_
     assert listed.status_code == 200
     assert len(listed.json()) == 1
     assert listed.json()[0]["name"] == "fox.png"
+
+
+def test_downloaded_generated_media_is_registered_in_library(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from app.config import settings
+    from app.fal_provider import download_generated_asset
+    from app.media import list_assets
+
+    uploads = tmp_path / "uploads"
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(settings, "database_file", str(tmp_path / "virda.sqlite3"))
+
+    class FakeResponse:
+        headers = {"content-type": "image/png", "content-length": "10"}
+
+        def raise_for_status(self):
+            return None
+
+        def iter_bytes(self, chunk_size):
+            yield b"generated!"
+
+    @contextmanager
+    def fake_stream(*args, **kwargs):
+        yield FakeResponse()
+
+    monkeypatch.setattr("app.fal_provider.httpx.stream", fake_stream)
+    result = download_generated_asset("https://fal.media/files/generated.png")
+
+    assert result["downloaded"] is True
+    assert result["media_type"] == "image/png"
+    assert Path(result["file_path"]).is_file()
+    assets = list_assets()
+    assert len(assets) == 1
+    assert assets[0]["file_path"] == result["file_path"]
+    assert assets[0]["name"].startswith("fal-generated-")

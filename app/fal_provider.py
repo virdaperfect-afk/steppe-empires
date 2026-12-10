@@ -198,8 +198,12 @@ def download_generated_asset(url: str) -> dict:
                     target.write(chunk)
         if total == 0:
             raise ValueError("Generated asset is empty.")
-        return {"downloaded": True, "file_path": str(destination),
-                "size_bytes": total, "media_type": media_type}
+        # Keep generated files visible in the same persistent library as user uploads.
+        from .media import register_asset
+        asset = register_asset(
+            str(destination), f"fal-generated-{destination.name}", media_type, total
+        )
+        return {"downloaded": True, **asset}
     except Exception:
         if destination:
             destination.unlink(missing_ok=True)
