@@ -144,7 +144,9 @@ def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
     second.write_bytes(b"image-two")
     output = rendered / "episode.mp4"
 
-    def fake_render(image_paths, durations, audio_path=None):
+    captured = {}
+    def fake_render(image_paths, durations, audio_path=None, subtitles_srt=None):
+        captured["subtitles_srt"] = subtitles_srt
         output.write_bytes(b"rendered-mp4")
         return {
             "rendered": True, "file_path": str(output),
@@ -160,10 +162,12 @@ def test_rendered_video_is_registered_in_media_library(monkeypatch, tmp_path):
         json={
             "image_paths": [str(first), str(second)],
             "scene_durations": [5, 5],
+            "subtitles_srt": "1\\n00:00:00,000 --> 00:00:05,000\\nПривет!",
         },
     )
 
     assert response.status_code == 200
+    assert captured["subtitles_srt"] == "1\\n00:00:00,000 --> 00:00:05,000\\nПривет!"
     assert response.json()["asset"]["media_type"] == "video/mp4"
     assert response.json()["asset"]["size_bytes"] == len(b"rendered-mp4")
     assets = list_assets()
