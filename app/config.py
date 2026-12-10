@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 2_000_000_000
     upload_dir: str = "data/uploads"
     database_file: str = "data/virda.sqlite3"
+    database_url: str = ""
     video_provider: str = "none"
     video_api_key: str = ""
     tts_provider: str = "none"
