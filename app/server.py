@@ -5,7 +5,7 @@ import io
 import zipfile
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
-from fastapi.responses import RedirectResponse, JSONResponse, FileResponse, Response
+from fastapi.responses import RedirectResponse, JSONResponse, FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from google_auth_oauthlib.flow import Flow
@@ -20,6 +20,7 @@ from .production import review_child_script, build_scene_plan, build_production_
 from .providers import media_provider_status
 from .renderer import render_slideshow, renderer_capabilities
 from .media import register_asset, list_assets, delete_asset
+from .object_storage import is_remote, materialize, open_remote, storage_backend
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
@@ -52,6 +53,7 @@ def health():
         "mcp_auth_configured": bool(settings.mcp_bearer_token),
         "database_backend": database_backend(),
         "oauth_token_storage": "postgresql" if settings.database_url else "local_file",
+        "media_storage_backend": storage_backend(),
     }
 
 
@@ -133,7 +135,13 @@ async def media_upload(file: UploadFile = File(...), authorization: str = Header
         raise
     finally:
         await file.close()
-    return {"uploaded": True, "file_path": str(destination), "size_bytes": total,
+    try:
+        asset = register_asset(str(destination), file.filename or destination.name,
+                               file.content_type, total)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return {"uploaded": True, "file_path": asset["file_path"], "size_bytes": total,
             "note": "Use this server file_path with upload_review_video; upload remains private."}
 
 
@@ -273,7 +281,8 @@ def upload_review_video(file_path: str, title: str, description: str,
                         tags: list[str] | None = None,
                         made_for_kids: bool = True) -> dict:
     """Upload a server-side media file as PRIVATE for human review; never publishes publicly."""
-    return upload_private(file_path, title, description, tags, made_for_kids)
+    with materialize(file_path) as local_file:
+        return upload_private(local_file, title, description, tags, made_for_kids)
 
 
 
@@ -324,15 +333,30 @@ def api_list_assets(authorization: str = Header(default="")):
 @api.get("/api/assets/download")
 def api_download_asset(file_path: str, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
-    requested = Path(file_path).resolve()
     assets = {item["file_path"]: item for item in list_assets()}
-    asset = assets.get(str(requested))
-    if asset is None or not requested.is_file():
+    asset = assets.get(file_path)
+    if asset is None:
         raise HTTPException(404, "Медиафайл не найден в библиотеке.")
-    return FileResponse(
-        requested, media_type=asset["media_type"],
-        filename=Path(asset["name"]).name,
-    )
+    filename = Path(asset["name"]).name
+    if is_remote(file_path):
+        try:
+            body = open_remote(file_path)
+        except Exception:
+            raise HTTPException(404, "Файл не найден в объектном хранилище.")
+        def stream():
+            try:
+                while chunk := body.read(1024 * 1024):
+                    yield chunk
+            finally:
+                body.close()
+        return StreamingResponse(
+            stream(), media_type=asset["media_type"],
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    requested = Path(file_path).resolve()
+    if not requested.is_file():
+        raise HTTPException(404, "Медиафайл не найден в библиотеке.")
+    return FileResponse(requested, media_type=asset["media_type"], filename=filename)
 
 
 @api.delete("/api/assets")
@@ -350,16 +374,18 @@ def api_delete_asset(payload: dict, authorization: str = Header(default="")):
 
 
 def render_and_register_slideshow(image_paths, durations, audio_path=None, subtitles_srt=None, transition="cut", aspect_ratio="landscape"):
-    """Render an MP4 and persist it in the authenticated media library index."""
-    result = render_slideshow(image_paths, durations, audio_path, subtitles_srt, transition, aspect_ratio)
+    """Render using local temp copies when sources live in object storage."""
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        local_images = [stack.enter_context(materialize(path)) for path in image_paths]
+        local_audio = stack.enter_context(materialize(audio_path)) if audio_path else None
+        result = render_slideshow(local_images, durations, local_audio, subtitles_srt, transition, aspect_ratio)
     output = Path(result["file_path"])
     try:
-        result["asset"] = register_asset(
-            str(output), output.name, "video/mp4", output.stat().st_size
-        )
+        asset = register_asset(str(output), output.name, "video/mp4", output.stat().st_size)
+        result["asset"] = asset
+        result["file_path"] = asset["file_path"]
     except Exception:
-        # A successfully rendered file must not become an invisible orphan if
-        # the persistent media index is temporarily unavailable.
         output.unlink(missing_ok=True)
         raise
     return result
@@ -467,7 +493,8 @@ def api_publish_private(payload: dict, authorization: str = Header(default="")):
     if not isinstance(made_for_kids, bool):
         raise HTTPException(400, "made_for_kids должен быть логическим значением true или false.")
     try:
-        result = upload_private(file_path, title.strip(), description, tags, made_for_kids)
+        with materialize(file_path) as local_file:
+            result = upload_private(local_file, title.strip(), description, tags, made_for_kids)
         return {"uploaded": True, **result}
     except (ValueError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(400, str(exc))
@@ -475,15 +502,11 @@ def api_publish_private(payload: dict, authorization: str = Header(default="")):
 @api.get("/api/render/download")
 def api_render_download(file_path: str, authorization: str = Header(default="")):
     require_dashboard_auth(authorization)
-    upload_root = Path(settings.upload_dir).resolve()
-    rendered_root = (upload_root / "rendered").resolve()
-    requested = Path(file_path).resolve()
-    if not requested.is_relative_to(rendered_root) or requested.suffix.lower() != ".mp4":
-        raise HTTPException(400, "Недопустимый путь к готовому MP4.")
-    if not requested.is_file():
-        raise HTTPException(404, "Готовый MP4 не найден.")
-    return FileResponse(requested, media_type="video/mp4",
-                        filename="virda-episode.mp4")
+    asset = next((item for item in list_assets()
+                  if item["file_path"] == file_path and item["media_type"] == "video/mp4"), None)
+    if asset is None:
+        raise HTTPException(404, "Готовый MP4 не найден в медиатеке.")
+    return api_download_asset(file_path, authorization)
 
 
 @api.post("/api/render/slideshow")
