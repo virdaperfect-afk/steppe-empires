@@ -34,14 +34,15 @@ self.addEventListener("fetch", event => {
   ) return;
 
   if (request.mode === "navigate") {
-    const update = fetch(request).then(response => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put("/", copy));
-      }
-      return response;
-    });
-    event.respondWith(update.catch(() => caches.match("/")));
+    const network = fetch(request);
+    event.respondWith(network.catch(() => caches.match("/")));
+    event.waitUntil(
+      network.then(response => {
+        if (response.ok) {
+          return caches.open(CACHE).then(cache => cache.put("/", response.clone()));
+        }
+      }).catch(() => undefined)
+    );
     return;
   }
 
