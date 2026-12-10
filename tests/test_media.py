@@ -553,7 +553,7 @@ def test_r2_media_assets_persist_and_materialize_for_local_tools(monkeypatch, tm
     source.write_bytes(b"scene-data")
     asset = register_asset(str(source), "scene.png", "image/png", source.stat().st_size)
 
-    assert storage_backend() == "cloudflare_r2"
+    assert storage_backend() == "s3_compatible"
     assert asset["file_path"].startswith("r2://virda-test/virda/media/")
     assert not source.exists()
     assert list_assets()[0]["file_path"] == asset["file_path"]
