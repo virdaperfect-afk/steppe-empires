@@ -52,9 +52,9 @@ Set `FAL_API_KEY` in the deployment secret manager. Keep `FAL_GENERATION_ENABLED
 
 The Render Free filesystem is ephemeral. Set `DATABASE_URL` to a managed PostgreSQL connection string to persist the content planner, media index and encrypted Google OAuth token outside Render. Without it, the app uses local SQLite and an encrypted token file, both of which can disappear after a restart, spin-down or deploy. The app creates its three required tables automatically on first connection. Set `DATABASE_URL` in Render's environment settings and keep `TOKEN_ENCRYPTION_KEY` unchanged: changing that key makes previously stored Google credentials unreadable.
 
-A Supabase Free PostgreSQL project is one possible $0 starting point: currently 500 MB per project, but projects with too little database activity for a week can pause. Pausing retains data, but the app will be unavailable until the project is resumed. Render also warns that unusually high outbound traffic to external databases can suspend Free web services. Keep usage modest and monitor both providers. This configuration persists database records and OAuth credentials; uploaded media files and rendered MP4s are still local and require object storage or a persistent disk before they are durable.
+A Supabase Free PostgreSQL project is one possible $0 starting point: currently 500 MB per project, but projects with too little database activity for a week can pause. Pausing retains data, but the app will be unavailable until the project is resumed. Render also warns that unusually high outbound traffic to external databases can suspend Free web services. Keep usage modest and monitor both providers. This configuration persists database records and OAuth credentials. To persist uploaded originals and rendered MP4s as well, configure Cloudflare R2 using `OBJECT_STORAGE_ENDPOINT_URL`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY_ID` and `OBJECT_STORAGE_SECRET_ACCESS_KEY`. The app stores only object identifiers and metadata in PostgreSQL, streams downloads from R2, and materializes temporary local copies only while FFmpeg or YouTube upload tools need a local file. If R2 is not configured, media remains on the ephemeral local filesystem.
 
-The service is configured to auto-deploy commits to `main`; the operator must configure `DATABASE_URL`, all existing OAuth/MCP secrets and the exact public OAuth callback URI in Render.
+Cloudflare R2 currently includes 10 GB-month Standard storage, 1 million Class A requests and 10 million Class B requests monthly, with no egress fees; usage beyond free allowances can cost money. Render Free may suspend services that initiate unusually high external traffic, so monitor usage and avoid heavy repeated media transfers. The service is configured to auto-deploy commits to `main`; the operator must configure `DATABASE_URL`, R2 credentials, all existing OAuth/MCP secrets and the exact public OAuth callback URI in Render.
 
 ## Important limitations / remaining production work
 
@@ -64,7 +64,7 @@ This is a functioning development foundation, not a fully launched channel-manag
 - Actual generated-media download, asset persistence, multi-scene video assembly and final preview workflow.
 - A human approval dashboard, scheduling, retry/background job worker and robust analytics reports.
 - Configure `DATABASE_URL` with a managed PostgreSQL database before relying on planner records or Google OAuth across Render restarts. Free database tiers can pause and may not include backups.
-- Move uploaded originals and rendered MP4s to durable object storage; these media files still use Render's ephemeral local filesystem.
+- Configure R2 credentials in Render to activate durable media storage; without them, media remains ephemeral.
 - Operational monitoring, backups, rate limits and production security review.
 - PWA shell assets are cached for offline opening; authenticated API actions, YouTube, generation and uploads still require an internet connection.
 - A separate Android client is not included.
