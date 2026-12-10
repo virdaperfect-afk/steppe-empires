@@ -60,7 +60,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         if len(subtitles_srt.encode("utf-8")) > 200_000:
             raise ValueError("Subtitle file exceeds 200 KB.")
         if "-->" not in subtitles_srt or not __import__("re").search(
-            r"(?m)^\\d{2}:\\d{2}:\\d{2},\\d{3} --> \\d{2}:\\d{2}:\\d{2},\\d{3}$",
+            r"(?m)^\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}$",
             subtitles_srt,
         ):
             raise ValueError("Subtitles must use valid SRT timecode lines.")
@@ -105,7 +105,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
                                              dir=output_dir, delete=False) as subtitle_file:
                 subtitle_path = Path(subtitle_file.name)
                 subtitle_file.write(subtitles_srt)
-            subtitle_filter_path = str(subtitle_path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+            subtitle_filter_path = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
             video_filter += (
                 f",subtitles=filename='{subtitle_filter_path}':"
                 "force_style='FontName=Arial,FontSize=24,Outline=2,Shadow=1,Alignment=2'"
