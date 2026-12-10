@@ -358,3 +358,34 @@ def test_renderer_rejects_unknown_aspect_ratio():
     import app.renderer as renderer
     with pytest.raises(ValueError, match="Aspect ratio"):
         renderer.render_slideshow([], [], aspect_ratio="ultrawide")
+
+
+def test_renderer_uses_bundled_ffmpeg_when_system_binary_is_missing(monkeypatch, tmp_path):
+    import subprocess
+    import sys
+    import types
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    images = [uploads / "one.png", uploads / "two.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    monkeypatch.setattr(renderer.shutil, "which", lambda name: None)
+    bundled = tmp_path / "bundled-ffmpeg"
+    monkeypatch.setitem(sys.modules, "imageio_ffmpeg",
+                        types.SimpleNamespace(get_ffmpeg_exe=lambda: str(bundled)))
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"mp4-data")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(renderer.subprocess, "run", fake_run)
+    result = renderer.render_slideshow([str(p) for p in images], [5, 5])
+
+    assert captured["command"][0] == str(bundled)
+    assert result["rendered"] is True
