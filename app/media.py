@@ -11,6 +11,11 @@ def _connect():
     path = Path(settings.database_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=15)
+    # Match the content planner's database settings: concurrent readers can
+    # proceed during writes, and SQLite waits briefly for transient write locks.
+    db.execute("PRAGMA busy_timeout=15000")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=FULL")
     db.row_factory = sqlite3.Row
     db.execute("""CREATE TABLE IF NOT EXISTS media_assets (
         file_path TEXT PRIMARY KEY,

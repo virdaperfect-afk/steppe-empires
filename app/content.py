@@ -23,6 +23,11 @@ def connect():
     path = Path(settings.database_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=15)
+    # WAL allows dashboard reads while another request writes. FULL keeps
+    # committed transactions durable; busy_timeout makes brief write bursts wait.
+    db.execute("PRAGMA busy_timeout=15000")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=FULL")
     db.row_factory = sqlite3.Row
     db.execute("""CREATE TABLE IF NOT EXISTS content_items (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, premise TEXT NOT NULL DEFAULT '',

@@ -471,3 +471,28 @@ def test_renderer_uses_bundled_ffmpeg_when_system_binary_is_missing(monkeypatch,
     assert result["rendered"] is True
 
 # Regression coverage is run by the repository CI on every main-branch push.
+
+
+
+def test_content_and_media_databases_use_wal_and_wait_for_short_locks(monkeypatch, tmp_path):
+    import sqlite3
+    from app.config import settings
+    from app.content import connect as content_connect
+    from app.media import _connect as media_connect
+
+    database = tmp_path / "virda.sqlite3"
+    monkeypatch.setattr(settings, "database_file", str(database))
+
+    with content_connect() as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+        assert db.execute("PRAGMA synchronous").fetchone()[0] == 2
+        assert db.execute("PRAGMA busy_timeout").fetchone()[0] == 15000
+
+    with media_connect() as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+        assert db.execute("PRAGMA synchronous").fetchone()[0] == 2
+        assert db.execute("PRAGMA busy_timeout").fetchone()[0] == 15000
+
+    # A second connection can read committed planner data while the app uses WAL.
+    with sqlite3.connect(database) as check:
+        assert check.execute("SELECT COUNT(*) FROM content_items").fetchone()[0] == 0
