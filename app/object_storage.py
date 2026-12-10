@@ -1,9 +1,10 @@
-"""Optional S3-compatible object storage (Cloudflare R2) with local development fallback."""
+"""Optional S3-compatible object storage with local development fallback."""
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlparse
 import uuid
+
 from .config import settings
 
 
@@ -17,12 +18,17 @@ def client():
     if not enabled():
         raise RuntimeError("Object storage is not configured.")
     import boto3
+    from botocore.config import Config
     return boto3.client(
         "s3",
         endpoint_url=settings.object_storage_endpoint_url,
         aws_access_key_id=settings.object_storage_access_key_id,
         aws_secret_access_key=settings.object_storage_secret_access_key,
         region_name=settings.object_storage_region or "auto",
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+        ),
     )
 
 
@@ -63,8 +69,6 @@ def delete_file(identifier):
 def materialize(identifier):
     """Yield a local path for FFmpeg/Google APIs; remote files are temporary copies."""
     if not is_remote(identifier):
-        # Local consumers (renderer / YouTube API) own their domain-specific
-        # validation; this adapter only resolves the path.
         yield str(Path(identifier).resolve())
         return
     bucket, key = _parse(identifier)
@@ -80,4 +84,4 @@ def open_remote(identifier):
 
 
 def storage_backend():
-    return "cloudflare_r2" if enabled() else "local_filesystem"
+    return "s3_compatible" if enabled() else "local_filesystem"
