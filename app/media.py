@@ -26,7 +26,7 @@ def register_asset(file_path, name, media_type, size_bytes):
     created = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         execute(db, 
-            "INSERT OR REPLACE INTO media_assets VALUES(?,?,?,?,?)",
+            """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET\n               name=excluded.name, media_type=excluded.media_type,\n               size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
             (str(path), name.strip(), media_type, size_bytes, created),
         )
     return {"file_path": str(path), "name": name.strip(),
@@ -44,7 +44,7 @@ def delete_asset(file_path):
     if not path.is_file():
         raise FileNotFoundError("Asset not found.")
     with _connect() as db:
-        db.execute("DELETE FROM media_assets WHERE file_path = ?", (str(path),))
+        execute(db, "DELETE FROM media_assets WHERE file_path = ?", (str(path),))
     path.unlink()
     return {"deleted": True, "file_path": str(path)}
 
@@ -52,7 +52,7 @@ def delete_asset(file_path):
 def list_assets():
     root = Path(settings.upload_dir).resolve()
     with _connect() as db:
-        rows = db.execute(
+        rows = execute(db, 
             "SELECT file_path,name,media_type,size_bytes,created_at "
             "FROM media_assets ORDER BY created_at DESC"
         ).fetchall()
