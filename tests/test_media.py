@@ -271,3 +271,51 @@ def test_production_subtitles_endpoint_rejects_missing_script(monkeypatch, tmp_p
         json={"item_id": item["id"]},
     )
     assert response.status_code == 400
+
+
+def test_renderer_fade_transition_builds_xfade_graph_and_adjusts_duration(monkeypatch, tmp_path):
+    import subprocess
+    import app.renderer as renderer
+    from app.config import settings
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(settings, "upload_dir", str(uploads))
+    monkeypatch.setattr(renderer.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+    images = [uploads / "one.png", uploads / "two.png", uploads / "three.png"]
+    for image in images:
+        image.write_bytes(b"image")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"mp4-data")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(renderer.subprocess, "run", fake_run)
+    result = renderer.render_slideshow(
+        [str(image) for image in images], [5, 6, 7], transition="fade"
+    )
+
+    graph = command_graph = captured["command"][captured["command"].index("-filter_complex") + 1]
+    assert graph.count("xfade=transition=fade") == 2
+    assert "offset=4.400" in graph
+    assert "offset=9.800" in graph
+    assert result["duration_seconds"] == 16.8
+    assert result["transition"] == "fade"
+
+
+def test_renderer_rejects_unknown_transition_and_server_validates_transition(monkeypatch):
+    import app.renderer as renderer
+    from app.config import settings
+    monkeypatch.setattr(settings, "upload_dir", "/tmp/virda-render-transition-test")
+    with pytest.raises(ValueError, match="Transition"):
+        renderer.render_slideshow([], [], transition="wipe")
+
+    monkeypatch.setattr(settings, "mcp_bearer_token", "transition-test-token")
+    response = TestClient(app).post(
+        "/api/render/slideshow",
+        headers={"Authorization": "Bearer transition-test-token"},
+        json={"image_paths": [], "scene_durations": [], "transition": "wipe"},
+    )
+    assert response.status_code == 400
