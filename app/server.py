@@ -18,6 +18,7 @@ from .security import SCOPES, save_credentials, load_credentials
 from .youtube import channel_overview, recent_videos, upload_private, channel_analytics, video_processing_status
 from .content import create_content_item, list_content_items, update_content_item
 from .production import review_child_script, build_scene_plan, build_production_package
+from .design_studio import build_visual_bible
 from .providers import media_provider_status
 from .renderer import render_slideshow, renderer_capabilities
 from .media import register_asset, list_assets, delete_asset
@@ -192,6 +193,18 @@ def export_episode_production_package(item_id: str, target_duration_seconds: int
     if not item["script"].strip():
         return {"created": False, "reason": "script_missing", "item_id": item_id}
     return build_production_package(item["title"], item["script"], target_duration_seconds)
+
+
+@mcp.tool()
+def create_visual_design_bible(title: str, brief: str, style: str = "3d_animation",
+                               categories: list[str] | None = None,
+                               detail_level: str = "production",
+                               language: str = "ru") -> dict:
+    """Create a detailed character/world/environment design blueprint and reusable prompts; does not start generation jobs."""
+    try:
+        return build_visual_bible(title, brief, style, categories, detail_level, language)
+    except ValueError as exc:
+        return {"created": False, "error": str(exc)}
 
 
 @mcp.tool()
@@ -607,6 +620,23 @@ def api_production_subtitles(payload: dict, authorization: str = Header(default=
         "status": "generated",
         "note": "Субтитры рассчитаны по сценам сценария. Проверь синхронизацию с фактической озвучкой перед экспортом.",
     }
+
+
+@api.post("/api/design/blueprint")
+def api_design_blueprint(payload: dict, authorization: str = Header(default="")):
+    """Build a provider-neutral visual bible; no media generation or paid job is started."""
+    require_dashboard_auth(authorization)
+    try:
+        return build_visual_bible(
+            str(payload.get("title", "")),
+            str(payload.get("brief", "")),
+            str(payload.get("style", "3d_animation")),
+            payload.get("categories"),
+            str(payload.get("detail_level", "production")),
+            str(payload.get("language", "ru")),
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @api.post("/api/production/package")
