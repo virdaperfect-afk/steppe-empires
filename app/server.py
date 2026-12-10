@@ -23,6 +23,7 @@ from .renderer import render_slideshow, renderer_capabilities
 from .media import register_asset, list_assets, delete_asset
 from .object_storage import is_remote, materialize, open_remote, storage_backend
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
+from .gemini_provider import generate_text
 
 mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
 api = FastAPI(title=settings.app_name)
@@ -164,6 +165,36 @@ def update_content_plan(item_id: str, status: str | None = None,
                         premise: str | None = None, target_date: str | None = None) -> dict:
     """Update an idea or script. Ready status does not publish or upload anything."""
     return update_content_item(item_id, status, script, title, premise, target_date)
+
+
+@mcp.tool()
+def generate_script_draft(item_id: str, extra_instructions: str = "") -> dict:
+    """Generate and save a child-friendly script draft with the optional Gemini free-tier API. Does not publish."""
+    if len(extra_instructions) > 2000:
+        raise ValueError("Extra instructions are too long (maximum 2000 characters).")
+    item = next((entry for entry in list_content_items(limit=100) if entry["id"] == item_id), None)
+    if item is None:
+        return {"generated": False, "reason": "not_found", "item_id": item_id}
+    if item.get("status") == "archived":
+        return {"generated": False, "reason": "archived_item", "item_id": item_id}
+    prompt = (
+        "Write a complete, original, age-appropriate children's video script in Russian. "
+        "Use a warm, positive tone, clear beginning-middle-ending, simple dialogue, "
+        "a constructive learning or kindness theme, and practical scene breaks. "
+        "Do not include dangerous imitation, graphic violence, frightening content, "
+        "or copyrighted characters. Return only the script.\n\n"
+        f"Title: {item['title']}\nPremise: {item.get('premise', '')}\n"
+        f"Additional instructions: {extra_instructions or 'None'}"
+    )
+    try:
+        script = generate_text(
+            prompt,
+            system_instruction="You are a careful children's educational scriptwriter. Create original content and avoid unsafe instructions.",
+        )
+        saved = update_content_item(item_id, status="script", script=script)
+        return {"generated": True, "saved": bool(saved.get("updated")), "item": saved.get("item")}
+    except (ValueError, RuntimeError) as exc:
+        return {"generated": False, "error": str(exc)}
 
 
 @mcp.tool()
