@@ -26,7 +26,9 @@ def register_asset(file_path, name, media_type, size_bytes):
     created = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         execute(db, 
-            """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET\n               name=excluded.name, media_type=excluded.media_type,\n               size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
+            """INSERT INTO media_assets VALUES(?,?,?,?,?) ON CONFLICT(file_path) DO UPDATE SET
+               name=excluded.name, media_type=excluded.media_type,
+               size_bytes=excluded.size_bytes, created_at=excluded.created_at""",
             (str(path), name.strip(), media_type, size_bytes, created),
         )
     return {"file_path": str(path), "name": name.strip(),
