@@ -22,7 +22,10 @@ def _inside(path: Path, root: Path) -> Path:
 
 def render_slideshow(image_paths: list[str], durations: list[float],
                      audio_path: str | None = None,
-                     subtitles_srt: str | None = None) -> dict:
+                     subtitles_srt: str | None = None,
+                     transition: str = "cut") -> dict:
+    if transition not in {"cut", "fade"}:
+        raise ValueError("Transition must be 'cut' or 'fade'.")
     if not 2 <= len(image_paths) <= 30:
         raise ValueError("Provide between 2 and 30 scene images.")
     if len(durations) != len(image_paths):
@@ -35,7 +38,10 @@ def render_slideshow(image_paths: list[str], durations: list[float],
         raise ValueError("Scene durations must be finite numbers.")
     if any(value < 1 or value > 60 for value in clean_durations):
         raise ValueError("Each scene duration must be between 1 and 60 seconds.")
-    total_duration = sum(clean_durations)
+    overlap = 0.6 if transition == "fade" else 0.0
+    if overlap and any(value <= overlap for value in clean_durations):
+        raise ValueError("Fade transitions require every scene to be longer than 0.6 seconds.")
+    total_duration = sum(clean_durations) - overlap * (len(clean_durations) - 1)
     if total_duration > 900:
         raise ValueError("A rendered video may not exceed 15 minutes.")
 
@@ -75,45 +81,90 @@ def render_slideshow(image_paths: list[str], durations: list[float],
     list_path = None
     subtitle_path = None
     try:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
-                                         dir=output_dir, delete=False) as listing:
-            list_path = Path(listing.name)
-            for image, duration in zip(images, clean_durations):
-                escaped = str(image).replace("'", "'\\''")
+        command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+        if transition == "cut":
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
+                                             dir=output_dir, delete=False) as listing:
+                list_path = Path(listing.name)
+                for image, duration in zip(images, clean_durations):
+                    escaped = str(image).replace("'", "'\\''")
+                    listing.write(f"file '{escaped}'\n")
+                    listing.write(f"duration {duration:.3f}\n")
+                escaped = str(images[-1]).replace("'", "'\\''")
                 listing.write(f"file '{escaped}'\n")
-                listing.write(f"duration {duration:.3f}\n")
-            escaped = str(images[-1]).replace("'", "'\\''")
-            listing.write(f"file '{escaped}'\n")
-
-        command = [
-            ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "concat", "-safe", "0", "-i", str(list_path),
-        ]
-        if audio:
-            # Loop short narration/music so it cannot truncate the visual sequence.
-            command += ["-stream_loop", "-1", "-i", str(audio),
-                        "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac",
-                        "-t", f"{total_duration:.3f}"]
+            command += ["-f", "concat", "-safe", "0", "-i", str(list_path)]
+            video_filter = (
+                "scale=1280:720:force_original_aspect_ratio=decrease,"
+                "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+            )
+            video_map = "0:v:0"
         else:
-            command += ["-map", "0:v:0", "-an", "-t", f"{total_duration:.3f}"]
-        video_filter = (
-            "scale=1280:720:force_original_aspect_ratio=decrease,"
-            "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
-        )
+            for image, duration in zip(images, clean_durations):
+                command += ["-loop", "1", "-t", f"{duration:.3f}", "-i", str(image)]
+            filters = []
+            for index in range(len(images)):
+                filters.append(
+                    f"[{index}:v]scale=1280:720:force_original_aspect_ratio=decrease,"
+                    f"pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,"
+                    f"format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v{index}]"
+                )
+            current = "v0"
+            elapsed = clean_durations[0]
+            for index in range(1, len(images)):
+                offset = elapsed - overlap * index
+                next_label = f"xf{index}"
+                filters.append(
+                    f"[{current}][v{index}]xfade=transition=fade:duration={overlap:.3f}:"
+                    f"offset={offset:.3f}[{next_label}]"
+                )
+                current = next_label
+                elapsed += clean_durations[index]
+            filters.append(f"[{current}]format=yuv420p[vout]")
+            command += ["-filter_complex", ";".join(filters)]
+            video_filter = None
+            video_map = "[vout]"
+
+        if audio:
+            audio_input_index = len(images) if transition == "fade" else 1
+            if transition == "cut":
+                command += ["-stream_loop", "-1", "-i", str(audio)]
+            else:
+                command += ["-stream_loop", "-1", "-i", str(audio)]
+            audio_map = f"{audio_input_index}:a:0"
+        else:
+            audio_map = None
+
         if subtitles_srt is not None:
             with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".srt",
                                              dir=output_dir, delete=False) as subtitle_file:
                 subtitle_path = Path(subtitle_file.name)
                 subtitle_file.write(subtitles_srt)
             subtitle_filter_path = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-            video_filter += (
-                f",subtitles=filename='{subtitle_filter_path}':"
+            subtitle_expression = (
+                f"subtitles=filename='{subtitle_filter_path}':"
                 "force_style='FontName=Arial,FontSize=24,Outline=2,Shadow=1,Alignment=2'"
             )
-        video_filter += ",format=yuv420p"
+            if transition == "fade":
+                command[command.index("-filter_complex") + 1] += (
+                    f";[vout]{subtitle_expression}[vfinal]"
+                )
+                video_map = "[vfinal]"
+            else:
+                video_filter += "," + subtitle_expression
+
+        if transition == "cut":
+            command += ["-map", video_map]
+        else:
+            command += ["-map", video_map]
+        if audio_map:
+            command += ["-map", audio_map, "-c:a", "aac"]
+        else:
+            command += ["-an"]
+        if transition == "cut":
+            command += ["-vf", video_filter]
         command += [
-            "-vf", video_filter,
-            "-r", "30", "-c:v", "libx264", "-preset", "veryfast",
+            "-t", f"{total_duration:.3f}", "-r", "30", "-c:v", "libx264",
+            "-preset", "veryfast", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", str(output),
         ]
         completed = subprocess.run(command, capture_output=True, text=True,
@@ -127,6 +178,7 @@ def render_slideshow(image_paths: list[str], durations: list[float],
             "duration_seconds": round(total_duration, 2),
             "scene_count": len(images), "resolution": "1280x720",
             "format": "mp4", "audio_included": audio is not None,
+            "transition": transition,
             "note": "Rendered from supplied assets; this does not generate original artwork or narration."
         }
     except Exception:
