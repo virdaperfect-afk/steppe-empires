@@ -596,7 +596,7 @@ def test_render_slideshow_api_requires_auth_and_returns_output(monkeypatch):
     from app.config import settings
     import app.server as server_module
     monkeypatch.setattr(settings, "mcp_bearer_token", "render-test-token")
-    monkeypatch.setattr(server_module, "render_and_register_slideshow", lambda images, durations, audio, subtitles_srt=None: {
+    monkeypatch.setattr(server_module, "render_and_register_slideshow", lambda images, durations, audio, subtitles_srt=None, transition="cut": {
         "rendered": True, "file_path": "/uploads/rendered/test.mp4",
         "scene_count": len(images), "duration_seconds": sum(durations)
     })
