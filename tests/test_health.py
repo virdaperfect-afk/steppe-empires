@@ -729,7 +729,7 @@ def test_production_package_download_returns_complete_zip(monkeypatch, tmp_path)
     created = client.post("/api/content", headers=headers, json={
         "title": "Урок дружбы", "premise": ""
     }).json()
-    script = "Друзья помогают друг другу.\\n\\nВместе учимся новому."
+    script = "Друзья помогают друг другу.\n\nВместе учимся новому."
     saved = client.patch("/api/content/" + created["id"], headers=headers, json={
         "script": script, "status": "script"
     })
