@@ -4,6 +4,7 @@ import json
 import io
 import zipfile
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Header
 from fastapi.responses import RedirectResponse, JSONResponse, FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -351,7 +352,7 @@ def api_download_asset(file_path: str, authorization: str = Header(default="")):
                 body.close()
         return StreamingResponse(
             stream(), media_type=asset["media_type"],
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
         )
     requested = Path(file_path).resolve()
     if not requested.is_file():
