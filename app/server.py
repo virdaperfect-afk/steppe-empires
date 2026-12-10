@@ -350,9 +350,15 @@ def render_and_register_slideshow(image_paths, durations, audio_path=None, subti
     """Render an MP4 and persist it in the authenticated media library index."""
     result = render_slideshow(image_paths, durations, audio_path, subtitles_srt, transition, aspect_ratio)
     output = Path(result["file_path"])
-    result["asset"] = register_asset(
-        str(output), output.name, "video/mp4", output.stat().st_size
-    )
+    try:
+        result["asset"] = register_asset(
+            str(output), output.name, "video/mp4", output.stat().st_size
+        )
+    except Exception:
+        # A successfully rendered file must not become an invisible orphan if
+        # the persistent media index is temporarily unavailable.
+        output.unlink(missing_ok=True)
+        raise
     return result
 
 
