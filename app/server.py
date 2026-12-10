@@ -439,8 +439,12 @@ def api_render_slideshow(payload: dict, authorization: str = Header(default=""))
     audio_path = payload.get("audio_path") or ""
     if not isinstance(image_paths, list) or not isinstance(durations, list):
         raise HTTPException(400, "Нужны списки image_paths и scene_durations.")
-    if audio_path and not isinstance(audio_path, str):
-        raise HTTPException(400, "audio_path должен быть строкой.")
+    if any(not isinstance(path, str) or not path.strip() for path in image_paths):
+        raise HTTPException(400, "Каждый image_paths элемент должен быть непустой строкой.")
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in durations):
+        raise HTTPException(400, "Каждая длительность сцены должна быть числом.")
+    if audio_path is not None and not isinstance(audio_path, str):
+        raise HTTPException(400, "audio_path должен быть строкой или null.")
     try:
         return render_slideshow(image_paths, durations, audio_path or None)
     except (ValueError, TypeError) as exc:
