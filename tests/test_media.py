@@ -214,6 +214,26 @@ def test_renderer_burns_srt_into_mp4_and_cleans_temporary_file(monkeypatch, tmp_
     assert Path(result["file_path"]).read_bytes() == b"mp4-data"
 
 
+def test_render_output_is_removed_if_media_index_registration_fails(monkeypatch, tmp_path):
+    import app.server as server
+
+    output = tmp_path / "rendered.mp4"
+    output.write_bytes(b"rendered-video")
+    monkeypatch.setattr(
+        server, "render_slideshow",
+        lambda *args: {"rendered": True, "file_path": str(output)},
+    )
+
+    def fail_registration(*args):
+        raise RuntimeError("database temporarily unavailable")
+
+    monkeypatch.setattr(server, "register_asset", fail_registration)
+    with pytest.raises(RuntimeError, match="database temporarily unavailable"):
+        server.render_and_register_slideshow([], [])
+
+    assert not output.exists()
+
+
 def test_renderer_fades_background_audio_in_and_out(monkeypatch, tmp_path):
     import subprocess
     import app.renderer as renderer
